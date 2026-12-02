@@ -8,7 +8,7 @@ Mais recente no topo.
 - **Decisão do dono**: aplicar A, B, C e D. Descartados por ora: só squash no ruleset e `CODEOWNERS` (sem ganho de segurança com um dono e só documentação).
 - **Feito (arquivos, neste PR)**: `actions/checkout` fixado por SHA (`11d5960...`, v4.4.0, lido da API do GitHub; última v4); `.github/dependabot.yml` só para `github-actions`, semanal; `SECURITY.md`.
 - **Feito (settings, via `gh api`, com OK do dono)**: Dependabot security updates ligado (`enabled: true`); private vulnerability reporting ligado (`enabled: true`); ruleset com o `guard` preso ao app `github-actions` (`integration_id` 15368, lido do check-run real; resto idêntico ao anterior, conferido por leitura). Desfazer o ruleset: `PUT /repos/Arven-Labs/arven/rulesets/27159998` sem o `integration_id`.
-- **CI**: a conferir no PR (`guard`). O merge só passa se o `guard` vier do app 15368, o que prova o item D.
+- **CI**: PR #3, `guard` verde no commit `d51bafa` (run 46949482809), vindo do app `github-actions` (id 15368, lido pelo check-run do commit); o merge passou com a regra nova ativa, o que prova o item D. Na `main`, `a5adfc3`, run 46951278237 verde.
 - **Não verificado**: o Dependabot abrir de fato o PR de atualização do SHA (só se vê na próxima semana); o link do relato privado em `SECURITY.md` (conferir pela interface, aba Security); `sha_pinning_required` das Actions não foi ligado.
 - **Fica**: P-03 (consulta do dono); P-04 e P-05 esperam o gatilho do ADR 0004.
 
@@ -17,15 +17,15 @@ Mais recente no topo.
 - **Pedido**: resolver primeiro as pendências de produto, antes de gateway e stack.
 - **Decisões do dono**: P-01, conta única com várias identidades, v1 com e-mail e senha e Google, depois GitHub, TruthID e Apple (ADR 0003); P-02, nenhum produto cobra ainda, só vitrine (ADR 0004); P-03, favorito `arvenlabs.com`; o dono preferia `.org`, mas a convenção o associa a ONG e o site cobra planos, e ele não gosta do `.com.br` (ADR 0005, com o `.org` como registro defensivo opcional).
 - **Feito**: ADRs 0003, 0004 e 0005; `PENDING.md` e `SPEC.md` atualizados. Só documentação, sem código.
-- **CI**: a conferir no PR (`guard`).
+- **CI**: PR #2, `guard` verde no commit `bcd4d65` (run 46941041347); na `main`, `c2d1ff8`, run 46941348063 verde.
 - **Não verificado**: disponibilidade de `arvenlabs.com`, conflito de marca e o usuário `arvenlabs` do GitHub (consulta do dono); IdP pronto para e-mail e senha (pesquisa não feita); a regra de vínculo de identidades é desenho, sem revisão do `security-auditor`.
-- **Fica**: P-03 (consulta do dono); P-04 e P-05 esperam o gatilho do ADR 0004; ligar ruleset, secret scanning, push protection e Dependabot, ainda sem confirmação.
+- **Fica**: P-03 (consulta do dono); P-04 e P-05 esperam o gatilho do ADR 0004. Ruleset, secret scanning, push protection e Dependabot: conferidos na Sessão 3 (já estavam ligados).
 
 ### 2026-11-12 — Sessão 1 (criação do projeto)
 
 - **Pedido**: criar o projeto a partir do documento "Plataforma da organização" (site mãe), com o nome arven.
 - **Decisão do dono**: repo público, AGPL-3.0, só governança e docs; spec movida da raiz do workspace para `project/SPEC.md`, com as menções a um produto privado trocadas por termos genéricos.
 - **Feito**: repo `Arven-Labs/arven`, commit inicial na `main`, PR #1 com template, `guard` e `project/`.
-- **CI**: a conferir no PR #1 (`guard`).
+- **CI**: PR #1, `guard` verde no commit `3d78279` (run 43316206612); na `main`, `1c29faa`, run 43316445181 verde.
 - **Não verificado**: ruleset e segurança ainda não ligados (dependem do `guard` verde na `main`).
 - **Fica**: ligar ruleset, secret scanning, push protection e alertas do Dependabot depois do merge.
