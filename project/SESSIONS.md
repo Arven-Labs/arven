@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-02 — Sessão 3 (segurança do repo)
+
+- **Pedido**: endurecer o repo. Estado lido antes (a Sessão 1 dizia "ligar depois", mas já estava ligado): ruleset `protect-main` ativo (sem apagar nem force push, PR obrigatório com 0 aprovações, check `guard`; bypass só do Admin via PR), secret scanning, push protection e alertas do Dependabot ligados.
+- **Decisão do dono**: aplicar A, B, C e D. Descartados por ora: só squash no ruleset e `CODEOWNERS` (sem ganho de segurança com um dono e só documentação).
+- **Feito (arquivos, neste PR)**: `actions/checkout` fixado por SHA (`11d5960...`, v4.4.0, lido da API do GitHub; última v4); `.github/dependabot.yml` só para `github-actions`, semanal; `SECURITY.md`.
+- **Feito (settings, via `gh api`, com OK do dono)**: Dependabot security updates ligado (`enabled: true`); private vulnerability reporting ligado (`enabled: true`); ruleset com o `guard` preso ao app `github-actions` (`integration_id` 15368, lido do check-run real; resto idêntico ao anterior, conferido por leitura). Desfazer o ruleset: `PUT /repos/Arven-Labs/arven/rulesets/27159998` sem o `integration_id`.
+- **CI**: a conferir no PR (`guard`). O merge só passa se o `guard` vier do app 15368, o que prova o item D.
+- **Não verificado**: o Dependabot abrir de fato o PR de atualização do SHA (só se vê na próxima semana); o link do relato privado em `SECURITY.md` (conferir pela interface, aba Security); `sha_pinning_required` das Actions não foi ligado.
+- **Fica**: P-03 (consulta do dono); P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-02 — Sessão 2 (pendências de produto: P-01, P-02, P-03)
 
 - **Pedido**: resolver primeiro as pendências de produto, antes de gateway e stack.

@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Mantém o SHA do actions/checkout (e de qualquer action futura) atualizado.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
