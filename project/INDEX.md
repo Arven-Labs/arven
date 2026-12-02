@@ -1,6 +1,6 @@
 # arven: Estado do Projeto
 
-> Última atualização: 2026-11-12 (repo criado; só governança e documento de design)
+> Última atualização: 2026-12-02 (P-01 e P-02 decididas, P-03 com favorito; ADRs 0003 a 0005)
 
 ## Como usar este arquivo
 
