@@ -7,3 +7,8 @@
 *.key
 *.pem
 *.age
+
+# Site estático (Next.js): dependências e saídas de build
+site/node_modules/
+site/.next/
+site/out/

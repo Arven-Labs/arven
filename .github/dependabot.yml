@@ -6,3 +6,13 @@ updates:
     schedule:
       interval: "weekly"
     labels: ["dependencies"]
+
+  # Dependências do site estático (Next, React); uma PR por semana, agrupadas.
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+    groups:
+      site-npm:
+        patterns: ["*"]
