@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 13 (ADR 0006: o site mãe)
+
+- **Pedido**: o dono mandou registrar o merge do site e, depois, o ADR (PR #26 mesclado em `b44c7c5`).
+- **Feito (docs)**: ADR 0006 (`adr/0006-site-mae-nextjs-estatico-em-site.md`): Next.js com export estático em `site/`, Pages por Actions, alternativas descartadas e limites dos testes. Complementa o ADR 0004; a fatia 2 (domínio) continua no P-06 e no ADR 0005.
+- **Não verificado**: o PR #25 do Dependabot (`next` 16.5.0) não foi lido; as alternativas Astro, Eleventy e VitePress não foram avaliadas a fundo; o CI deste commit.
+- **Fica**: P-03 (INPI e TMview, do dono), que destrava a fatia 2; PR #25; e-mail por encaminhamento quando o dono quiser.
+
 ### 2026-12-07 — Sessão 12 (site mãe estático, fatia 1)
 
 - **Pedido**: o dono escolheu a frente "site". Plano aprovado em plan mode: Next.js com export estático em `site/` neste repo, deploy por Actions, inglês, fatia 1 na URL do github.io (sem `arvenhub.com` até a consulta de marca), `noindex`, texto aprovado pelo dono.
