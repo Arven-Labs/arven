@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 9 (consulta no USPTO)
+
+- **Pedido**: o dono pediu a consulta de marca. A IA não tem navegador nesta sessão, e a chamada direta ao endpoint interno do USPTO foi barrada pelo classificador de permissões; o dono rodou o `curl` com `!` (primeiro `arven` com saída cortada, depois `arven` e `arvin` gravados em arquivo do scratchpad) e a IA leu os arquivos.
+- **Medido**: `arven` 12 resultados (7 vivos e 5 mortos) e `arvin` 40 (11 vivos e 29 mortos), com as somas conferidas contra o total. Detalhes no P-03. Destaque: ARVIN registrado pela Idealabs em classes 42 e 9 (software), a uma letra de ARVEN; nenhum ARVEN vivo em software, SaaS ou cobrança.
+- **Não verificado**: INPI e TMview (do dono); variantes próximas; risco de semelhança (avaliação jurídica); o endpoint é interno e não documentado, então vale como medição de hoje.
+- **Fica**: P-03 (INPI e TMview); e-mail por encaminhamento quando o dono quiser; P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-07 — Sessão 8 (renovação e marca mantida)
 
 - **Dito pelo dono**: a renovação do `arvenhub.com` é de R$95 por ano (sem print), e a marca continua "Arven".
