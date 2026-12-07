@@ -8,7 +8,7 @@
 export const URL_PERMITIDA_NO_PAYLOAD = "https://github.com/Arven-Labs";
 
 // Qualquer esquema seguido de // ("https://", "HTTPS://", "wss://") ou //host (protocolo relativo).
-const EXTERNO = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
+const EXTERNO = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//;
 
 const TAGS_DE_RECURSO =
   /<(?:script|link|img|iframe|source|video|audio|embed|object|base|form|input|track)\b[^>]*>/gi;
