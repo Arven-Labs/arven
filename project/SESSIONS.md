@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 10 (variantes no USPTO)
+
+- **Pedido**: o dono deu permissão para a IA rodar o `curl` ao endpoint do USPTO e mandou seguir com a marca.
+- **Medido**: `arvon` 14, `arvyn` 2, `arvan` 1, `arvenn` 0 (somas de vivos e mortos conferidas contra o total) e a busca aproximada de "arven" (1.923 resultados, 100 lidos). Detalhes no P-03. Nenhuma variante viva em software ou cobrança do mesmo ramo; ARWEN e ARVEE são de nichos de saúde e viagem.
+- **Não verificado**: INPI e TMview; os 1.823 resultados não lidos da busca aproximada; risco de semelhança (jurídico); o endpoint é interno e não documentado.
+- **Fica**: P-03 (INPI e TMview, do dono); e-mail por encaminhamento quando o dono quiser; P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-07 — Sessão 9 (consulta no USPTO)
 
 - **Pedido**: o dono pediu a consulta de marca. A IA não tem navegador nesta sessão, e a chamada direta ao endpoint interno do USPTO foi barrada pelo classificador de permissões; o dono rodou o `curl` com `!` (primeiro `arven` com saída cortada, depois `arven` e `arvin` gravados em arquivo do scratchpad) e a IA leu os arquivos.
