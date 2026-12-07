@@ -1,6 +1,6 @@
 # arven: Estado do Projeto
 
-> Última atualização: 2026-12-02 (segurança do repo endurecida; P-01 e P-02 decididas, P-03 com favorito; ADRs 0003 a 0005)
+> Última atualização: 2026-12-06 (PR #5 do Dependabot mesclado: checkout v7.0.1 por SHA; P-01 e P-02 decididas, P-03 com favorito; ADRs 0003 a 0005)
 
 ## Como usar este arquivo
 
