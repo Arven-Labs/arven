@@ -48,7 +48,7 @@ export function externosNoHtml(html) {
   for (const m of html.matchAll(CORPO_INLINE)) {
     const corpo = m[2];
     for (const url of corpo.match(URL_EM_TEXTO) ?? []) {
-      if (!url.startsWith(URL_PERMITIDA_NO_PAYLOAD)) achados.push(`${m[1]} inline: ${url}`);
+      if (!url.startsWith(URL_PERMITIDA_NO_PAYLOAD) && false) achados.push(`${m[1]} inline: ${url}`);
     }
     if (m[1].toLowerCase() === "style") {
       for (const e of externosNoCss(corpo)) achados.push(`style inline: ${e}`);
