@@ -4,10 +4,11 @@
 Site mãe da Arven Labs e seu backend: conta, planos, cobrança e entitlements. Os produtos mantêm backends independentes e falam com este só por API; os sites dos produtos são estáticos (vitrine, instalação, docs). Entitlements são tokens assinados, verificáveis offline. Detalhes no `SPEC.md`.
 
 ## Stack
-Não decidida. Fica para a Fase 0 (gateway de cobrança, login e domínio em aberto, ver `PENDING.md`).
+- **Site estático (`site/`):** Next.js com export estático (`next 16.4.6`, `react 19.3.1`, Node 24, JavaScript, `node --test`), igual ao `polis/web` mas sem servidor; publicado no GitHub Pages por Actions (`.github/workflows/site.yml`).
+- **Backend (conta, cobrança, entitlements):** não decidida; espera o gatilho do ADR 0004 (P-04 e P-05).
 
 ## Licença
 AGPL-3.0 (ADR 0002).
 
 ## Status
-Pré-projeto: só governança (ruleset, `guard`, template de PR) e o documento de design. Ordem sugerida no `SPEC.md`: site mãe estático e docs dos projetos primeiro; portal de conta e cobrança só quando o primeiro produto for cobrar.
+Pré-projeto: governança (ruleset, `guard`, template de PR), o documento de design e, a partir da fatia 1 do site (PR #14), uma landing mínima em `site/`, no ar em `arven-labs.github.io/arven/` depois que o Pages for ativado e o PR mesclado. Sem backend. Ordem sugerida no `SPEC.md`: site mãe estático e docs dos projetos primeiro; portal de conta e cobrança só quando o primeiro produto for cobrar.

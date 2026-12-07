@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { externosNoCss, externosNoHtml, referencias } from "./externos.mjs";
+import { BASE, ler, listar } from "./helpers.mjs";
+
+const paginas = () => listar(".html");
+
+// Controles: o detector tem de recusar cada um destes (e aceitar os "ok"). Sem eles, um
+// detector que nunca casa deixaria os testes sobre o `out/` real verdes para sempre.
+const HTML_RECUSADO = {
+  "tag e atributo em maiúscula": '<SCRIPT SRC="https://x.test/a.js"></SCRIPT>',
+  "esquema em maiúscula": '<script src="HTTPS://x.test/a.js"></script>',
+  "aspas simples": "<script src='https://x.test/a.js'></script>",
+  "sem aspas": "<script src=https://x.test/a.js></script>",
+  "protocolo relativo": '<link rel="stylesheet" href="//x.test/a.css">',
+  "base href": '<base href="https://x.test/">',
+  "form action": '<form action="https://x.test/post"></form>',
+  srcset: '<img srcset="/a.png 1x, https://x.test/b.png 2x">',
+  imagesrcset: '<link rel="preload" imagesrcset="https://x.test/b.png 2x">',
+  "meta refresh": '<meta http-equiv="refresh" content="0;url=https://x.test/">',
+  "fetch em script inline": '<script>fetch("https://x.test/p")</script>',
+  "websocket em script inline": '<script>new WebSocket("wss://x.test/s")</script>',
+  "import em estilo inline": '<style>@import "https://x.test/a.css";</style>',
+  "url() em estilo inline": "<style>a{background:url(https://x.test/a.png)}</style>",
+};
+const HTML_ACEITO = {
+  "script local": '<script src="/arven/_next/static/a.js" async=""></script>',
+  "folha local": '<link rel="stylesheet" href="/arven/_next/static/css/a.css">',
+  "link do GitHub no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://github.com/Arven-Labs\"}"])</script>`,
+  "âncora externa não é recurso": '<a href="https://github.com/Arven-Labs" rel="noopener">GitHub</a>',
+};
+const CSS_RECUSADO = {
+  "import minificado": '@import"https://x.test/a.css";',
+  "import com url()": "@import url('https://x.test/a.css');",
+  "import de string sem esquema": "@import '//x.test/a.css';",
+  "URL() em maiúscula": "a{background:URL(https://x.test/a.png)}",
+  "url() com espaço e protocolo relativo": 'a{background:url( "//x.test/a.png")}',
+  "image-set": 'a{background:image-set("https://x.test/a.png" 1x)}',
+};
+const CSS_ACEITO = {
+  "fonte local": "a{background:url(/arven/_next/static/media/f.woff2)}",
+  "sem url": "a{color:#fff}",
+  "data URI": "a{background:url(data:image/png;base64,AAA)}",
+};
+
+test("controle: o detector de HTML recusa cada caso externo e aceita os locais", () => {
+  const falhas = [
+    ...Object.entries(HTML_RECUSADO)
+      .filter(([, h]) => externosNoHtml(h).length === 0)
+      .map(([n]) => `não recusou: ${n}`),
+    ...Object.entries(HTML_ACEITO)
+      .filter(([, h]) => externosNoHtml(h).length > 0)
+      .map(([n, h]) => `recusou indevidamente: ${n} ${JSON.stringify(externosNoHtml(h))}`),
+  ];
+  assert.deepEqual(falhas, []);
+});
+
+test("controle: o detector de CSS recusa cada caso externo e aceita os locais", () => {
+  const falhas = [
+    ...Object.entries(CSS_RECUSADO)
+      .filter(([, c]) => externosNoCss(c).length === 0)
+      .map(([n]) => `não recusou: ${n}`),
+    ...Object.entries(CSS_ACEITO)
+      .filter(([, c]) => externosNoCss(c).length > 0)
+      .map(([n]) => `recusou indevidamente: ${n}`),
+  ];
+  assert.deepEqual(falhas, []);
+});
+
+test("há páginas, folhas de estilo e recursos para conferir (premissa dos testes abaixo)", () => {
+  assert.ok(paginas().length >= 1, "nenhuma página em out/");
+  assert.ok(listar(".css").length >= 1, "nenhum .css em out/");
+  assert.ok(referencias(ler("index.html")).length >= 1, "index.html não referencia nenhum recurso");
+});
+
+test("nenhuma página carrega script, folha, fonte, imagem ou conexão de fora", () => {
+  const externos = paginas().flatMap((p) => externosNoHtml(ler(p)).map((e) => `${p}: ${e}`));
+  assert.deepEqual(externos, []);
+});
+
+test("nenhuma folha de estilo importa ou referencia URL externa", () => {
+  const externos = listar(".css").flatMap((c) => externosNoCss(ler(c)).map((e) => `${c}: ${e}`));
+  assert.deepEqual(externos, []);
+});
+
+test("todo recurso local começa com o prefixo /arven/", () => {
+  const sem = paginas().flatMap((p) =>
+    referencias(ler(p))
+      .filter((r) => !r.startsWith(`${BASE}/`))
+      .map((r) => `${p}: ${r}`),
+  );
+  assert.deepEqual(sem, []);
+});
+
+test("o prefixo /arven/ aparece de fato nos recursos de index.html", () => {
+  const comPrefixo = referencias(ler("index.html")).filter((r) => r.startsWith(`${BASE}/_next/`));
+  assert.ok(comPrefixo.length >= 1, "nenhum recurso /arven/_next/ (SITE_BASE_PATH estava definido?)");
+});
+
+test("em qualquer página, todo link é o do GitHub da organização ou local", () => {
+  const ruins = paginas().flatMap((p) =>
+    (ler(p).match(/<a\s[^>]*>/gi) ?? [])
+      .filter((a) => !/href="(?:https:\/\/github\.com\/Arven-Labs|\/arven\/[^"]*)"/i.test(a))
+      .map((a) => `${p}: ${a}`),
+  );
+  assert.deepEqual(ruins, []);
+});

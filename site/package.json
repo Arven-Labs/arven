@@ -1,0 +1,19 @@
+{
+  "name": "arven-site",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Site mãe estático da Arven (SPEC.md, passo 2): Next.js com export estático, publicado no GitHub Pages.",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "next build",
+    "test": "node --test \"tests/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
