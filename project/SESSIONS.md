@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-06 — Sessão 4 (triagem do PR #5 do Dependabot)
+
+- **Pedido**: triar o PR #5 (`actions/checkout` 4.4.0 para 7.0.1, três majors).
+- **Lido**: o diff tem uma linha em `ci-private-files.yml`. O Dependabot manteve o pin por SHA (`3d3c42e5...`) e atualizou o comentário para `# v7.0.1`. O SHA é o commit da tag `v7.0.1`, lido na API do GitHub. O breaking change da v7.0.0 (bloqueia checkout de PR de fork em `pull_request_target` e `workflow_run`) não nos atinge: o `on:` é só `push` na `main`, `pull_request` e `workflow_dispatch`, e o `guard` só roda `git ls-files` com o checkout padrão.
+- **Feito**: o dono mesclou o #5 por squash (`4661274`, 2026-12-07 02:20 UTC). A `main` local foi atualizada.
+- **CI**: no PR, `guard` verde no `dcf98a1`; na `main`, `4661274`, run 47734897011 verde.
+- **Fechou o "não verificado" da Sessão 3**: o Dependabot abriu de fato o PR de atualização do SHA.
+- **Não verificado**: as notas da v7.0.1 (li só as da v7.0.0); se a v7 mudou algo de runtime (o job roda em `ubuntu-24.04` hospedado e passou).
+- **Fica**: P-03 (consulta do dono); P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-02 — Sessão 3 (segurança do repo)
 
 - **Pedido**: endurecer o repo. Estado lido antes (a Sessão 1 dizia "ligar depois", mas já estava ligado): ruleset `protect-main` ativo (sem apagar nem force push, PR obrigatório com 0 aprovações, check `guard`; bypass só do Admin via PR), secret scanning, push protection e alertas do Dependabot ligados.
