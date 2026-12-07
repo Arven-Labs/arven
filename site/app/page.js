@@ -7,7 +7,7 @@ export default function Home() {
         products get ready.
       </p>
       <p>
-        <a href="https://github.com/Arven-Labs" rel="noopener">
+        <a href="https://github.com/Arven-Labs">
           GitHub
         </a>
       </p>
