@@ -1,6 +1,6 @@
 # arven: Estado do Projeto
 
-> Última atualização: 2026-12-06 (PR #5 do Dependabot mesclado: checkout v7.0.1 por SHA; P-01 e P-02 decididas, P-03 com favorito; ADRs 0003 a 0005)
+> Última atualização: 2026-12-07 (domínio raiz `arvenhub.com` comprado, ADR 0005 atualizado; P-03 agora é marca e renovação; P-01 e P-02 decididas; ADRs 0003 a 0005)
 
 ## Como usar este arquivo
 

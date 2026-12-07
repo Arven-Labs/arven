@@ -1,6 +1,14 @@
-# 0005: Domínio raiz: arvenlabs.com (favorito, não confirmado)
+# 0005: Domínio raiz: arvenhub.com (comprado em 2026-12-07; antes, arvenlabs.com como favorito)
 
-**Data:** 2026-12-02
+**Data:** 2026-12-02. **Atualizado:** 2026-12-07.
+
+## Atualização de 2026-12-07 (vale sobre o resto do texto)
+- **O favorito `arvenlabs.com` não estava livre.** O RDAP da Verisign (registro do `.com`) mostrava o domínio registrado desde 2025-11-25, com nameservers do Afternic (revenda). `arven.com` também estava registrado (2023, Sedo). Os dois foram descartados: o dono quer comprar na Hostinger, que só vende nome livre, e quer um endereço mais curto para a URL e o e-mail.
+- **Decisão do dono: `arvenhub.com`.** Comprado pelo dono na Hostinger em 2026-12-07; o RDAP mostra registro em 2026-12-07 e vencimento em 2027-12-07. Só o domínio: sem plano de hospedagem, porque os sites são estáticos no GitHub Pages (`SPEC.md`). O e-mail (`support@arvenhub.com`) fica para depois, sem decisão.
+- **Alternativas livres no RDAP de 2026-12-07 e não escolhidas:** `goarven.com` (a mais curta), `hiarven.com`, `arvenup.com`, `arvenid.com`, `arvenat.com`, `arvenfy.com`, `arvenify.com`. O motivo de "hub": o dono gostou.
+- **Risco aceito e dito:** "hub" é genérico e `support@arvenhub.com` lê como "Arven Hub". A marca é "Arven"; o nome da organização no GitHub continua `Arven-Labs` (não aparece para o usuário e pode ser renomeado, com redirecionamento).
+- **Continua não verificado:** conflito de marca para "Arven" e "ArvenHub" (INPI, USPTO/TSDR, TMview), consulta do dono; o preço de renovação na Hostinger; se o usuário `arvenhub` do GitHub é conflito de identidade. O RDAP prova só que o nome estava sem registro, não que não há marca.
+- O restante deste ADR é o texto de 2026-12-02 sobre `arvenlabs.com`, mantido como histórico.
 
 ## Contexto
 O `SPEC.md` prevê um domínio raiz com subdomínios por produto (`conta.`, `anchor.`, `truthid.`...), e o domínio entra no issuer do OIDC e nos links dos produtos, então trocá-lo depois é caro (P-03). O site mãe existe para conta e cobrança, ou seja, é a face comercial da organização, mesmo com o código aberto (ADR 0002).

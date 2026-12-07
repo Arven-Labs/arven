@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 5 (domínio raiz: arvenhub.com)
+
+- **Pedido**: o dono quis repensar o nome do domínio: `arvenlabs.com` é longo, e ele quer um `.com` curto que sirva também para e-mail.
+- **Medido (RDAP da Verisign, 2026-12-07)**: `arvenlabs.com` já estava registrado (desde 2025-11-25, nameservers do Afternic) e `arven.com` também (2023, Sedo); o favorito do ADR 0005 não estava livre. Livres: `arvenhub.com`, `goarven.com`, `hiarven.com`, `arvenup.com`, `arvenid.com`, `arvenat.com`, `arvenfy.com`, `arvenify.com`, entre outros. RDAP 404 quer dizer "sem registro"; não diz se é premium no registrador.
+- **Decisão do dono**: `arvenhub.com`, comprado na Hostinger (só o domínio; hospedagem não: os sites são estáticos no GitHub Pages). RDAP confirmou o registro em 2026-12-07, vencimento 2027-12-07, nameservers de estacionamento da Hostinger. O dono vai deixar o e-mail para depois (opções discutidas: encaminhamento grátis, caixa da Hostinger, Google Workspace; sem preços medidos).
+- **Feito (docs, neste PR)**: ADR 0005 atualizado no próprio arquivo (a seção de atualização vale sobre o texto antigo; o nome do arquivo ficou), `SPEC.md`, `PENDING.md` (P-03 passa a ser "marca e renovação") e este registro. Foi atualização do 0005 em vez de um ADR novo, para não deixar dois ADRs de domínio; se preferir um 0006 que o substitua, é só pedir.
+- **Não verificado**: marca para "Arven" e "ArvenHub" (INPI, USPTO/TSDR, TMview), consulta do dono; preço de renovação; usuário `arvenhub` do GitHub; DNS e e-mail (nada configurado).
+- **Fica**: P-03 (marca e renovação, do dono); P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-06 — Sessão 4 (triagem do PR #5 do Dependabot)
 
 - **Pedido**: triar o PR #5 (`actions/checkout` 4.4.0 para 7.0.1, três majors).
