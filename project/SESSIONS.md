@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 7 (GitHub e limites da consulta)
+
+- **Pedido**: o dono pediu para fazer o que dava dos itens em aberto do P-03.
+- **Feito**: conferi os nomes no GitHub (`gh api users/<nome>`): `arvenhub` livre; `arven` e `arvenlabs` ocupados, donos desconhecidos. Tentei as bases oficiais (USPTO, TMview, INPI): respondem páginas de aplicação, não dados consultáveis por comando; nada foi extraído delas.
+- **Não feito (é do dono)**: consulta oficial de marca (roteiro dado no chat), preço de renovação no painel da Hostinger, e-mail e DNS (adiados até a marca sair, porque o domínio pode mudar).
+- **Fica**: P-03 (marca e renovação); P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-07 — Sessão 6 (busca preliminar de marca)
 
 - **Pedido**: o dono pediu a consulta de marca de "Arven" e informou "vai ser 95 reais" (preço; não disse se é renovação ou 1º ano).
