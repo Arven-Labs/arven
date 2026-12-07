@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 12 (site mãe estático, fatia 1)
+
+- **Pedido**: o dono escolheu a frente "site". Plano aprovado em plan mode: Next.js com export estático em `site/` neste repo, deploy por Actions, inglês, fatia 1 na URL do github.io (sem `arvenhub.com` até a consulta de marca), `noindex`, texto aprovado pelo dono.
+- **Etapa 0 (medida)**: `next@16.4.6`, `react@19.3.1`, `react-dom@19.3.1` MIT; `npm audit` 0 vulnerabilidades; 54 pacotes no lock, nenhum com script de instalação, todos de `registry.npmjs.org`; SHAs das 4 actions lidos da API. O `latest` do Next é 16.5.1 (ficou o 16.4.6 do polis).
+- **Rodada vermelha** (`bf32a1b`, run 47888251898): `build` passou e `Tests` falhou por asserção (6 de 12 caíram; 6 passaram sobre o esqueleto, entre eles os de recurso externo e prefixo, só provados por mutação).
+- **Verde**: `eb8497f` (run 47888766592, 12 de 12) e, depois da auditoria, `74bd1e8` (run 47892989485, 15 de 15).
+- **security-auditor**: sem achado crítico. I-1 (testes de recurso externo com pontos cegos) aplicado: controles com fixtures, `.css` exigido, scripts e estilos inline, `srcset`, `base`, `form`, `meta refresh`, link de todas as páginas. **Mudanças minhas, fora do plano, reversíveis:** `timeout-minutes: 10` nos jobs (um build acima disso passaria a falhar; hoje leva uns 2 min), deploy também por `workflow_dispatch` a partir da `main`, e major fora do grupo do Dependabot. I-2 (Pages desligado e ambiente sem restrição de branch) e S-6 (`sha_pinning_required` falso) são configurações do GitHub, ficaram para o dono.
+- **Mutações** (base `74bd1e8`, `scripts/mutacao.sh`, PRs #15 a #24, todas fechadas): 10 de 10 caíram no passo `build / Tests`, e os nomes bateram com a tabela: M1 `noindex` → `index` (1 teste); M2 script de CDN externo (2); M3 href errado (3: os 2 previstos e `nenhuma página carrega ... de fora`, porque o href também aparece no payload do Next e o filtro de URL inline o recusa); M4 `basePath` vazio (2); M5 `h1` duplicado (2); M6 404 genérica (1); M7 texto alterado (1); M8 sem `rel noopener` (1); M9 detector sem a flag `i` (só o controle de HTML); M10 filtro inline desligado (só o controle de HTML).
+- **Não verificado**: o deploy (workflow, permissões, `_next/` servido no Pages) só roda na `main`; o Pages está desativado (a API devolveu 404); o ambiente `github-pages` não tem restrição de branch; o JS do framework não é varrido pelos testes de recurso externo (limite escrito no teste); o CI deste commit de registro.
+- **Fica**: dono ativar o Pages (fonte "GitHub Actions") e decidir a restrição do ambiente e o `sha_pinning_required`; mesclar o #14; depois do merge, conferir o run de deploy e `curl -sI https://arven-labs.github.io/arven/`. ADR do site (pergunto antes de criar). Fatia 2: domínio `arvenhub.com` (DNS na Hostinger), depois da consulta de marca (P-03).
+
 ### 2026-12-07 — Sessão 11 (TMview bloqueado por comando)
 
 - **Pedido**: o dono pediu para a IA consultar também INPI e TMview. O classificador barrou a chamada; o dono rodou o `curl` do TMview (na 2ª colagem, porque o `!` dentro da caixa de comando fez a 1ª não rodar).
