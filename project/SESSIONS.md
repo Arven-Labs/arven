@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 14 (P-04 e P-05: só pesquisa)
+
+- **Pedido**: "p04 e p05"; o dono escolheu **só pesquisar, sem decidir nada**, e "nenhum produto cobra ainda". O gatilho do ADR 0004 **não** disparou.
+- **Feito**: PR #27 (ADR 0006) e #25 (`next` 16.5.0) já mesclados antes, com o deploy verificado. Relatório de pesquisa no repo do workspace (PR masterlxz/workspace#308): IdP, gateways BR e motores de cobrança, com a medição por `gh api` e a revisão adversária aplicada. Este PR só põe o ponteiro em P-04 e P-05.
+- **Resultado em uma linha**: os três vereditos são "não sei", com confiança baixa; não achei entitlement assinado e verificável offline em nenhum motor, nem integração pronta com Asaas ou Pagar.me; as 4 decisões que são suas estão no fim do relatório.
+- **Não verificado**: nenhum fluxo foi testado em instância real; tarifas, PF/PJ e Pix Automático de Pagar.me e Mercado Pago vêm de resumo de página; o Lago, se entitlements é só Premium, ficou sem prova.
+- **Fica**: o PR do workspace (dono mescla); P-03 (INPI e TMview); e-mail por encaminhamento; fatia 2 do site.
+
 ### 2026-12-07 — Sessão 13 (ADR 0006: o site mãe)
 
 - **Pedido**: o dono mandou registrar o merge do site e, depois, o ADR (PR #26 mesclado em `b44c7c5`).
