@@ -14,5 +14,7 @@ updates:
       interval: "weekly"
     labels: ["dependencies"]
     groups:
+      # Só minor e patch no grupo; major (Next, React) vem em PR própria.
       site-npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
