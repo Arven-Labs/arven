@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 6 (busca preliminar de marca)
+
+- **Pedido**: o dono pediu a consulta de marca de "Arven" e informou "vai ser 95 reais" (preço; não disse se é renovação ou 1º ano).
+- **Feito**: duas buscas na web (não é INPI, USPTO/TSDR nem TMview, que são formulários que a IA não consulta). Achados no `PENDING.md` (P-03): Arven Network (blockchain, nome idêntico), ARVIN (Arvin Labs LLC, pedido pendente, classe 42) e Arvenis (consultoria, sem pedido visto). "ArvenHub" não apareceu.
+- **Não verificado**: marca registrada ou pedida de "Arven" em qualquer base oficial; se a Arven Network tem marca; risco de confusão (avaliação jurídica, não feita); o preço de renovação.
+- **Fica**: a consulta oficial é do dono (P-03). Ela decide se "Arven" segue como marca antes de qualquer gasto em logo ou produto.
+
 ### 2026-12-07 — Sessão 5 (domínio raiz: arvenhub.com)
 
 - **Pedido**: o dono quis repensar o nome do domínio: `arvenlabs.com` é longo, e ele quer um `.com` curto que sirva também para e-mail.
