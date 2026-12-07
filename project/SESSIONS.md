@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 8 (renovação e marca mantida)
+
+- **Dito pelo dono**: a renovação do `arvenhub.com` é de R$95 por ano (sem print), e a marca continua "Arven".
+- **Feito (docs)**: ADR 0005 e P-03 registram a renovação, a decisão de manter o nome com o risco conhecido (Arven Network, ARVIN) e o plano de e-mail por encaminhamento, a configurar.
+- **Não verificado**: consulta oficial de marca; o valor da renovação no painel; nada de e-mail ou DNS foi configurado.
+- **Fica**: P-03 (consulta oficial de marca, do dono); e-mail na Hostinger e no Gmail, quando o dono quiser (roteiro com SPF e DMARC); P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-07 — Sessão 7 (GitHub e limites da consulta)
 
 - **Pedido**: o dono pediu para fazer o que dava dos itens em aberto do P-03.

@@ -7,7 +7,10 @@
 - **Decisão do dono: `arvenhub.com`.** Comprado pelo dono na Hostinger em 2026-12-07; o RDAP mostra registro em 2026-12-07 e vencimento em 2027-12-07. Só o domínio: sem plano de hospedagem, porque os sites são estáticos no GitHub Pages (`SPEC.md`). O e-mail (`support@arvenhub.com`) fica para depois, sem decisão.
 - **Alternativas livres no RDAP de 2026-12-07 e não escolhidas:** `goarven.com` (a mais curta), `hiarven.com`, `arvenup.com`, `arvenid.com`, `arvenat.com`, `arvenfy.com`, `arvenify.com`. O motivo de "hub": o dono gostou.
 - **Risco aceito e dito:** "hub" é genérico e `support@arvenhub.com` lê como "Arven Hub". A marca é "Arven"; o nome da organização no GitHub continua `Arven-Labs` (não aparece para o usuário e pode ser renomeado, com redirecionamento).
-- **Continua não verificado:** conflito de marca para "Arven" e "ArvenHub" (INPI, USPTO/TSDR, TMview), consulta do dono; o preço de renovação na Hostinger; se o usuário `arvenhub` do GitHub é conflito de identidade. O RDAP prova só que o nome estava sem registro, não que não há marca.
+- **Renovação:** R$95 por ano, informado pelo dono em 2026-12-07 (sem print do painel).
+- **Marca "Arven" mantida pelo dono (2026-12-07), com risco conhecido:** uma busca na web achou a Arven Network (blockchain, nome idêntico) e a ARVIN (Arvin Labs LLC, pedido pendente nos EUA, classe 42); detalhes no P-03. A consulta oficial segue aberta e deve vir antes de gastar com logo ou produto da marca.
+- **E-mail (a configurar):** `support@arvenhub.com` por encaminhamento para o Gmail do dono, sem caixa paga; o Workspace só entra se houver mais gente ou necessidade de Drive no domínio. Nada configurado ainda.
+- **Continua não verificado:** conflito de marca para "Arven" e "ArvenHub" (INPI, USPTO/TSDR, TMview), consulta do dono. O nome `arvenhub` está livre no GitHub (2026-12-07). O RDAP prova só que o nome estava sem registro, não que não há marca.
 - O restante deste ADR é o texto de 2026-12-02 sobre `arvenlabs.com`, mantido como histórico.
 
 ## Contexto
