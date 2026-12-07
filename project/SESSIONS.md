@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 11 (TMview bloqueado por comando)
+
+- **Pedido**: o dono pediu para a IA consultar também INPI e TMview. O classificador barrou a chamada; o dono rodou o `curl` do TMview (na 2ª colagem, porque o `!` dentro da caixa de comando fez a 1ª não rodar).
+- **Medido**: o endpoint do TMview devolveu HTTP 200 com `text/html` e uma página "Request Rejected" (244 bytes), sem resultados. Não conclui nada sobre marca. Não insisti, para não tentar burlar o firewall.
+- **Não feito**: INPI (não tentado por comando) e TMview pela tela, ambos do dono. O dono decidiu seguir para outra frente e deixar a consulta oficial para depois.
+- **Fica**: P-03 (INPI e TMview pela tela); e-mail por encaminhamento quando o dono quiser; P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-07 — Sessão 10 (variantes no USPTO)
 
 - **Pedido**: o dono deu permissão para a IA rodar o `curl` ao endpoint do USPTO e mandou seguir com a marca.
