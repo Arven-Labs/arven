@@ -3,7 +3,7 @@ export default function Home() {
     <main>
       <h1>Arven</h1>
       <p>
-        Open-source software, built in the open. This site is a placeholder while the first
+        Open-source software, built openly. This site is a placeholder while the first
         products get ready.
       </p>
       <p>
