@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 15 (triagem do PR #25 do Dependabot e fechamento)
+
+- **Pedido**: "triar o pr25" (`next` 16.4.6 para 16.5.0 em `/site`, grupo `site-npm`). Registro feito depois, junto do fechamento das Sessões 12 a 14.
+- **Triagem**: o `package-lock.json` foi comparado antes e depois por script: 12 pacotes novos (66 no total), entre eles `@next/safe-image-optimization@0.0.5` e 11 variantes opcionais de plataforma, todos MIT, publicados pelos mantenedores da Vercel. O site usa `images.unoptimized`, então o pacote novo não é usado no export. Conferidos também scripts de instalação, URLs `resolved`, `integrity` e `npm audit`.
+- **Decisão do dono**: mesclar. Mesclado como `dc92172`.
+- **Verificação**: deploy do `Site` verde para `dc92172` e página no ar em `arven-labs.github.io/arven/` (Sessão 14 já cita o deploy verificado).
+- **CI das sessões 12 a 14**: #26 e #27 mesclados com `guard` verde (#26: `32a7ec9`). O #28 ficou `BLOCKED`: o run do `guard` terminou em `startup_failure` (47900855680, não reexecutável) e o reabrir/commit vazio não disparou outro. Depois que o GitHub se recuperou, o `guard` rodou no `35e6075` (run 47902815815, sucesso) e o #28 foi mesclado (`d774a13`). Causa do `startup_failure` desconhecida; não usei `--admin`.
+- **Não verificado**: causa do `startup_failure`; o ajuste do relatório depois da revisão adversária (commit `3be0d61` do workspace) não voltou ao revisor; o pacote `@next/safe-image-optimization` não foi lido além dos metadados do registro.
+- **Fica**: P-03 (INPI e TMview, do dono), que destrava a fatia 2 e o domínio; e-mail por encaminhamento; as 4 decisões do relatório de P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-07 — Sessão 14 (P-04 e P-05: só pesquisa)
 
 - **Pedido**: "p04 e p05"; o dono escolheu **só pesquisar, sem decidir nada**, e "nenhum produto cobra ainda". O gatilho do ADR 0004 **não** disparou.
