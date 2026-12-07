@@ -1,6 +1,6 @@
 # arven: Estado do Projeto
 
-> Última atualização: 2026-12-07 (domínio raiz `arvenhub.com` comprado, ADR 0005 atualizado; P-03 agora é marca e renovação; P-01 e P-02 decididas; ADRs 0003 a 0005)
+> Última atualização: 2026-12-07 (domínio raiz `arvenhub.com` comprado, ADR 0005 atualizado; P-03 agora é marca e renovação; P-01 e P-02 decididas; ADRs 0003 a 0006; site mãe fatia 1 no ar, ADR 0006)
 
 ## Como usar este arquivo
 
