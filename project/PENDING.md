@@ -6,7 +6,7 @@ Vindas do "Pontos em aberto" do `SPEC.md`. Marque como resolvida citando o ADR.
 
 | ID | Pendência | Observação |
 |---|---|---|
-| P-03 | Domínio raiz: confirmar `arvenlabs.com` | Favorito no ADR 0005 (`.org` só defensivo). **Depende do dono:** disponibilidade e preço no registrador; conflito de marca no INPI, USPTO/TSDR e TMview; o usuário `arvenlabs` do GitHub não ser conflito |
+| P-03 | Domínio raiz `arvenhub.com`: conferir marca e renovação | Domínio **comprado** pelo dono em 2026-12-07 (ADR 0005, atualizado); `arvenlabs.com` estava registrado por terceiro. **Depende do dono:** conflito de marca para "Arven" e "ArvenHub" no INPI, USPTO/TSDR e TMview; preço de renovação na Hostinger; o usuário `arvenhub` do GitHub não ser conflito. O e-mail (`support@`) não está decidido |
 | P-04 | Gateway e motor de cobrança | Candidatos: Asaas, Stripe, Pagar.me; Lago self-hosted. **Gatilho:** o primeiro produto decidir cobrar (ADR 0004) |
 | P-05 | Stack do backend | **Gatilho:** o mesmo do P-04. Etapa 0: pesquisar IdP pronto (Keycloak, Authentik, Ory), que a pesquisa de 13/nov não cobriu (ADR 0003) |
 

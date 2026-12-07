@@ -121,5 +121,5 @@ truthid.dominio.org         → vitrine + docs do TruthID (estático)
 - ~~**Login**~~ Decidido no ADR 0003: conta única com várias identidades (e-mail e senha e Google na v1; depois GitHub, TruthID e Apple).
 - ~~**Licença**~~ Decidido no ADR 0002: AGPL-3.0 neste repo; libs em repo próprio, permissivas.
 - ~~Qual produto será o primeiro a cobrar?~~ Decidido no ADR 0004: nenhum por enquanto; só vitrine estática.
-- Domínio raiz: `arvenlabs.com` é o favorito (ADR 0005), ainda não confirmado.
+- Domínio raiz: `arvenhub.com`, comprado em 2026-12-07 (ADR 0005, atualizado). Falta a consulta de marca (P-03).
 - Escolha do gateway e do motor de cobrança: espera o gatilho do ADR 0004 (P-04).
