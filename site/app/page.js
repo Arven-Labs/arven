@@ -22,7 +22,7 @@ export default function Home() {
       <ul>
         {PROJETOS.map((p) => (
           <li key={p.nome}>
-            <a href={p.url} rel="noopener">
+            <a href={p.url}>
               {p.nome}
             </a>
             {`: ${p.frase}`}
