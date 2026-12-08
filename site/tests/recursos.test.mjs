@@ -120,7 +120,7 @@ const HREFS_EXTERNOS = new Set(URLS_PERMITIDAS_NO_PAYLOAD);
 const linksForaDaLista = (html) =>
   (html.match(/<a\s[^>]*>/gi) ?? []).filter((a) => {
     const href = /href="([^"]*)"/i.exec(a)?.[1] ?? "";
-    return !(HREFS_EXTERNOS.has(href) || href.startsWith(`${BASE}/`));
+    return !(HREFS_EXTERNOS.has(href) || href.startsWith("/"));
   });
 
 const LINK_RECUSADO = {
