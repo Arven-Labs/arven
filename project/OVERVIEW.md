@@ -11,4 +11,4 @@ Site mãe da Arven Labs e seu backend: conta, planos, cobrança e entitlements. 
 AGPL-3.0 (ADR 0002).
 
 ## Status
-Pré-projeto: governança (ruleset, `guard`, template de PR), o documento de design e, a partir da fatia 1 do site (PR #14), uma landing mínima em `site/`, no ar em `arven-labs.github.io/arven/` desde 2026-12-07 (com `noindex`). Sem backend. Ordem sugerida no `SPEC.md`: site mãe estático e docs dos projetos primeiro; portal de conta e cobrança só quando o primeiro produto for cobrar.
+Pré-projeto: governança (ruleset, `guard`, template de PR), o documento de design e, a partir da fatia 1 do site (PR #14), uma landing em `site/`, no ar em `arven-labs.github.io/arven/` desde 2026-12-07 (com `noindex`), que desde a fatia 1b (PR #36, 2026-12-08) lista os projetos com site no ar (TruthID e Warden) e leva a eles. Sem backend. Ordem sugerida no `SPEC.md`: site mãe estático e docs dos projetos primeiro; portal de conta e cobrança só quando o primeiro produto for cobrar.

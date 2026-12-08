@@ -5,7 +5,20 @@
 // ele traz URLs de mensagens de erro. O que carrega algo de fora é pego aqui no HTML
 // (script, link, img, srcset, base, form, meta refresh, scripts e estilos inline) e no CSS.
 
-export const URL_PERMITIDA_NO_PAYLOAD = "https://github.com/Arven-Labs";
+// URLs que o payload RSC pode citar: exatamente as que `site/app/page.js` emite (o GitHub da
+// organização e os sites dos projetos). Igualdade, não prefixo: um prefixo aceitaria
+// `.../Arven-Labsevil` e `.../truthid.evil`, e um subcaminho de `github.io` pode servir JS
+// (`import("https://arven-labs.github.io/truthid/a.js")` em script inline passaria).
+// Limite: a URL exata dentro de qualquer script inline passa, porque o payload não é analisado.
+export const URLS_PERMITIDAS_NO_PAYLOAD = [
+  "https://github.com/Arven-Labs",
+  "https://arven-labs.github.io/truthid/",
+  "https://arven-labs.github.io/warden/",
+];
+
+export function urlPermitidaNoPayload(url) {
+  return URLS_PERMITIDAS_NO_PAYLOAD.includes(url);
+}
 
 // Qualquer esquema seguido de // ("https://", "HTTPS://", "wss://") ou //host (protocolo relativo).
 const EXTERNO = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
@@ -48,7 +61,7 @@ export function externosNoHtml(html) {
   for (const m of html.matchAll(CORPO_INLINE)) {
     const corpo = m[2];
     for (const url of corpo.match(URL_EM_TEXTO) ?? []) {
-      if (!url.startsWith(URL_PERMITIDA_NO_PAYLOAD)) achados.push(`${m[1]} inline: ${url}`);
+      if (!urlPermitidaNoPayload(url)) achados.push(`${m[1]} inline: ${url}`);
     }
     if (m[1].toLowerCase() === "style") {
       for (const e of externosNoCss(corpo)) achados.push(`style inline: ${e}`);

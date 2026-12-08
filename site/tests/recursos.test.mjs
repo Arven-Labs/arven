@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { externosNoCss, externosNoHtml, referencias } from "./externos.mjs";
+import {
+  externosNoCss,
+  externosNoHtml,
+  referencias,
+  URLS_PERMITIDAS_NO_PAYLOAD,
+} from "./externos.mjs";
 import { BASE, ler, listar } from "./helpers.mjs";
 
 const paginas = () => listar(".html");
@@ -22,12 +27,21 @@ const HTML_RECUSADO = {
   "websocket em script inline": '<script>new WebSocket("wss://x.test/s")</script>',
   "import em estilo inline": '<style>@import "https://x.test/a.css";</style>',
   "url() em estilo inline": "<style>a{background:url(https://x.test/a.png)}</style>",
+  // O payload só pode citar a lista exata de URLs da página, não um prefixo qualquer.
+  "payload com repo de outra conta parecida com a da org": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://github.com/Arven-Labsevil\"}"])</script>`,
+  "payload com site de outro projeto da org": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/outro/\"}"])</script>`,
+  "payload com sufixo colado ao site do TruthID": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/truthid.evil/\"}"])</script>`,
+  "payload com domínio que só começa igual ao do Warden": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io.evil.test/warden/\"}"])</script>`,
+  "código do site do TruthID carregado por import dinâmico": '<script>import("https://arven-labs.github.io/truthid/a.js")</script>',
+  "subcaminho do repo da org no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://github.com/Arven-Labs/arven\"}"])</script>`,
 };
 const HTML_ACEITO = {
   "script local": '<script src="/arven/_next/static/a.js" async=""></script>',
   "folha local": '<link rel="stylesheet" href="/arven/_next/static/css/a.css">',
   "link do GitHub no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://github.com/Arven-Labs\"}"])</script>`,
   "âncora externa não é recurso": '<a href="https://github.com/Arven-Labs" rel="noopener">GitHub</a>',
+  "site do TruthID no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/truthid/\"}"])</script>`,
+  "site do Warden no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/warden/\"}"])</script>`,
 };
 const CSS_RECUSADO = {
   "import minificado": '@import"https://x.test/a.css";',
@@ -97,10 +111,17 @@ test("o prefixo /arven/ aparece de fato nos recursos de index.html", () => {
   assert.ok(comPrefixo.length >= 1, "nenhum recurso /arven/_next/ (SITE_BASE_PATH estava definido?)");
 });
 
-test("em qualquer página, todo link é o do GitHub da organização ou local", () => {
+// Links externos permitidos nas páginas: a mesma lista exata do detector de payload.
+// `pagina.test.mjs` tem as URLs escritas por extenso, como fonte independente.
+const HREFS_EXTERNOS = new Set(URLS_PERMITIDAS_NO_PAYLOAD);
+
+test("em qualquer página, todo link é um dos externos da lista ou local", () => {
   const ruins = paginas().flatMap((p) =>
     (ler(p).match(/<a\s[^>]*>/gi) ?? [])
-      .filter((a) => !/href="(?:https:\/\/github\.com\/Arven-Labs|\/arven\/[^"]*)"/i.test(a))
+      .filter((a) => {
+        const href = /href="([^"]*)"/i.exec(a)?.[1] ?? "";
+        return !(HREFS_EXTERNOS.has(href) || href.startsWith(`${BASE}/`));
+      })
       .map((a) => `${p}: ${a}`),
   );
   assert.deepEqual(ruins, []);
