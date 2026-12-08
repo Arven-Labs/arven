@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 16 (P-06: registro defasado)
+
+- **Pedido**: abrir o projeto e seguir a sugestão de corrigir o P-06.
+- **Feito (docs)**: o P-06 dizia "falta o PR #25"; `gh pr view 25` mostra `MERGED` (2026-12-07 19:03 UTC, `dc92172`). Texto corrigido. Nada mais mudou.
+- **Não verificado**: o CI deste commit; as outras linhas do `PENDING.md` (só li P-03 a P-06).
+- **Fica**: P-03 (marca, do dono), que destrava a fatia 2; P-04 e P-05 esperam o gatilho do ADR 0004.
+
 ### 2026-12-07 — Sessão 15 (triagem do PR #25 do Dependabot e fechamento)
 
 - **Pedido**: "triar o pr25" (`next` 16.4.6 para 16.5.0 em `/site`, grupo `site-npm`). Registro feito depois, junto do fechamento das Sessões 12 a 14.
