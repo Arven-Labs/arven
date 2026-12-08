@@ -6,7 +6,7 @@ import {
   referencias,
   URLS_PERMITIDAS_NO_PAYLOAD,
 } from "./externos.mjs";
-import { BASE, ler, listar } from "./helpers.mjs";
+import { BASE, ehLocal, ler, listar } from "./helpers.mjs";
 
 const paginas = () => listar(".html");
 
@@ -97,18 +97,42 @@ test("nenhuma folha de estilo importa ou referencia URL externa", () => {
   assert.deepEqual(externos, []);
 });
 
-test("todo recurso local começa com o prefixo /arven/", () => {
+// `ehLocal` roda nos dois prefixos (o de hoje e o vazio da fatia 2) sem precisar de outro build.
+const LOCAL_RECUSADO = {
+  "protocolo relativo": ["//x.test/a.js", "/arven", ""],
+  "protocolo relativo com barra invertida": ["/\\x.test/a.js", "/arven", ""],
+  "https de fora": ["https://x.test/a.js", "/arven", ""],
+  "prefixo só com a letra inicial igual": ["/arvenx/a.js", "/arven"],
+};
+const LOCAL_ACEITO = {
+  "recurso do site": ["/arven/_next/a.js", "/arven"],
+  "recurso na raiz, sem prefixo": ["/_next/a.js", ""],
+};
+
+test("controle: ehLocal recusa o que não é do site e aceita o que é, com cada prefixo", () => {
+  const falhas = [
+    ...Object.entries(LOCAL_RECUSADO).flatMap(([n, [v, ...bases]]) =>
+      bases.filter((b) => ehLocal(v, b)).map((b) => `aceitou: ${n} (prefixo "${b}")`),
+    ),
+    ...Object.entries(LOCAL_ACEITO).flatMap(([n, [v, ...bases]]) =>
+      bases.filter((b) => !ehLocal(v, b)).map((b) => `recusou: ${n} (prefixo "${b}")`),
+    ),
+  ];
+  assert.deepEqual(falhas, []);
+});
+
+test("todo recurso local começa com o prefixo do site (SITE_BASE_PATH)", () => {
   const sem = paginas().flatMap((p) =>
     referencias(ler(p))
-      .filter((r) => !r.startsWith(`${BASE}/`))
+      .filter((r) => !ehLocal(r))
       .map((r) => `${p}: ${r}`),
   );
   assert.deepEqual(sem, []);
 });
 
-test("o prefixo /arven/ aparece de fato nos recursos de index.html", () => {
+test("o prefixo do site aparece de fato nos recursos de index.html", () => {
   const comPrefixo = referencias(ler("index.html")).filter((r) => r.startsWith(`${BASE}/_next/`));
-  assert.ok(comPrefixo.length >= 1, "nenhum recurso /arven/_next/ (SITE_BASE_PATH estava definido?)");
+  assert.ok(comPrefixo.length >= 1, `nenhum recurso ${BASE}/_next/ (SITE_BASE_PATH igual ao do build?)`);
 });
 
 // Links externos permitidos nas páginas: a mesma lista exata do detector de payload.
@@ -120,7 +144,7 @@ const HREFS_EXTERNOS = new Set(URLS_PERMITIDAS_NO_PAYLOAD);
 const linksForaDaLista = (html) =>
   (html.match(/<a\s[^>]*>/gi) ?? []).filter((a) => {
     const href = /href="([^"]*)"/i.exec(a)?.[1] ?? "";
-    return !(HREFS_EXTERNOS.has(href) || href.startsWith(`${BASE}/`));
+    return !(HREFS_EXTERNOS.has(href) || ehLocal(href));
   });
 
 const LINK_RECUSADO = {

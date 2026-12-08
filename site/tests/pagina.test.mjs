@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ler, textoVisivel } from "./helpers.mjs";
+import { INDEXAVEL, ler, textoVisivel } from "./helpers.mjs";
 
 const ORG = "https://github.com/Arven-Labs";
 const TRUTHID = "https://arven-labs.github.io/truthid/";
@@ -44,6 +44,7 @@ test("cada projeto é um item de lista cujo link é o nome dele", () => {
   assert.ok(html.includes(`<li><a href="${WARDEN}" rel="noopener">Warden</a>`));
 });
 
-test("a página pede para não ser indexada até a fatia 2", () => {
-  assert.match(ler("index.html"), /<meta name="robots" content="[^"]*noindex[^"]*"\/?>/);
+test("a página só deixa de pedir noindex quando SITE_INDEXABLE=1 (fatia 2)", () => {
+  const noindex = /<meta name="robots" content="[^"]*noindex[^"]*"\/?>/.test(ler("index.html"));
+  assert.equal(noindex, !INDEXAVEL);
 });

@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 20 (P-06: preparo da fatia 2, PR #49)
+
+- **Pedido**: "pode ser fatia 2". Eu avisei que o gatilho (consulta de marca, P-03) é do dono e segue aberto; o dono escolheu "testes por variável": preparar sem virar a chave. Plano aprovado em plan mode.
+- **Feito**: `layout.js` só tira o `noindex` com `SITE_INDEXABLE=1` (padrão `noindex`); os testes leem `SITE_BASE_PATH` e `SITE_INDEXABLE`; `ehLocal(valor, base)` em `helpers.mjs` recusa `//host` e `/\host`, com controle nos prefixos `/arven` e vazio. `site.yml` não mudou: o site no ar continua `/arven/` e `noindex`.
+- **Prova**: caracterização, sem rodada vermelha por asserção (os testes do modo atual passam sobre o código antigo). O modo vazio e indexável foi medido no PR #50 (`mut/medicao-fatia2-vazio`, NÃO MESCLAR, fechado): `site.yml` com `SITE_BASE_PATH: ""` e `SITE_INDEXABLE: "1"`, 18 de 18 testes verdes (log lido: as duas variáveis no passo Tests).
+- **Mutações pelo CI** (previsão por nome escrita antes; cada uma caiu só no teste previsto, 5 de 5): M1 `ehLocal` sem `//` (#51) e M2 sem `/\` (#52) derrubaram "controle: ehLocal recusa ..."; M3 `noindex` invertido (#53) e M4 layout que ignora a variável (#54, sobre a base de medição) derrubaram "a página só deixa de pedir noindex ..."; M5 `BASE` que cai em `/arven` (#55, base de medição) derrubou "o prefixo do site aparece ..." e "todo recurso local começa ...". Todas fechadas.
+- **Não verificado**: M1 e M2 só têm prova no controle de `ehLocal` (no modo `/arven` do CI, `//host` já não casa com o prefixo); o HTML do site no ar não foi comparado byte a byte, só os testes; configuração do Pages, DNS e e-mail não foram lidos.
+- **Fica para a virada** (depois do P-03): no `site.yml`, `SITE_BASE_PATH` vazio e `SITE_INDEXABLE: "1"` (mudança de CI, §4, com confirmação do dono); DNS na Hostinger e domínio no Pages (do dono); atualizar ADR 0005/0006 e o texto do `site.yml`.
+
 ### 2026-12-08 — Sessão 19 (P-07: errata no ADR 0003)
 
 - **README e comunidade (fim da sessão)**: o `README.md` ainda dizia "só o documento de design existe" e "domínio em aberto"; o status foi reescrito com o texto que o dono aprovou. Medido: 0 alertas do Dependabot; saúde da comunidade 75% (faltam `CODE_OF_CONDUCT`, `CONTRIBUTING` e modelos de issue). Decisão do dono: não fazer `CONTRIBUTING` nem modelos de issue agora (projeto de uma pessoa, sem contribuidor externo; truthid e warden também não têm). Ideia anotada, não pedida: repo `Arven-Labs/.github` com os padrões da organização. `CODE_OF_CONDUCT` não foi perguntado (pede e-mail de contato do dono).
