@@ -24,7 +24,8 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       # Site de projeto no Pages mora em /arven/ (some quando o domínio próprio entrar).
-      SITE_BASE_PATH: /arven
+      SITE_BASE_PATH: ""
+      SITE_INDEXABLE: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
