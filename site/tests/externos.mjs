@@ -17,7 +17,7 @@ export const URLS_PERMITIDAS_NO_PAYLOAD = [
 ];
 
 export function urlPermitidaNoPayload(url) {
-  return URLS_PERMITIDAS_NO_PAYLOAD.includes(url);
+  return URLS_PERMITIDAS_NO_PAYLOAD.some((base) => url.startsWith(base));
 }
 
 // Qualquer esquema seguido de // ("https://", "HTTPS://", "wss://") ou //host (protocolo relativo).
