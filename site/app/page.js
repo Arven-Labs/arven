@@ -6,11 +6,6 @@ const PROJETOS = [
     url: "https://arven-labs.github.io/truthid/",
     frase: "Self-sovereign identity. Your keys, your identity, no company in the middle.",
   },
-  {
-    nome: "Warden",
-    url: "https://arven-labs.github.io/warden/",
-    frase: "A personal AI agent that lives on your own devices.",
-  },
 ];
 
 export default function Home() {
