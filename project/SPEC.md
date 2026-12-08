@@ -111,7 +111,7 @@ truthid.dominio.org         → vitrine + docs do TruthID (estático)
 ## Ordem sugerida
 
 1. Repo da organização com este documento.
-2. Site mãe estático + subdomínios de docs dos projetos (GitHub Pages resolve).
+2. Site mãe estático (feito, fatia 1 e 1b) que leva aos sites dos projetos. ~~Subdomínios de docs dos projetos~~: não é preciso; truthid e warden já publicam site e docs no próprio GitHub Pages (medido em 2026-12-08, ver `SESSIONS.md`), e o arven não os hospeda.
 3. Portal de conta e cobrança só quando o primeiro produto for cobrar de fato.
 4. Dashboard de vendas (métricas mínimas) junto com a cobrança, alimentado por webhooks do gateway.
 5. Serviço de entitlements com tokens assinados quando o segundo produto precisar de plano.
