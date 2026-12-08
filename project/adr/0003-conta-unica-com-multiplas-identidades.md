@@ -9,7 +9,7 @@ O `SPEC.md` deixava em aberto se o TruthID seria obrigatório ou se o e-mail ser
 - Uma **conta interna** (`account_id`) com **várias identidades** ligadas a ela: `identities(account_id, provider, subject)`. `provider` é `password`, `google`, `github`, `truthid` ou `apple`; `subject` é o id estável do provedor (nunca o e-mail).
 - **v1:** e-mail e senha, e Google.
 - **Depois da v1, sem migração de conta:** GitHub, TruthID e Apple.
-- **Regra de vínculo:** uma identidade nova só se liga a uma conta existente (a) com a sessão já autenticada nessa conta, ou (b) quando o provedor garante que o e-mail é verificado. Igualdade de e-mail sozinha nunca vincula.
+- **Regra de vínculo:** uma identidade nova só se liga a uma conta existente (a) com a sessão já autenticada nessa conta, ou ~~(b) quando o provedor garante que o e-mail é verificado~~ (**(b) retirada da v1 pela errata de 2026-12-08, abaixo**). Igualdade de e-mail sozinha nunca vincula.
 - **Anti-lockout:** perder o acesso a um provedor não pode trancar a conta; a conta precisa de uma segunda identidade ou de um caminho de recuperação definido antes de a v1 sair.
 
 ## Alternativas descartadas
@@ -24,3 +24,11 @@ O `SPEC.md` deixava em aberto se o TruthID seria obrigatório ou se o e-mail ser
 - Fluxo entre subdomínios segue o `SPEC.md`: OIDC com authorization code e PKCE, cookies host-only no portal.
 - **Gatilho de construção:** o primeiro produto decidir cobrar (ADR 0004). Até lá, nada é construído.
 - Autenticação é área de AGENTS.md §4: antes de qualquer código de login, confirmação do dono e `security-auditor` antes de o PR sair de rascunho.
+
+## Errata de 2026-12-08 (P-07)
+**Contexto:** o protótipo de 2026-12-08 (`docs/pesquisa/arven/2026-12-08-prototipo-vinculo-de-contas.md` no repo do workspace; Keycloak 26.8.2 e Kratos v26.2.0, sem SMTP, com provedor OIDC de mentira) mostrou que nenhum dos dois realiza a regra (b) por padrão: o Keycloak exige fluxo montado pelo admin (a doc o chama de risco) e o `account_linking_mode: automatic` do Kratos só vale no Ory Network (schema lido, não testado). Realizá-la seria fluxo próprio na área mais arriscada (§4), da mesma classe dos avisos `gc94` (Logto) e `992q` (Zitadel).
+- **Decisão (dono, "segue a recomendação", 2026-12-08):** a regra (b) sai da v1. Só se vincula (a) com a sessão já autenticada na conta, ou confirmando com a credencial já existente (padrão dos dois IdPs). Igualdade de e-mail continua nunca vinculando.
+- **Reversível:** pode voltar depois de um teste com Google real e SMTP, que não foram medidos (nem o `email_verified` do Google, nem o atrito para o usuário).
+- **Custo:** quem entra com Google usando o mesmo e-mail de uma conta de senha cai numa conta nova ou numa tela de confirmação, em vez de entrar direto. Nenhum IdP foi escolhido por isto.
+- **TruthID (direção, não confirmada pelo dono do truthid):** a ponte fica do lado do arven (tela com QR mais o SDK, emitindo um `id_token` com `sub` estável para o IdP), porque o TruthID não faz redirecionamento de navegador (`truthid/project/AUTH_FLOW.md`, `truthid/sdk/README.md`). Não se sabe que valor estável ele entrega (wallet ou dispositivo) nem o custo. Fica depois da v1, como já era.
+- **PKCE:** não decidido (item (2) do P-07).
