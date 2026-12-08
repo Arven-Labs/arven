@@ -8,7 +8,8 @@ Mais recente no topo.
 - **Feito**: sete cenários (S1 a S7) nos dois, descartáveis na VM, só em `127.0.0.1`; `security-auditor` leu os composes e configs antes de subir (sem achado crítico ou médio); contêineres e redes removidos no fim. Relatório mesclado no workspace (#319, `e7825ff`), depois de uma revisão adversária que corrigiu o texto (SMTP, regra (b), mapper do Kratos, estado inicial das contas).
 - **Resultado em uma linha**: sem SMTP e com o mapper usado, os dois recusaram o vínculo por e-mail igual sem sessão e vincularam com sessão aberta; **nenhum realiza a regra (b) do ADR 0003 por padrão**, o PKCE do portal do Keycloak é configuração por cliente, e o TruthID não expõe OIDC documentado. Nada foi decidido.
 - **Não verificado**: cada cenário rodou uma vez; S1 do Keycloak foi pela API admin; nenhum teste com SMTP, Google real, MFA, Hydra; CVEs das versões; o texto corrigido do relatório não voltou ao revisor; o CI deste PR.
-- **Fica**: P-07 (decisões do dono sobre o ADR 0003 e o TruthID); P-03 (marca); escolher Stripe ou Asaas (PF, tarifas); imagens Docker da medição ainda na VM, incluindo a `kratos-selfservice-ui-node` não usada (1,2 GB), à espera do seu OK para apagar.
+- **Fica**: P-07 (decisões do dono sobre o ADR 0003 e o TruthID); P-03 (marca); escolher Stripe ou Asaas (PF, tarifas).
+- **Depois do merge do #32 (mesma sessão)**: as 4 imagens Docker da medição foram apagadas com o OK do dono (`docker rmi`, 4 de 4; disco em 10%). O dono respondeu "não sei" às decisões (1) e (3) do P-07 e pediu a minha recomendação; ela foi registrada no P-07 como recomendação, não decisão. Li `truthid/project/AUTH_FLOW.md` e `truthid/sdk/README.md` só para isso (leitura, nada alterado no truthid).
 
 ### 2026-12-08 — Sessão 17 (P-04 e P-05: decisões preliminares, ADR 0007)
 
