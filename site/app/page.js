@@ -3,7 +3,7 @@
 const PROJETOS = [
   {
     nome: "TruthID",
-    url: "https://arven-labs.github.io/truthid/",
+    url: "https://arven-labs.github.io/warden/",
     frase: "Self-sovereign identity. Your keys, your identity, no company in the middle.",
   },
   {
