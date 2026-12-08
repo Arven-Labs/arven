@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 17 (P-04 e P-05: decisões preliminares, ADR 0007)
+
+- **Pedido**: "vamos de p04 e 05". O dono disse que o gatilho do ADR 0004 **não** disparou e escolheu decidir as 4 perguntas do relatório do workspace.
+- **Decidido (preliminar, ADR 0007)**: cartão basta na v1; gateway contratado por pessoa física; IdP só depois de prototipar o vínculo (ADR 0003); gateway mais tabela própria, sem motor. Recomendação minha na decisão 4 (confiança média-baixa), aceita pelo dono; na 3 eu não recomendei.
+- **Não decidido**: Stripe ou Asaas (PF aceita só em snippet; tarifas sem data).
+- **Não verificado**: nada foi testado em instância real; li só as seções B e C do relatório (A, só pelos vereditos); o CI deste PR.
+- **Fica**: P-03 (marca); escolher o gateway; tarefa de protótipo do vínculo (P-05).
+
 ### 2026-12-07 — Sessão 16 (P-06: registro defasado)
 
 - **Pedido**: abrir o projeto e seguir a sugestão de corrigir o P-06.
