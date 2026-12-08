@@ -6,7 +6,8 @@ Mais recente no topo.
 
 - **Pedido**: "segue a recomendação" sobre o P-07, lido como aceitar (1) e (3) da Sessão 18.
 - **Feito**: errata no ADR 0003 (regra (b) fora da v1; ponte do TruthID do lado do arven como direção) e marca no P-07. Só docs.
-- **Não decidido**: PKCE (2). Ponte do TruthID não confirmada pelo dono do truthid. Nada medido de novo; regra (b) segue reversível após teste com Google real e SMTP.
+- **PKCE (2)**: recomendei exigir S256 em todo cliente (SPEC.md:78, S7 do protótipo); o dono aprovou com "pode ser", registrado na mesma errata.
+- **Não decidido**: ponte do TruthID não confirmada pelo dono do truthid. Nada medido de novo; regra (b) segue reversível após teste com Google real e SMTP.
 - **Fica**: P-07 (2), P-03, escolher Stripe ou Asaas.
 
 ### 2026-12-08 — Sessão 18 (P-05: protótipo do vínculo de contas)
