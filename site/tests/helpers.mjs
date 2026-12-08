@@ -14,7 +14,7 @@ export const INDEXAVEL = process.env.SITE_INDEXABLE === "1";
 // vazio, "começa com /" aceitaria `//host` e `/\host` (o navegador lê os dois como outro
 // host), por isso eles são excluídos de forma explícita.
 export function ehLocal(valor, base = BASE) {
-  return valor.startsWith(`${base}/`) && !/^\/[/\\]/.test(valor);
+  return valor.startsWith(`${base}/`) && !/^\/\//.test(valor);
 }
 
 export function existe(rel) {
