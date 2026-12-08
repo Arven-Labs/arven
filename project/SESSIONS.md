@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 18 (P-05: protótipo do vínculo de contas)
+
+- **Pedido**: seguir com o P-05. Plano aprovado em plan mode: Keycloak e Kratos (escolha do dono), provedor OIDC de mentira no lugar do Google e do TruthID.
+- **Feito**: sete cenários (S1 a S7) nos dois, descartáveis na VM, só em `127.0.0.1`; `security-auditor` leu os composes e configs antes de subir (sem achado crítico ou médio); contêineres e redes removidos no fim. Relatório mesclado no workspace (#319, `e7825ff`), depois de uma revisão adversária que corrigiu o texto (SMTP, regra (b), mapper do Kratos, estado inicial das contas).
+- **Resultado em uma linha**: sem SMTP e com o mapper usado, os dois recusaram o vínculo por e-mail igual sem sessão e vincularam com sessão aberta; **nenhum realiza a regra (b) do ADR 0003 por padrão**, o PKCE do portal do Keycloak é configuração por cliente, e o TruthID não expõe OIDC documentado. Nada foi decidido.
+- **Não verificado**: cada cenário rodou uma vez; S1 do Keycloak foi pela API admin; nenhum teste com SMTP, Google real, MFA, Hydra; CVEs das versões; o texto corrigido do relatório não voltou ao revisor; o CI deste PR.
+- **Fica**: P-07 (decisões do dono sobre o ADR 0003 e o TruthID); P-03 (marca); escolher Stripe ou Asaas (PF, tarifas); imagens Docker da medição ainda na VM, incluindo a `kratos-selfservice-ui-node` não usada (1,2 GB), à espera do seu OK para apagar.
+
 ### 2026-12-08 — Sessão 17 (P-04 e P-05: decisões preliminares, ADR 0007)
 
 - **Pedido**: "vamos de p04 e 05". O dono disse que o gatilho do ADR 0004 **não** disparou e escolheu decidir as 4 perguntas do relatório do workspace.
