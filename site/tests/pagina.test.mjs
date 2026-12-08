@@ -40,8 +40,8 @@ test("cada projeto é um item de lista cujo link é o nome dele", () => {
   const html = ler("index.html");
   // Conta o elemento, não a substring: o payload RSC repete o texto.
   assert.equal((html.match(/<li[\s>]/g) ?? []).length, 2);
-  assert.match(html, new RegExp(`<li><a href="${TRUTHID}"[^>]*>TruthID</a>`));
-  assert.match(html, new RegExp(`<li><a href="${WARDEN}"[^>]*>Warden</a>`));
+  assert.ok(html.includes(`<li><a href="${TRUTHID}" rel="noopener">TruthID</a>`));
+  assert.ok(html.includes(`<li><a href="${WARDEN}" rel="noopener">Warden</a>`));
 });
 
 test("a página pede para não ser indexada até a fatia 2", () => {

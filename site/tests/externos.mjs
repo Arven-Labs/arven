@@ -5,17 +5,19 @@
 // ele traz URLs de mensagens de erro. O que carrega algo de fora é pego aqui no HTML
 // (script, link, img, srcset, base, form, meta refresh, scripts e estilos inline) e no CSS.
 
-// URLs que o payload RSC pode citar: o GitHub da organização e os sites dos projetos listados
-// em `site/app/page.js`. Só vale a URL igual ou um subcaminho (`/...`) dela: um prefixo solto
-// aceitaria `.../Arven-Labsevil` e `.../truthid.evil`. Limite: subcaminhos de cada URL passam.
+// URLs que o payload RSC pode citar: exatamente as que `site/app/page.js` emite (o GitHub da
+// organização e os sites dos projetos). Igualdade, não prefixo: um prefixo aceitaria
+// `.../Arven-Labsevil` e `.../truthid.evil`, e um subcaminho de `github.io` pode servir JS
+// (`import("https://arven-labs.github.io/truthid/a.js")` em script inline passaria).
+// Limite: a URL exata dentro de qualquer script inline passa, porque o payload não é analisado.
 export const URLS_PERMITIDAS_NO_PAYLOAD = [
   "https://github.com/Arven-Labs",
-  "https://arven-labs.github.io/truthid",
-  "https://arven-labs.github.io/warden",
+  "https://arven-labs.github.io/truthid/",
+  "https://arven-labs.github.io/warden/",
 ];
 
 export function urlPermitidaNoPayload(url) {
-  return URLS_PERMITIDAS_NO_PAYLOAD.some((base) => url === base || url.startsWith(`${base}/`));
+  return URLS_PERMITIDAS_NO_PAYLOAD.includes(url);
 }
 
 // Qualquer esquema seguido de // ("https://", "HTTPS://", "wss://") ou //host (protocolo relativo).
