@@ -22,6 +22,6 @@ O ADR 0004 decidiu que nenhum produto cobra ainda e que gateway, motor de cobran
 
 ## Consequências
 - Quem escreve a tabela de assinaturas assume renovação, falha de cobrança e idempotência de webhook; isso exige testes de propriedade e o `security-auditor` quando chegar (AGENTS §4).
-- **Premissas a confirmar antes do gatilho:** que Asaas ou Stripe aceitam PF de fato (cadastro real, do dono); tarifas vigentes; que cartão basta para o produto que for cobrar.
+- **Premissas a confirmar antes do gatilho:** que Asaas ou Stripe aceitam PF de fato (cadastro real, do dono); tarifas vigentes; que cartão basta para o produto que for cobrar. **Atualização de 2026-12-08:** o relatório `docs/pesquisa/arven/2026-12-08-gateway-asaas-vs-stripe-br.md` (workspace, #327) leu as páginas oficiais: o Asaas afirma admitir PF para cartão (conta aprovada); a Stripe BR não confirma e proíbe uso pessoal; as tarifas seguem sem custo total comparável. As três premissas continuam abertas; a decisão acima não muda.
 - P-04 e P-05 continuam abertos, com o gatilho do ADR 0004. O protótipo de vínculo vira tarefa própria (P-05).
 - A decisão 2 muda se o dono abrir MEI ou PJ; a 1, se o produto exigir Pix recorrente.

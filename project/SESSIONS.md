@@ -8,7 +8,9 @@ Mais recente no topo.
 - **Feito**: errata no ADR 0003 (regra (b) fora da v1; ponte do TruthID do lado do arven como direção) e marca no P-07. Só docs.
 - **PKCE (2)**: recomendei exigir S256 em todo cliente (SPEC.md:78, S7 do protótipo); o dono aprovou com "pode ser", registrado na mesma errata.
 - **Não decidido**: ponte do TruthID não confirmada pelo dono do truthid. Nada medido de novo; regra (b) segue reversível após teste com Google real e SMTP.
-- **Fica**: P-07 (2), P-03, escolher Stripe ou Asaas.
+- **P-04 (mesma sessão)**: plano aprovado em plan mode; um leitor por gateway (páginas oficiais, sem cadastro nem API), revisão adversarial do texto (2 críticos e 8 importantes, aplicados), relatório mesclado no workspace (#327). Resultado: Asaas afirma admitir PF; Stripe BR não confirma; sem custo total comparável. Nada decidido.
+- **Não verificado (P-04)**: nenhum trecho conferido por mim contra a página; Termos de Uso e FAQ do Asaas, tabela completa de preços do Asaas, disputas, SetupIntent e Checkout da Stripe não lidos.
+- **Fica**: P-07 (ponte do TruthID), P-03, P-04 (cadastro real de PF no Asaas e pergunta ao suporte da Stripe, do dono).
 
 ### 2026-12-08 — Sessão 18 (P-05: protótipo do vínculo de contas)
 
