@@ -105,10 +105,20 @@ test("o prefixo /arven/ aparece de fato nos recursos de index.html", () => {
   assert.ok(comPrefixo.length >= 1, "nenhum recurso /arven/_next/ (SITE_BASE_PATH estava definido?)");
 });
 
-test("em qualquer página, todo link é o do GitHub da organização ou local", () => {
+// Links externos permitidos nas páginas: exatamente estes (a lista de projetos de page.js).
+const HREFS_EXTERNOS = new Set([
+  "https://github.com/Arven-Labs",
+  "https://arven-labs.github.io/truthid/",
+  "https://arven-labs.github.io/warden/",
+]);
+
+test("em qualquer página, todo link é um dos externos da lista ou local", () => {
   const ruins = paginas().flatMap((p) =>
     (ler(p).match(/<a\s[^>]*>/gi) ?? [])
-      .filter((a) => !/href="(?:https:\/\/github\.com\/Arven-Labs|\/arven\/[^"]*)"/i.test(a))
+      .filter((a) => {
+        const href = /href="([^"]*)"/i.exec(a)?.[1] ?? "";
+        return !(HREFS_EXTERNOS.has(href) || href.startsWith(`${BASE}/`));
+      })
       .map((a) => `${p}: ${a}`),
   );
   assert.deepEqual(ruins, []);
