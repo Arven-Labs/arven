@@ -132,7 +132,7 @@ const LINK_RECUSADO = {
   "domínio de terceiro": '<a href="https://evil.test/">x</a>',
   "protocolo relativo": '<a href="//evil.test/">x</a>',
   "aspas simples": "<a href='https://evil.test/'>x</a>",
-  "sem href": "<a>x</a>",
+  "sem href": '<a class="x">x</a>',
 };
 
 const LINK_ACEITO = {
