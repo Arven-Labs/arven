@@ -4,6 +4,7 @@ Mais recente no topo.
 
 ### 2026-12-08 — Sessão 19 (P-07: errata no ADR 0003)
 
+- **README e comunidade (fim da sessão)**: o `README.md` ainda dizia "só o documento de design existe" e "domínio em aberto"; o status foi reescrito com o texto que o dono aprovou. Medido: 0 alertas do Dependabot; saúde da comunidade 75% (faltam `CODE_OF_CONDUCT`, `CONTRIBUTING` e modelos de issue). Decisão do dono: não fazer `CONTRIBUTING` nem modelos de issue agora (projeto de uma pessoa, sem contribuidor externo; truthid e warden também não têm). Ideia anotada, não pedida: repo `Arven-Labs/.github` com os padrões da organização. `CODE_OF_CONDUCT` não foi perguntado (pede e-mail de contato do dono).
 - **Docs dos projetos (fim da sessão, só leitura)**: o `SPEC.md` previa "subdomínios de docs dos projetos". Medido por `curl` e `gh api .../pages`: truthid publica site em `/truthid/` e docs em `/truthid/docs/intro` (Fumadocs, `deploy-docs.yml`); warden, site em `/warden/` e docs em `/warden/docs/overview/` (`site-pages.yml`); todos 200. Conclusão do dono ("pode sim"): o arven não hospeda docs, e a linha do SPEC foi riscada. Sem link de docs no hub (recomendação minha, o dono não contrariou). Nota: `/truthid/docs/intro/` com barra final dá 404 (problema do site do truthid, não do arven). Não li o `deploy-docs.yml` inteiro.
 
 - **Pedido**: "segue a recomendação" sobre o P-07, lido como aceitar (1) e (3) da Sessão 18.
