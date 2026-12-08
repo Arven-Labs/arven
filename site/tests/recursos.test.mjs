@@ -115,14 +115,46 @@ test("o prefixo /arven/ aparece de fato nos recursos de index.html", () => {
 // `pagina.test.mjs` tem as URLs escritas por extenso, como fonte independente.
 const HREFS_EXTERNOS = new Set(URLS_PERMITIDAS_NO_PAYLOAD);
 
+// Devolve cada `<a>` cujo href não é um externo da lista nem local. Sem `href="..."`
+// (aspas simples, sem aspas, ausente) o href vale "" e o link é recusado.
+const linksForaDaLista = (html) =>
+  (html.match(/<a\s[^>]*>/gi) ?? []).filter((a) => {
+    const href = /href="([^"]*)"/i.exec(a)?.[1] ?? "";
+    return !(HREFS_EXTERNOS.has(href) || href.startsWith(`${BASE}/`));
+  });
+
+const LINK_RECUSADO = {
+  "site de projeto com subcaminho": '<a href="https://arven-labs.github.io/truthid/a.js">x</a>',
+  "site de projeto sem a barra final": '<a href="https://arven-labs.github.io/truthid">x</a>',
+  "outro projeto da organização": '<a href="https://arven-labs.github.io/outro/">x</a>',
+  "repositório da organização": '<a href="https://github.com/Arven-Labs/arven">x</a>',
+  "prefixo da organização": '<a href="https://github.com/Arven-Labsevil">x</a>',
+  "domínio de terceiro": '<a href="https://evil.test/">x</a>',
+  "protocolo relativo": '<a href="//evil.test/">x</a>',
+  "aspas simples": "<a href='https://evil.test/'>x</a>",
+  "sem href": '<a class="x">x</a>',
+};
+
+const LINK_ACEITO = {
+  "GitHub da organização": '<a href="https://github.com/Arven-Labs" rel="noopener">x</a>',
+  "site do TruthID": '<a href="https://arven-labs.github.io/truthid/" rel="noopener">x</a>',
+  "site do Warden": '<a href="https://arven-labs.github.io/warden/" rel="noopener">x</a>',
+  "link local": `<a href="${BASE}/x/">x</a>`,
+};
+
+test("controle: o detector de links recusa cada caso externo e aceita os da lista", () => {
+  const falhas = [
+    ...Object.entries(LINK_RECUSADO)
+      .filter(([, h]) => linksForaDaLista(h).length === 0)
+      .map(([n]) => `não recusou: ${n}`),
+    ...Object.entries(LINK_ACEITO)
+      .filter(([, h]) => linksForaDaLista(h).length > 0)
+      .map(([n]) => `recusou indevidamente: ${n}`),
+  ];
+  assert.deepEqual(falhas, []);
+});
+
 test("em qualquer página, todo link é um dos externos da lista ou local", () => {
-  const ruins = paginas().flatMap((p) =>
-    (ler(p).match(/<a\s[^>]*>/gi) ?? [])
-      .filter((a) => {
-        const href = /href="([^"]*)"/i.exec(a)?.[1] ?? "";
-        return !(HREFS_EXTERNOS.has(href) || href.startsWith(`${BASE}/`));
-      })
-      .map((a) => `${p}: ${a}`),
-  );
+  const ruins = paginas().flatMap((p) => linksForaDaLista(ler(p)).map((a) => `${p}: ${a}`));
   assert.deepEqual(ruins, []);
 });
