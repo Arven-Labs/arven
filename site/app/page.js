@@ -2,14 +2,14 @@
 // `tests/externos.mjs` e os testes de `tests/pagina.test.mjs` mudam junto.
 const PROJETOS = [
   {
-    nome: "TruthID",
-    url: "https://arven-labs.github.io/truthid/",
-    frase: "Self-sovereign identity. Your keys, your identity, no company in the middle.",
-  },
-  {
     nome: "Warden",
     url: "https://arven-labs.github.io/warden/",
     frase: "A personal AI agent that lives on your own devices.",
+  },
+  {
+    nome: "TruthID",
+    url: "https://arven-labs.github.io/truthid/",
+    frase: "Self-sovereign identity. Your keys, your identity, no company in the middle.",
   },
 ];
 
