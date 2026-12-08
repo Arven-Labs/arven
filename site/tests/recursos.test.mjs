@@ -22,12 +22,20 @@ const HTML_RECUSADO = {
   "websocket em script inline": '<script>new WebSocket("wss://x.test/s")</script>',
   "import em estilo inline": '<style>@import "https://x.test/a.css";</style>',
   "url() em estilo inline": "<style>a{background:url(https://x.test/a.png)}</style>",
+  // O payload só pode citar a lista exata de URLs da página, não um prefixo qualquer.
+  "payload com repo de outra conta parecida com a da org": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://github.com/Arven-Labsevil\"}"])</script>`,
+  "payload com site de outro projeto da org": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/outro/\"}"])</script>`,
+  "payload com sufixo colado ao site do TruthID": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/truthid.evil/\"}"])</script>`,
+  "payload com domínio que só começa igual ao do Warden": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io.evil.test/warden/\"}"])</script>`,
 };
 const HTML_ACEITO = {
   "script local": '<script src="/arven/_next/static/a.js" async=""></script>',
   "folha local": '<link rel="stylesheet" href="/arven/_next/static/css/a.css">',
   "link do GitHub no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://github.com/Arven-Labs\"}"])</script>`,
   "âncora externa não é recurso": '<a href="https://github.com/Arven-Labs" rel="noopener">GitHub</a>',
+  "site do TruthID no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/truthid/\"}"])</script>`,
+  "site do Warden no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://arven-labs.github.io/warden/\"}"])</script>`,
+  "página dentro do repo da org no payload": String.raw`<script>self.__next_f.push([1,"{\"href\":\"https://github.com/Arven-Labs/arven\"}"])</script>`,
 };
 const CSS_RECUSADO = {
   "import minificado": '@import"https://x.test/a.css";',

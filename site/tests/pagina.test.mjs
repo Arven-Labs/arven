@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ler, textoVisivel } from "./helpers.mjs";
 
+const ORG = "https://github.com/Arven-Labs";
+const TRUTHID = "https://arven-labs.github.io/truthid/";
+const WARDEN = "https://arven-labs.github.io/warden/";
+
+// `textoVisivel` troca cada tag por um espaço: o ":" colado ao link aparece como " :".
+// Na tela o texto é "TruthID: Self-sovereign identity. ...".
 const TEXTO =
-  "Arven Open-source software, built in the open. " +
-  "This site is a placeholder while the first products get ready. GitHub";
+  "Arven Open-source software, built in the open. Projects " +
+  "TruthID : Self-sovereign identity. Your keys, your identity, no company in the middle. " +
+  "Warden : A personal AI agent that lives on your own devices. GitHub";
 
 test("o título da aba é Arven", () => {
   assert.match(ler("index.html"), /<title>Arven<\/title>/);
@@ -21,11 +28,20 @@ test("o texto visível é exatamente o aprovado, nem mais nem menos", () => {
   assert.equal(textoVisivel(ler("index.html")), TEXTO);
 });
 
-test("o único link da página é o do GitHub da organização, com rel noopener", () => {
+test("os links da página são, em ordem, TruthID, Warden e o GitHub da organização, cada um com rel noopener", () => {
   const links = ler("index.html").match(/<a\s[^>]*>/g) ?? [];
-  assert.equal(links.length, 1, `links encontrados: ${JSON.stringify(links)}`);
-  assert.match(links[0], /href="https:\/\/github\.com\/Arven-Labs"/);
-  assert.match(links[0], /rel="[^"]*noopener[^"]*"/);
+  const hrefs = links.map((l) => /href="([^"]*)"/.exec(l)?.[1]);
+  assert.deepEqual(hrefs, [TRUTHID, WARDEN, ORG], `links encontrados: ${JSON.stringify(links)}`);
+  const semNoopener = links.filter((l) => !/rel="[^"]*noopener[^"]*"/.test(l));
+  assert.deepEqual(semNoopener, []);
+});
+
+test("cada projeto é um item de lista cujo link é o nome dele", () => {
+  const html = ler("index.html");
+  // Conta o elemento, não a substring: o payload RSC repete o texto.
+  assert.equal((html.match(/<li[\s>]/g) ?? []).length, 2);
+  assert.match(html, new RegExp(`<li><a href="${TRUTHID}"[^>]*>TruthID</a>`));
+  assert.match(html, new RegExp(`<li><a href="${WARDEN}"[^>]*>Warden</a>`));
 });
 
 test("a página pede para não ser indexada até a fatia 2", () => {
