@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "out");
-export const BASE = process.env.SITE_BASE_PATH ?? "";
+export const BASE = process.env.SITE_BASE_PATH ? process.env.SITE_BASE_PATH : "/arven";
 export const INDEXAVEL = process.env.SITE_INDEXABLE === "1";
 
 // Um caminho é local se começa pelo prefixo do site e não é protocolo relativo. Com prefixo
