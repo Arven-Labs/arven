@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 22 (ADR 0008: o arven é o único dono de conta e cobrança; só docs)
+
+- **Pedido**: revisão entre projetos (sessão do workspace, ponto 3 da 1ª mensagem do dono). Levantamento de 3 agentes de leitura (confiança média) achou 3 donos para "site mãe": este repo, `warden/site` (HOSPEDAGEM.md decisão 2, Sessão 272 do Warden, 2026-10) e `truthid/site` (esqueleto Rails com `Customer` e `Identity`). Plan mode aprovado; o dono escolheu "arven é o único dono".
+- **Feito**: ADR 0008, nota no `SPEC.md` ("Sites de projeto") e este registro. Em PRs próprios nos outros dois repos: `warden` (decisão 2 e P137 riscadas com data) e `truthid` (`site/README.md` e ROADMAP: esqueleto congelado).
+- **Não decide**: stack, IdP e gateway (P-04 e P-05 seguem abertos, gatilho do ADR 0004). Nada de código mudou.
+- **Lido por mim**: `SPEC.md`, ADR 0004, 0006, 0007, `OVERVIEW.md`, `PENDING.md` deste repo; `warden/project/HOSPEDAGEM.md` (linha 27 inteira, seções B e A), `PENDING.md` P137 e P138 e `truthid/site/README.md`. **Não lido**: o código de `truthid/site/backend` além do tamanho dos modelos (`customer.rb` 5 linhas, `identity.rb` 24) e o `ROADMAP.md` do TruthID fora das linhas citadas.
+- **Fica**: os outros achados da revisão (ECIES compartilhado, P144 do Warden, harness de E2E, Vault do TruthID, gateway do Warden como produto, rotas do hub do arca) não foram tratados aqui.
+
 ### 2026-12-08 — Sessão 21 (P-07: PKCE no Ory Hydra, só leitura)
 
 - **Pedido**: "vamos de 1", a frente do P-07 que sobrava (conferir se o IdP deixa exigir PKCE S256). Plano aprovado em plan mode.
