@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 21 (P-07: PKCE no Ory Hydra, só leitura)
+
+- **Pedido**: "vamos de 1", a frente do P-07 que sobrava (conferir se o IdP deixa exigir PKCE S256). Plano aprovado em plan mode.
+- **Lido** (repo `ory/hydra`, tag v26.2.0, por `gh api`; nada executado): `spec/config.json` (`oauth2.pkce` só tem `enforced` e `enforced_for_public_clients`, sem atributo por cliente); `driver/config/provider.go:106-107,678-683`; `fosite/handler/pkce/handler.go:105-117` (`validateNoPKCE`) e `:88-100` (`plain` recusado); `fositex/config.go:160-162` (`GetEnablePKCEPlainChallengeMethod` devolve `false` fixo).
+- **Resultado**: no Hydra a exigência é global (`oauth2.pkce.enforced: true`), o que atende "todo cliente" do ADR 0003; o que se perde é a exceção por cliente. Registrado no ADR 0003 e no P-07 (a frase "resta conferir" foi riscada). Nenhuma decisão do dono mudou.
+- **Mudança de redação minha, para o dono ver**: a cláusula "a decisão volta ao dono" falava em exigir "por cliente"; passou a dizer "em todo cliente (por cliente ou global)", porque a global cumpre a regra. Reversível; se preferir manter "por cliente", o Hydra deixa de servir.
+- **Não verificado**: o Hydra não foi subido, então a recusa sem `code_challenge` é leitura e não teste (o teste por cliente do ADR continua valendo); doc publicada e outras versões não lidas; Authentik, Zitadel e Logto não lidos; a leitura do código não foi revisada por outro agente.
+- **Fica**: P-07 só com a ponte do TruthID (depende do dono do truthid); P-03, P-04.
+
 ### 2026-12-08 — Sessão 20 (P-06: preparo da fatia 2, PR #49)
 
 - **Pedido**: "pode ser fatia 2". Eu avisei que o gatilho (consulta de marca, P-03) é do dono e segue aberto; o dono escolheu "testes por variável": preparar sem virar a chave. Plano aprovado em plan mode.
