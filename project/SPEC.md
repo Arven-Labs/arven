@@ -93,7 +93,7 @@ truthid.dominio.org         → vitrine + docs do TruthID (estático)
 
 - Estáticos (Docusaurus, VitePress ou mdBook), versionados junto com o repo do projeto e gerados a partir dele.
 - Não misturar landing/marketing e documentação técnica no mesmo build.
-- Nada de backend nem de pagamento nesses sites: pouca manutenção e quase nenhuma superfície de ataque.
+- Nada de backend nem de pagamento nesses sites: pouca manutenção e quase nenhuma superfície de ataque. Vale também para as pastas `site/` dos repos de produto (`warden/site`, `truthid/site`): conta e cobrança moram só aqui (ADR 0008).
 
 ## Repositórios
 
