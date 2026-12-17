@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 24 (P-09: contrato de endpoint/credencial de renovação/login; só docs)
+
+- **Pedido:** abrir no PENDING do arven o item que o ADR 0013 do anchor (§5 e §9) manda para o contrato ausente (endpoint, credencial de renovação, login e `account_id`), depois de a abertura do anchor apontar que a fatia (ii) está parada aqui. O dono respondeu "segue a recomendação" (2026-12-17).
+- **Feito:** nova linha P-09 em `PENDING.md` (Aberto desde 2026-12-17): o que o ADR 0009 deixou explicitamente de fora (endpoint de emissão/renovação, stack, gateway) e as decisões do contrato que o anchor consome — endpoint fixo por ambiente no código, HTTPS sem redirect/proxy, credencial de renovação e custo no keyring, `account_id` entregue pelo login (nunca lido do `sub`), vínculo de identidade/login e separação `401`/`403`. Não mexe em P-04/P-05/P-08 nem cria ADR.
+- **Lido:** `project/PENDING.md` (P-04, P-05, P-07, P-08), `project/adr/0009-formato-do-token-de-entitlement-do-backup.md`, `project/adr/0004-nenhum-produto-cobra-ainda.md` e o `anchor/project/adr/0013-cliente-remoto-do-backup.md` (`origin/main` do anchor: linhas 20, 33 e 62). **Não lido:** o código do site; nada executado.
+- **Não verificado:** só docs; o `security-auditor` não leu; o contrato em si continua indefinido (é o que o P-09 registra); `guard` no CI do PR.
+- **Aberto, seu:** disparar o gatilho do ADR 0004 (registrar o anchor/backup como primeiro produto pago; o ADR 0004 manda substituí-lo) e fechar o contrato do P-09 quando P-04/P-05 fecharem; o P-08 segue esperando o mesmo gatilho para a implementação.
+- **Produto da vez (anchor):** nada (o arven não é o produto da vez); é o registro da fronteira que bloqueia a fatia (ii) do ADR 0013.
+
 ### 2026-12-17 — Sessão 23 (P-08: ADR 0009 fixa o formato do token de entitlement do backup; só docs)
 
 - **Pedido:** destravar o P-08 do arca (gateway do backup do anchor) atualizando o P-08 do arven e registrando o formato do token, depois das decisões do dono de 2026-12-16 no ADR 0019 do arca (Sessões 195 a 198: C1, I1, I2, I3, S1 a S6 e releitura do `security-auditor`).
