@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 25 (ADR 0010: gatilho do ADR 0004 disparado; o anchor/backup cifrado é o 1º produto pago; só docs)
+
+- **Pedido:** registrado neste repo o gatilho do ADR 0004 e substituí-lo pelo ADR 0010, depois de o dono responder "bora seguir" à recomendação de disparar o gatilho (o ADR 0010 do anchor, de 2026-12-13, já avisava que um ADR do anchor não dispara sozinho o gatilho aqui).
+- **Feito:** novo `project/adr/0010-o-anchor-backup-cifrado-e-o-primeiro-produto-pago.md` (substitui o ADR 0004): primeiro produto pago = **anchor**, 1º serviço = backup cifrado no cliente (banco e anexos; servidor não decifra), assinatura, canal site próprio + release do GitHub; entitlement mínimo = o do ADR 0009; P-04/P-05/P-08/P-09 deixam de esperar o gatilho. `PENDING.md` (P-04, P-05, P-08, P-09 e linha do P-02), `SPEC.md`, `OVERVIEW.md` atualizados; ADR 0004 marcado como substituído; ADR 0007 anotado para revisão (não herdado).
+- **Lido:** ADRs 0004, 0007, 0008 e 0009; `SPEC.md`, `OVERVIEW.md`, `PENDING.md`; ADR 0010 e 0013 do anchor e `docs/produto-da-vez.md` do workspace. **Não lido:** código (não há backend).
+- **Não verificado:** só docs; nada executado; o `security-auditor` não leu; preço/`cota`, gateway (P-04), IdP/stack (P-05) e contrato do P-09 seguem abertos; o ADR 0007 precisa ser revisto.
+- **Aberto, seu:** P-04 (cadastro real de PF no Asaas e resposta da Stripe), P-05 (escolher IdP/stack depois do protótipo), preço/`cota`; P-09 fecha quando P-04/P-05 fecharem; P-08 (implementação) deixa de esperar o gatilho, mas depende de P-04/P-05/P-09.
+- **Produto da vez (anchor):** nada (o arven não é o produto da vez); registra o gatilho do 1º pagante que libera P-04/P-05/P-08/P-09.
+
 ### 2026-12-17 — Sessão 24 (P-09: contrato de endpoint/credencial de renovação/login; só docs)
 
 - **Pedido:** abrir no PENDING do arven o item que o ADR 0013 do anchor (§5 e §9) manda para o contrato ausente (endpoint, credencial de renovação, login e `account_id`), depois de a abertura do anchor apontar que a fatia (ii) está parada aqui. O dono respondeu "segue a recomendação" (2026-12-17).
