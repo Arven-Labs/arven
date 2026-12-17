@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 23 (P-08: ADR 0009 fixa o formato do token de entitlement do backup; só docs)
+
+- **Pedido:** destravar o P-08 do arca (gateway do backup do anchor) atualizando o P-08 do arven e registrando o formato do token, depois das decisões do dono de 2026-12-16 no ADR 0019 do arca (Sessões 195 a 198: C1, I1, I2, I3, S1 a S6 e releitura do `security-auditor`).
+- **Feito:** [ADR 0009](adr/0009-formato-do-token-de-entitlement-do-backup.md) e P-08 atualizado. Decisões: JWT/EdDSA só; `typ` = `arca-entitlement+jwt` como cabeçalho (não claim); `kid` obrigatório sem chave padrão; `aud` e chave distintos por ambiente, chave dedicada só a `arca-entitlement`; `sub` = `account_id` em UUID v7 minúsculo com hífens, imutável e nunca reutilizado; `exp` 1 h estrito e tolerância de 60 s só para `nbf`/`iat`; `scope` (`backup:rw`/`backup:ro`) e `cota`; rotação com sobreposição de 1 h + 60 s; `backup:ro` por 30 dias após cancelar; pior caso de corte ~2 h 08; token fora de log e de erro. Nenhum código de produto; nenhuma mudança em P-04/P-05 (gatilho do ADR 0004).
+- **Não verificado:** nada executado; a forma canônica do `account_id` (UUID v7) foi escolha minha proposta e aprovada pelo dono ("manda bala"), sem medir geração/validação; o `security-auditor` não releu o ADR 0009; biblioteca de JWT e armazenamento da chave privada ficam para a implementação.
+- **Aberto, seu:** nada do formato; a implementação (emissão/verificação) espera o gatilho do ADR 0004 (P-04/P-05). No arca, o P-50 pode começar o código depois deste ADR.
+- **Produto da vez (anchor):** nada (o arven não é o produto da vez).
+
 ### 2026-12-09 — Sessão 22 (ADR 0008: o arven é o único dono de conta e cobrança; só docs)
 
 - **Pedido**: revisão entre projetos (sessão do workspace, ponto 3 da 1ª mensagem do dono). Levantamento de 3 agentes de leitura (confiança média) achou 3 donos para "site mãe": este repo, `warden/site` (HOSPEDAGEM.md decisão 2, Sessão 272 do Warden, 2026-10) e `truthid/site` (esqueleto Rails com `Customer` e `Identity`). Plan mode aprovado; o dono escolheu "arven é o único dono".
