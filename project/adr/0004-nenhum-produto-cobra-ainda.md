@@ -1,6 +1,6 @@
 # 0004: Nenhum produto cobra ainda; o site mãe começa só como vitrine
 
-**Data:** 2026-12-02
+**Data:** 2026-12-02. **Substituído pelo [ADR 0010](0010-o-anchor-backup-cifrado-e-o-primeiro-produto-pago.md) em 2026-12-17** (gatilho disparado: o anchor/backup cifrado é o primeiro produto pago).
 
 ## Contexto
 O `SPEC.md` pedia saber qual produto cobra primeiro (P-02), porque isso define o formato mínimo dos entitlements e o perfil de quem cria conta.

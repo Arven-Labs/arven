@@ -1,6 +1,6 @@
 # 0007: Cobrança e login: decisões preliminares, sem gatilho disparado
 
-**Data:** 2026-12-08. **Status:** preliminar. Vale até o gatilho do ADR 0004 disparar; nesse momento é revisto, não herdado.
+**Data:** 2026-12-08. **Status:** preliminar. Vale até o gatilho do ADR 0004 disparar; nesse momento é revisto, não herdado. **Atualização de 2026-12-17:** o gatilho disparou ([ADR 0010](0010-o-anchor-backup-cifrado-e-o-primeiro-produto-pago.md)); este ADR fica para revisão e suas decisões não são herdadas.
 
 ## Contexto
 O ADR 0004 decidiu que nenhum produto cobra ainda e que gateway, motor de cobrança, IdP e stack só se decidem quando o dono escolher um produto que cobre. O relatório `docs/pesquisa/arven/2026-12-07-cobranca-identidade-e-stack.md` (repo do workspace) fechou com 4 perguntas ao dono e todos os vereditos "não sei". O dono as respondeu em 2026-12-08, **sem o gatilho ter disparado**: são decisões antecipadas, não o passo 3 do `SPEC.md`. O ADR 0004 continua valendo.
