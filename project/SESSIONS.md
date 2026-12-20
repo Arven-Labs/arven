@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-20 — Sessão 27 (2º protótipo do Keycloak, P-05: o vínculo por e-mail com SMTP dispensa a senha; só docs)
+
+- **Pedido:** o dono seguiu a recomendação da abertura (2º protótipo do Keycloak, P-05) depois de a fatia (ii) do ADR 0013 do anchor ficar bloqueada em P-04/P-05/P-09. Escopo decidido por ele: sem Google real agora, memória medida na VM com limite de 2 GiB. Produto da vez (anchor): nada direto; o arven não é o produto da vez, e a medição destrava o contrato do P-09.
+- **Feito:** medição descartável na VM (Keycloak 26.8.2 em modo `start` + PostgreSQL 17.12, Mailpit v1.35.1, mock-oauth2-server 8.0.0, só `127.0.0.1`, `down -v` e conferido sem sobras; scripts só no scratchpad). Relatório no repo do workspace: `docs/pesquisa/arven/2026-12-20-prototipo-keycloak-2.md` (#540). `PENDING.md` (P-05) e o "Não verificado" do ADR 0007 atualizados; o texto do ADR não foi mudado.
+- **Resultado:** K1 registro por formulário passou (conta com `emailVerified=false`, 0 e-mails); **K2/K3: com SMTP, o vínculo por e-mail igual se completa pelo link do e-mail, sem pedir a senha** (o 1º protótipo, sem SMTP, pedia); K4 recuperação de senha passou no que foi medido; K5 só o caso do vínculo sem senha prova o anti-lockout (a senha nunca é removível pelo usuário); K6 `S256` por cliente recusa sem challenge e `plain`, com controle; K7 ~750 MiB com 3000 logins de 1 usuário (não é o servidor definitivo).
+- **Revisão:** `security-auditor` leu o compose antes de subir (0 crítico/alto/médio, 2 baixos aplicados) e o relatório; `adversarial-reviewer` leu o relatório e os scripts. Achados aplicados: o relatório não usa "aprovado", K2 passa a dizer "sem senha" e "contraria o ADR 0003", K5 (a) sem valor de prova, contagem de e-mails (6 informados, 5 explicados), K7 com amostras de ~4 s e 1 usuário.
+- **Não medido:** Google real, `verifyEmail=true`, força bruta, link aberto em outro navegador, "Try Another Way", ataque de registro prévio com dois atores, servidor definitivo, CVE da 26.8.2/26.8.3.
+- **Aberto, seu:** vínculo por e-mail (fluxo próprio, errata no ADR 0003 ou aceitar); cliente OAuth do Google para a medição com Google real; P-04 (cadastro PF no Asaas).
+- **Próximo (fonte: o relatório do protótipo e a linha do P-05 no `PENDING.md`, lidos nesta sessão):** decidir o vínculo; 3ª medição curta (`verifyEmail=true`, força bruta, outro navegador, senha antiga depois do vínculo); depois o ADR do contrato do P-09.
+
 ### 2026-12-18 — Sessão 26 (revisão do ADR 0007: P-04 Asaas hospedado/manual, P-05 Keycloak condicional + Django, contorno do P-09; só docs)
 
 - **Pedido:** o dono saiu da abertura do anchor ("seguir a recomendação" levou à fatia (ii) do ADR 0013 bloqueada em P-04/P-05/P-09) e escolheu a sessão de revisão do ADR 0007 no arven; respondeu às três opções apresentadas na Sessão 26: Asaas + checkout hospedado + liberação manual do entitlement no 1º pagante, Keycloak condicionado ao 2º protótipo, Python/Django. Produto da vez (anchor): nada (o arven não é o produto da vez); a decisão destrava a direção do contrato que libera o backup remoto pago.
