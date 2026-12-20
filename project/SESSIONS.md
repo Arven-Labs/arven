@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-20 — Sessão 28 (3ª medição do Keycloak, P-05/P-09: fluxo próprio de vínculo; só docs)
+
+- **Pedido:** o dono escolheu "Fluxo próprio (Recomendada)" para o vínculo por e-mail; esta sessão mediu se ele cumpre o ADR 0003. Produto da vez (anchor): nada direto; destrava o ADR do P-09.
+- **Feito:** medição descartável na VM (Keycloak 26.8.3, PostgreSQL 17.12, Mailpit v1.35.1, mock 8.0.0; `down -v` e conferido sem sobras). Relatório no repo do workspace: `docs/pesquisa/arven/2026-12-20-prototipo-keycloak-3.md` (#542). Nenhum código nem ADR mudou; o `PENDING.md` (P-05) foi atualizado.
+- **Resultado:** o fluxo próprio pede a senha para vincular e não manda e-mail de vínculo (R1, R2a); no fluxo padrão com SMTP, o link confirmado pela vítima em outro navegador deixou o atacante vinculado e uma sessão nova dele foi redirecionada ao app sem senha (R3/R3b); com `verifyEmail=true` o registro não guarda a senha de quem registrou (R2b), mas o `UPDATE_PASSWORD` fica pendente sem dono; força bruta bloqueou depois de 40 falhas rápidas, causa não separada (R5).
+- **Revisão:** `adversarial-reviewer` e `security-auditor` leram o relatório; achados aplicados (a afirmação "cumpre o ADR 0003" ficou restrita à regra de vínculo; R3b ficou "redirecionada ao app", sem "entrou como a vítima"). **O delta posterior aos revisores não voltou a eles; os relatórios literais não foram salvos em arquivo.** O diff do compose do `kc3` (2 linhas) não foi reenviado ao auditor.
+- **Não medido:** Google real, reset de senha por e-mail, troca de e-mail no "Review profile", `kc_action=idp_link` com 2 IdPs, IdP novo herdando o fluxo, a 26.8.2, `code` e titular do R3b.
+- **Aberto, seu:** cliente OAuth do Google; P-04 (cadastro PF no Asaas); decidir se o reset por e-mail é aceito.
+- **Próximo (fonte: o relatório da 3ª medição e a linha do P-05, lidos nesta sessão):** 4ª rodada curta (itens do relatório); depois o ADR do P-09.
+
 ### 2026-12-20 — Sessão 27 (2º protótipo do Keycloak, P-05: o vínculo por e-mail com SMTP dispensa a senha; só docs)
 
 - **Pedido:** o dono seguiu a recomendação da abertura (2º protótipo do Keycloak, P-05) depois de a fatia (ii) do ADR 0013 do anchor ficar bloqueada em P-04/P-05/P-09. Escopo decidido por ele: sem Google real agora, memória medida na VM com limite de 2 GiB. Produto da vez (anchor): nada direto; o arven não é o produto da vez, e a medição destrava o contrato do P-09.
