@@ -7,7 +7,7 @@ Site mãe da Arven Labs e seu backend: conta, planos, cobrança e entitlements. 
 - **Site estático (`site/`):** Next.js com export estático (`next 16.4.6`, `react 19.3.1`, Node 24, JavaScript, `node --test`), igual ao `polis/web` mas sem servidor; publicado no GitHub Pages por Actions (`.github/workflows/site.yml`).
 - **Backend (conta, cobrança, entitlements):** direção decidida na revisão do ADR 0007 (Sessão 26, 2026-12-18): Python/Django com PostgreSQL próprio; IdP Keycloak 26.8.2 condicionado a um 2º protótipo (SMTP, Google real, recuperação/anti-lockout, registro, PKCE); cobrança do 1º pagante via Asaas com checkout/link hospedado e liberação manual do entitlement, condicionada ao cadastro PF aprovado e à leitura do checkout/PCI. Ainda sem código; P-04, P-05 e P-09 seguem abertos nas validações.
 
-## Login de todo o ecossistema
+## Login de pessoas nos produtos web
 O login de pessoas (cadastro, senha, recuperação, vínculo) vive aqui para os produtos de web, pagos ou grátis (ADR 0012, proposto). MixRoom e bahazar são clientes OIDC com emissor configurável e guardam só o `account_id` (na implantação da Arven Labs); o contrato para eles é o P-10, ainda aberto. Credenciais de máquina, identidades P2P e senhas de cifra no cliente ficam fora.
 
 ## Licença
