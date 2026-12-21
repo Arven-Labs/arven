@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 31 (ADR 0011 aceito pelo dono; P-09 resolvido; só docs)
+
+- **Pedido:** sessão aberta no anchor (produto da vez): o contrato de login e token travava a config remota do backup. O dono recebeu um resumo do ADR 0011 com sugestões para os pontos em aberto e aprovou ("manda bala").
+- **Feito:** ADR 0011 passa a **aceito**, com o item 12 (e-mail de aviso, rótulo digitado sem IP, reset por e-mail aceito na v1, sem prazo absoluto, regra de vínculo no mesmo ADR); seção "Consequências" atualizada quanto ao anchor; P-09 marcado resolvido.
+- **Ressalva dita depois do resumo, escrita no item 12 (c):** a sugestão sobre o reset só falava do conteúdo cifrado; quem toma a conta também pode pedir token `backup:rw` e gravar (o gateway não apaga, ADR 0019 do arca item 7, lido; sobrescrita e efeito no anchor não medidos).
+- **Não feito:** nenhum código; sem nova leitura de revisores (o delta registra decisões do dono, sem mudar o protocolo).
+- **Próximo (fonte: ADR 0011, "Consequências"):** no anchor, a config remota e o provedor de token contra provedor falso; o portal depende do P-05.
+
 ### 2026-12-21 — Sessão 30 (ADR 0012 proposto: o login de pessoas nos produtos web vive no arven; só docs)
 
 - **Pedido:** o dono quer o MixRoom (organizador de partidas de CS2, repo novo) e o bahazar sem login próprio: toda autenticação aqui. Produto da vez (anchor): nada.
