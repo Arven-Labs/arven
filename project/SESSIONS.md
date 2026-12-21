@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 30 (ADR 0012 proposto: todo login do ecossistema vive no arven; só docs)
+
+- **Pedido:** o dono quer o MixRoom (organizador de partidas de CS2, repo novo) e o bahazar sem login próprio: toda autenticação aqui. Produto da vez (anchor): nada.
+- **Feito:** `project/adr/0012-todo-login-do-ecossistema-vive-no-arven.md` (proposto), linha em `SPEC.md` (Identidade), seção em `OVERVIEW.md` e o item P-10 no `PENDING.md` (contrato de login para produtos de web, depende de P-05 e P-09).
+- **Não verificado:** nada executado; o `security-auditor` e o `arquiteto` ainda não leram o ADR.
+- **Registros irmãos (outros repos, PRs próprios):** ADR 0008 do bahazar marcado provisório; repo MixRoom com ADR 0001.
+
 ### 2026-12-21 — Sessão 29 (ADR 0011 proposto: contrato de login, emissão e renovação do token do backup, P-09; só docs)
 
 - **Pedido:** o dono seguiu a recomendação da abertura (escrever o ADR do contrato do P-09, que destrava a fatia (ii) do ADR 0013 do anchor). Produto da vez (anchor): destrava o backup remoto, não entrega nada ao usuário sozinho.
