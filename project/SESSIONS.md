@@ -7,7 +7,7 @@ Mais recente no topo.
 - **Pedido:** sessão aberta no anchor (produto da vez): o contrato de login e token travava a config remota do backup. O dono recebeu um resumo do ADR 0011 com sugestões para os pontos em aberto e aprovou ("manda bala").
 - **Feito:** ADR 0011 passa a **aceito**, com o item 12 (e-mail de aviso, rótulo digitado sem IP, reset por e-mail aceito na v1, sem prazo absoluto, regra de vínculo no mesmo ADR); seção "Consequências" atualizada quanto ao anchor; P-09 marcado resolvido.
 - **Ressalva dita depois do resumo, escrita no item 12 (c):** a sugestão sobre o reset só falava do conteúdo cifrado; quem toma a conta também pode pedir token `backup:rw` e gravar (não apaga nem troca objeto; um manifest forjado trava backup, lista e restauração).
-- **Revisão:** `security-auditor` sobre o delta (head `f5da1a2`): 0 críticos, 2 médios, 5 baixos; relatório no scratchpad da sessão (`arven0011/`, não versionado). Aplicados os de texto. **Não aplicado, por ser decisão do dono:** mandar o e-mail de aviso também quando uma credencial nova substitui a do mesmo `device_id`.
+- **Revisão:** `security-auditor` sobre o delta (head `f5da1a2`): 0 críticos, 2 médios, 5 baixos; relatório no scratchpad da sessão (`arven0011/`, não versionado). Aplicados os de texto. **Decidido pelo dono depois do relatório:** manter o reset de senha por e-mail na v1, já sabendo da trava por manifest forjado; mandar o e-mail de aviso também quando uma credencial nova substitui a do mesmo `device_id`.
 - **Não feito:** nenhum código; nada executado; as correções depois do relatório não voltaram ao auditor.
 - **Próximo (fonte: ADR 0011, "Consequências"):** no anchor, a config remota e o provedor de token contra provedor falso; o portal depende do P-05.
 
