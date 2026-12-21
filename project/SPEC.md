@@ -88,6 +88,7 @@ truthid.dominio.org         → vitrine + docs do TruthID (estático)
 
 - Ideal: a conta do site mãe ser a identidade do **TruthID**, sem uma segunda base de usuários com senha.
 - Trade-off: exigir TruthID/wallet como porta de entrada aumenta a fricção para usuário comum.
+- **O login de pessoas nos produtos de web vive aqui (ADR 0012):** MixRoom e bahazar não guardam senha de login; são clientes OIDC com emissor configurável (na implantação da Arven Labs é o arven; quem faz self-host aponta para o próprio IdP). Credenciais de máquina, identidades P2P, o protocolo do TruthID e senhas de cifra no cliente ficam fora e nunca derivam da senha de login. O contrato web é o P-10 (aberto).
 
 ## Sites de projeto
 
