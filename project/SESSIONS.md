@@ -5,9 +5,10 @@ Mais recente no topo.
 ### 2026-12-21 — Sessão 30 (ADR 0012 proposto: todo login do ecossistema vive no arven; só docs)
 
 - **Pedido:** o dono quer o MixRoom (organizador de partidas de CS2, repo novo) e o bahazar sem login próprio: toda autenticação aqui. Produto da vez (anchor): nada.
-- **Feito:** `project/adr/0012-todo-login-do-ecossistema-vive-no-arven.md` (proposto), linha em `SPEC.md` (Identidade), seção em `OVERVIEW.md` e o item P-10 no `PENDING.md` (contrato de login para produtos de web, depende de P-05 e P-09).
-- **Não verificado:** nada executado; o `security-auditor` e o `arquiteto` ainda não leram o ADR.
-- **Registros irmãos (outros repos, PRs próprios):** ADR 0008 do bahazar marcado provisório; repo MixRoom com ADR 0001.
+- **Feito:** `project/adr/0012-todo-login-do-ecossistema-vive-no-arven.md` (proposto), linha em `SPEC.md` (Identidade), seção em `OVERVIEW.md` e o item P-10 no `PENDING.md` (contrato de login para produtos web).
+- **Revisão:** `security-auditor` (7 importantes) e `arquiteto` (6 importantes) leram o ADR em `85fe0da`; relatórios literais no scratchpad da sessão (`adr0012/relatorio-*.md`, não versionados). Aplicados nesta versão: escopo reduzido a login de pessoa (fora: credenciais de máquina, P2P, TruthID, senhas de cifra no cliente, contas externas, operador do polis); inventário corrigido (polis, trellis, truthid/site); "não há contrato" trocado por "há direção"; provedor falso como outro processo com recusa em produção; seção de riscos aceitos; origem do `account_id` só por `id_token`. **O delta ainda não voltou aos revisores.**
+- **Decisões do dono (2026-12-21, perguntas de opção, ambas "Recomendada"):** (1) self-host: cliente OIDC com emissor configurável; (2) `account_id` global entre produtos, com risco de correlação aceito e exclusão propagada no P-10 (alternativa descartada: id por produto).
+- **Registros irmãos (PRs em rascunho):** ADR 0025 do bahazar (bahazar#1692); repo MixRoom com ADR 0001 (mixroom#1).
 
 ### 2026-12-21 — Sessão 29 (ADR 0011 proposto: contrato de login, emissão e renovação do token do backup, P-09; só docs)
 
