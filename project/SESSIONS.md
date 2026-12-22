@@ -2,6 +2,12 @@
 
 Mais recente no topo.
 
+### 2026-12-22 — Sessão 33 (ADR 0011: o que o login do anchor fixou; só docs)
+
+- **Feito:** atualização no ADR 0011 com o host do gateway (`backup.arvenhub.com`), o caminho `/callback`, os parâmetros do `authorize`, a regra do `device_id` no cliente e o pedido de um identificador legível da conta (anchor#1198).
+- **Não feito:** nenhum código no arven; o portal não existe.
+- **Aberto, do dono:** o identificador de exibição da conta.
+
 ### 2026-12-21 — Sessão 32 (ADR 0011: caminhos do portal e `client_id`; só docs)
 
 - **Feito:** o item 1 do ADR 0011 passa a fixar `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` e `client_id` `anchor-desktop` (escolha do dono ao planejar a renovação do token no anchor, anchor#1172).
