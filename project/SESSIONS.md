@@ -2,6 +2,11 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 32 (ADR 0011: caminhos do portal e `client_id`; só docs)
+
+- **Feito:** o item 1 do ADR 0011 passa a fixar `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` e `client_id` `anchor-desktop` (escolha do dono ao planejar a renovação do token no anchor, anchor#1172).
+- **Não feito:** nenhum código no arven; o portal não existe.
+
 ### 2026-12-21 — Sessão 31 (ADR 0011 aceito pelo dono; P-09 resolvido; só docs)
 
 - **Pedido:** sessão aberta no anchor (produto da vez): o contrato de login e token travava a config remota do backup. O dono recebeu um resumo do ADR 0011 com sugestões para os pontos em aberto e aprovou ("manda bala").
