@@ -64,7 +64,7 @@ class Issuer:
             "nbf": now,
             "iat": now,
             "scope": scope.value,
-            "cota": quota_bytes,
+            "cota": 0 if scope is Scope.BACKUP_RO else quota_bytes,
         }
         return jwt.encode(
             claims,
