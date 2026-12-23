@@ -29,7 +29,7 @@ class Scope(StrEnum):
     BACKUP_RO = "backup:ro"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=False, slots=True)
 class Issuer:
     """Configuração de assinatura de um ambiente, conferida na construção."""
 
