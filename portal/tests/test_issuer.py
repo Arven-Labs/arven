@@ -114,13 +114,29 @@ def test_refuses_a_key_that_is_not_an_ed25519_private_key(key):
         str(ACCOUNT),
         uuid.UUID("0190f3a2-7c1b-4d2e-8a3f-4b5c6d7e8f90"),
         uuid.UUID("0190f3a2-7c1b-7d2e-ca3f-4b5c6d7e8f90"),
+        uuid.UUID("0190f3a2-7c1b-6d2e-8a3f-4b5c6d7e8f90"),
+        uuid.UUID("0190f3a2-7c1b-8d2e-8a3f-4b5c6d7e8f90"),
         None,
     ],
-    ids=["str", "v4", "variant", "none"],
+    ids=["str", "v4", "variant", "v6", "v8", "none"],
 )
 def test_refuses_an_account_id_that_is_not_a_uuid_v7(account_id):
     with pytest.raises(ValueError, match="^invalid account_id$"):
         issue(account_id=account_id)
+
+
+def test_the_subject_is_the_account_that_was_asked_for():
+    other = uuid.UUID("01a2b3c4-d5e6-7f80-9a1b-2c3d4e5f6071")
+    assert read(issue(account_id=other))[1]["sub"] == "01a2b3c4-d5e6-7f80-9a1b-2c3d4e5f6071"
+
+
+def test_the_only_scopes_are_the_two_the_gateway_knows():
+    assert {scope.value for scope in Scope} == {"backup:rw", "backup:ro"}
+
+
+def test_the_issuer_does_not_change_the_quota_of_a_read_only_token():
+    # "Conta cancelada tem cota 0" é política de conta, não do emissor.
+    assert read(issue(scope=Scope.BACKUP_RO, quota_bytes=5))[1]["cota"] == 5
 
 
 @pytest.mark.parametrize("scope", ["backup:rw", "admin", None])
@@ -181,7 +197,8 @@ def test_the_largest_possible_token_fits_the_gateway_limit():
     # Aspas são o ASCII visível que mais cresce dentro do JSON.
     largest = Issuer(kid='"' * 128, private_key=KEY, iss='"' * 256, aud='"' * 256)
     token = largest.issue(ACCOUNT, Scope.BACKUP_RW, I64_MAX, MAX_NOW)
-    assert len(token) > 1000
+    # Com `a` no lugar das aspas o token tem cerca de 1200 bytes: o piso prova que é o pior caso.
+    assert len(token) > 2000
     assert len(token) <= 4096
 
 
