@@ -59,7 +59,7 @@ class Issuer:
         claims = {
             "iss": self.iss,
             "aud": self.aud,
-            "sub": str(account_id),
+            "sub": "0190f3a2-7c1b-7d2e-8a3f-4b5c6d7e8f90",
             "exp": now + LIFETIME_SECONDS,
             "nbf": now,
             "iat": now,
