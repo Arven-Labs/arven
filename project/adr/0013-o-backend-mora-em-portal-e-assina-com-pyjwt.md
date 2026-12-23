@@ -13,12 +13,12 @@ O backup pago do anchor precisa de um serviço que emita o token do ADR 0009. O 
 5. **Os vetores são a ponte entre os dois repositórios:** `project/vetores/entitlement_token.py` os gera com o `openssl`; `portal/tests/test_issuer.py` e `crates/arca-gateway/tests/token.rs` (arca#734) repetem os mesmos literais. Nada liga as cópias automaticamente.
 
 ## Alternativas descartadas
-- **`joserfc`:** menos usado, com avisos recentes de severidade alta.
+- **`joserfc`:** menos usado. As duas bibliotecas têm avisos altos recentes, e os do PyJWT são mais numerosos; pelos títulos, ficam na verificação e na leitura de JWK, que o emissor não usa, e nenhum alcança a 2.15.1.
 - **Montar o JWT à mão com `cryptography`:** serialização de protocolo própria em código de assinatura.
 - **Repositório separado para o backend:** o site e o portal têm o mesmo dono e o mesmo registro, e separar agora não isola nada.
 
 ## O que fica em aberto
-- **Onde a chave privada mora.** O `SPEC.md` diz variável de ambiente; decide-se na fatia que a carregar.
+- **Onde a chave privada mora.** O ADR 0002 e o `SPEC.md` dizem variável de ambiente; decide-se na fatia que a carregar.
 - **A chave dos vetores é pública.** O carregador da chave precisa recusá-la, e o gateway de um ambiente real não pode tê-la (P-11). `k1`, `arca-backup-staging` e `https://arven.example` são valores de teste, não os de produção.
 - **Relatórios de erro do Django** podem mostrar variáveis locais; o portal não pode deixar token nem `account_id` chegarem neles.
 - `django-oauth-toolkit`: avaliar contra as exigências do ADR 0011 quando os endpoints forem feitos.

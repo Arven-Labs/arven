@@ -3,6 +3,8 @@
 **Data:** 2026-12-17. **Status:** decisão do dono (fechada em 2026-12-16 nas Sessões 195 a 198 do arca; registrada aqui no P-08). **Nenhum código escrito.** O backend do arven ainda não existe: P-04 e P-05 seguem esperando o gatilho do ADR 0004. Este ADR fixa o formato que o `arca-gateway` (ADR 0019 do arca) verifica offline e que o arven emitirá.
 
 ## Errata (2026-12-22, decisão do dono): o token vale 3540 s, não 3600 s
+O "nenhum código escrito" do status acima deixou de valer: o emissor existe desde a Sessão 34 (`portal/`, [ADR 0013](0013-o-backend-mora-em-portal-e-assina-com-pyjwt.md)).
+
 O item 4 diz `exp` = `iat + 3600 s`. **Passa a ser `exp` = `iat + 3540 s`.** O gateway recusa `exp > agora + 3600 s` sem tolerância: com vida de 3600 s, um relógio do gateway 1 s atrás do relógio do emissor recusaria todo token recém-emitido, e a tolerância de 60 s de `nbf`/`iat` nunca seria alcançada. Com 3540 s o gateway pode estar até 60 s atrás. O gateway não muda (continua aceitando até 3600 s). O `expires_in` da renovação (ADR 0011) é o mesmo 3540, e o corte por cancelamento do item 6 fica 1 min mais curto. A rotação (item 7) continua com a sobreposição de 1 h + 60 s, que sobra.
 
 ## Contexto

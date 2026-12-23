@@ -197,7 +197,7 @@ def test_the_largest_possible_token_fits_the_gateway_limit():
     # Aspas são o ASCII visível que mais cresce dentro do JSON.
     largest = Issuer(kid='"' * 128, private_key=KEY, iss='"' * 256, aud='"' * 256)
     token = largest.issue(ACCOUNT, Scope.BACKUP_RW, I64_MAX, MAX_NOW)
-    # Com `a` no lugar das aspas o token tem cerca de 1200 bytes: o piso prova que é o pior caso.
+    # Com `a` no lugar das aspas o token tem cerca de 1200 bytes: o piso mostra que elas dobraram.
     assert len(token) > 2000
     assert len(token) <= 4096
 

@@ -10,7 +10,8 @@ Mais recente no topo.
 - **Rodada vermelha** (`c35f0ac`, run 51214490137): 45 falharam e 1 passou (o da imutabilidade, que o esqueleto já cumpria). 13 casos de "aceita" caíram no desempacotamento do helper (`ValueError`), não na asserção. Os testes acrescentados depois pelas revisões (conta diferente, conjunto de escopos, cota do `backup:ro`, UUID v6 e v8) **não tiveram rodada vermelha**; a prova deles são as mutações.
 - **CI:** verde no `9800997` (51 testes, run 51216304272).
 - **Mutações:** 32, sobre o `9800997`, PRs #72 a #103, todas derrubaram testes, com os nomes previstos; na que remove `algorithm=` caíram 19 (a previsão dizia 18, erro de contagem).
-- **Revisões:** `arquiteto` e `security-auditor` no plano; `security-auditor` e `adversarial-reviewer` no código (`0f53606`), sem achado crítico, alto ou médio.
+- **Revisões do plano:** `arquiteto`, 0 críticos, 5 importantes e 7 sugestões; `security-auditor`, nenhum crítico ou alto, 4 médios (o dos 3540 s entre eles). Os importantes e os médios foram aplicados.
+- **Revisões do código** (`0f53606`): `security-auditor`, nenhum crítico, alto ou médio, 5 baixos; `adversarial-reviewer`, 0 críticos, **2 importantes** (errata e registro ainda ausentes; aceitação pelo gateway sem prova), resolvidos neste PR e no arca#734, e 6 sugestões. Ficaram para depois a S5 (mypy e `concurrency`) e o D4 (`pygments`).
 - **Não feito:** o check `portal` não é obrigatório no ruleset (só o `guard`), então um Portal vermelho não bloqueia merge; `mypy` e `concurrency` no workflow ficaram para a fatia 2; o `pygments` 2.21.1 (dependência do `pytest`, só teste) era muito recente quando foi travado.
 - **Não verificado:** diferença de relógio entre hosts reais; se o Dependabot de `uv` atualiza o `pyjwt[crypto]` com o lock.
 - **Próximo (fonte: ADR 0011 e P-08):** Django com conta, credencial de dispositivo e `/oauth/token` de renovação.
