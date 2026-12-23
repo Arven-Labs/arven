@@ -1,0 +1,37 @@
+[project]
+name = "arven-portal"
+version = "0.0.0"
+description = "Backend da conta arven: emite o token de entitlement do backup"
+license = "AGPL-3.0-only"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "cryptography==51.0.1",
+    "pyjwt[crypto]==2.15.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["apps"]
+
+[tool.ruff.lint.per-file-ignores]
+# S105: as chaves e os tokens dos testes são vetores públicos, sem valor.
+"tests/*" = ["S101", "S105"]

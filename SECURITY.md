@@ -12,4 +12,4 @@ Este é um projeto mantido por uma pessoa, sem prazo garantido de resposta. A in
 
 ## Escopo
 
-Hoje o repositório contém só documentação e o workflow de CI; ainda não há backend em execução. Quando houver (conta, cobrança e entitlements), esta política passa a cobrir o código desse backend. Segredos nunca ficam no repositório (ver `project/adr/0002-repositorio-publico-e-licenca-agpl.md`).
+Esta política cobre o que está no repositório: o site (`site/`), o código do portal (`portal/`, hoje só o emissor do token do backup) e os workflows de CI. Ainda não há backend em execução. Segredos nunca ficam no repositório (ver `project/adr/0002-repositorio-publico-e-licenca-agpl.md`).
