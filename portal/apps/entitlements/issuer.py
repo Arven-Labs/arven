@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 LIFETIME_SECONDS = 3540
 TOKEN_TYPE = "arca-entitlement+jwt"  # noqa: S105 - é o `typ` do cabeçalho, não um segredo
 
-_MAX_QUOTA = 2**63 - 1
+_MAX_QUOTA = 2**63 - 2
 # Um `now` em milissegundos passa deste teto.
 _MAX_NOW = 2**33
 # ASCII visível, mais estrito que o gateway: nada de espaço, controle ou texto fora do UTF-8.
