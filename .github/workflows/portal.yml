@@ -1,0 +1,45 @@
+name: Portal
+
+# Lint, formatação e testes do backend (portal/). Sem filtro de caminho, para o job poder virar
+# check obrigatório: com `paths`, um PR que não toca portal/ ficaria esperando para sempre.
+# Actions fixadas por SHA: o repo exige.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instala o uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          version: "0.13.6"
+          # sha256 de uv-x86_64-unknown-linux-gnu.tar.gz; muda junto com a versão.
+          checksum: "f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645"
+
+      - name: Instala as dependências (lock respeitado, sem build de fonte)
+        run: uv sync --locked --no-build
+
+      - name: Lint
+        run: uv run --locked --no-build ruff check .
+
+      - name: Formatação
+        run: uv run --locked --no-build ruff format --check .
+
+      - name: Testes
+        run: uv run --locked --no-build pytest -v

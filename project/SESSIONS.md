@@ -2,6 +2,22 @@
 
 Mais recente no topo.
 
+### 2026-12-22 — Sessão 34 (portal, fatia 1: o emissor do token do backup)
+
+- **Decisões do dono (chat):** começar o portal pela emissão do token; o token vale **3540 s**, não 3600 (errata no ADR 0009: com 3600, o gateway com o relógio 1 s atrás recusaria todo token novo); **dispensado** o bloqueio do P-08 por P-04/P-05, que seguem abertos.
+- **Feito:** `portal/` (Python 3.14, `uv`, PyJWT 2.15.1), `apps/entitlements/issuer.py`, testes com dois vetores gerados pelo `openssl` (`project/vetores/entitlement_token.py`), workflow `Portal`, Dependabot de `uv`, ADR 0013 e P-11.
+- **Prova contra o gateway:** o `Verifier` real aceita os dois vetores de `now-60` a `exp-1` e recusa em `now-61` e em `exp` (arca#734, CI verde no `d2a3e71`, run 51215288248).
+- **Rodada vermelha** (`c35f0ac`, run 51214490137): 45 falharam e 1 passou (o da imutabilidade, que o esqueleto já cumpria). 13 casos de "aceita" caíram no desempacotamento do helper (`ValueError`), não na asserção. Os testes acrescentados depois pelas revisões (conta diferente, conjunto de escopos, cota do `backup:ro`, UUID v6 e v8) **não tiveram rodada vermelha**; a prova deles são as mutações.
+- **CI:** verde no `9800997` (51 testes, run 51216304272).
+- **Mutações:** 32, sobre o `9800997`, PRs #72 a #103, todas derrubaram testes, com os nomes previstos; na que remove `algorithm=` caíram 19 (a previsão dizia 18, erro de contagem).
+- **Revisões do plano:** `arquiteto`, 0 críticos, 5 importantes e 7 sugestões; `security-auditor`, nenhum crítico ou alto, 4 médios (o dos 3540 s entre eles). Os importantes e os médios foram aplicados.
+- **Revisões do código** (`0f53606`): `security-auditor`, nenhum crítico, alto ou médio, 5 baixos; `adversarial-reviewer`, 0 críticos, **2 importantes** (errata e registro ainda ausentes; aceitação pelo gateway sem prova), resolvidos neste PR e no arca#734, e 6 sugestões. Ficaram para depois a S5 (mypy e `concurrency`) e o D4 (`pygments`).
+- **Retomada (2026-12-23; a sessão anterior parou antes do fechamento):** o arca#734 foi mesclado (`01f479f`) e os dois literais de `tests/token.rs` na `main` dele são iguais aos de `test_issuer.py` (comparados por script). Corrigidos o docstring do teste, que dizia que o teste do arca "muda junto" (nada liga as cópias), o P-11 e o ADR 0013 (são duas chaves de teste públicas, não uma; achado B3 do `security-auditor` no arca#734). A recusa delas no código fica para a fatia que carregar a chave: o plano deixa isso fora. P-12 aberto (regra do `device_id` mudou com o anchor#1275). Só docstring e docs depois das releituras de `0f53606..33816ef`.
+- **Não feito:** o check `portal` não é obrigatório no ruleset (só o `guard`), então um Portal vermelho não bloqueia merge; `mypy` e `concurrency` no workflow ficaram para a fatia 2; o `pygments` 2.21.1 (dependência do `pytest`, só teste) era muito recente quando foi travado.
+- **Não verificado:** diferença de relógio entre hosts reais; se o Dependabot de `uv` atualiza o `pyjwt[crypto]` com o lock.
+- **Próximo (fonte: ADR 0011 e P-08):** Django com conta, credencial de dispositivo e `/oauth/token` de renovação.
+- **Produto da vez (anchor):** existe o código que emite o token do backup pago, aceito pelo gateway em teste. Ainda falta conta, renovação, login, cobrança e deploy.
+
 ### 2026-12-22 — Sessão 33 (ADR 0011: o que o login do anchor fixou; só docs)
 
 - **Feito:** atualização no ADR 0011 com o host do gateway (`backup.arvenhub.com`), o caminho `/callback`, os parâmetros do `authorize`, a regra do `device_id` no cliente e o pedido de um identificador legível da conta (anchor#1198).

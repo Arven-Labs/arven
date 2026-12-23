@@ -7,6 +7,13 @@ updates:
       interval: "weekly"
     labels: ["dependencies"]
 
+  # Dependências do portal (Python, uv). Inclui a biblioteca de assinatura: PR uma a uma.
+  - package-ecosystem: "uv"
+    directory: "/portal"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+
   # Dependências do site estático (Next, React); uma PR por semana, agrupadas.
   - package-ecosystem: "npm"
     directory: "/site"

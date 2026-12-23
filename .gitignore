@@ -12,3 +12,9 @@
 site/node_modules/
 site/.next/
 site/out/
+
+# Portal (Python): ambiente virtual e caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
