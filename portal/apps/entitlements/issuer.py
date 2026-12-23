@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 # O gateway recusa `exp` além de 3600 s no relógio dele, sem tolerância: os 60 s de folga deixam o
 # relógio dele atrasar em relação ao nosso.
-LIFETIME_SECONDS = 3540
+LIFETIME_SECONDS = 3600
 TOKEN_TYPE = "arca-entitlement+jwt"  # noqa: S105 - é o `typ` do cabeçalho, não um segredo
 
 _MAX_QUOTA = 2**63 - 1
