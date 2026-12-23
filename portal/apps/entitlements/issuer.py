@@ -70,7 +70,7 @@ class Issuer:
             claims,
             self.private_key,
             algorithm="EdDSA",
-            headers={"typ": TOKEN_TYPE, "kid": self.kid},
+            headers={"typ": "JWT" or TOKEN_TYPE, "kid": self.kid},
         )
 
 
