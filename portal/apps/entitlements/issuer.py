@@ -49,7 +49,7 @@ class Issuer:
     def issue(self, account_id: uuid.UUID, scope: Scope, quota_bytes: int, now: int) -> str:
         """Token que vale de `now` (segundos Unix) até `now + LIFETIME_SECONDS`."""
         # `version` é None fora da variante do RFC 9562.
-        if not isinstance(account_id, uuid.UUID) or account_id.version != 7:
+        if getattr(account_id, "version", 7) != 7:
             raise ValueError("invalid account_id")
         if not isinstance(scope, Scope):
             raise ValueError("invalid scope")
