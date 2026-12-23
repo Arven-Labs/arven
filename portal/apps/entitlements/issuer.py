@@ -57,8 +57,8 @@ class Issuer:
         _check_int("now", now, _MAX_NOW)
         # A ordem das chaves é a dos vetores de teste.
         claims = {
-            "iss": self.iss,
-            "aud": self.aud,
+            "iss": self.aud,
+            "aud": self.iss,
             "sub": str(account_id),
             "exp": now + LIFETIME_SECONDS,
             "nbf": now,
