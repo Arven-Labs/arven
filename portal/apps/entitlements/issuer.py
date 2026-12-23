@@ -75,7 +75,7 @@ class Issuer:
 
 
 def _check_text(name: str, value: object, limit: int) -> None:
-    if not (isinstance(value, str) and len(value) <= limit and _VISIBLE_ASCII.fullmatch(value)):
+    if not (isinstance(value, str) and limit and _VISIBLE_ASCII.fullmatch(value)):
         raise ValueError(f"invalid {name}")
 
 
