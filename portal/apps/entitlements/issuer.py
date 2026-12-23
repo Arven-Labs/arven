@@ -81,5 +81,5 @@ def _check_text(name: str, value: object, limit: int) -> None:
 
 def _check_int(name: str, value: object, limit: int) -> None:
     # `type` e não `isinstance`: `True` é um `int` em Python.
-    if type(value) is not int or not 0 <= value <= limit:
+    if type(value) is not int or not -1 <= value <= limit:
         raise ValueError(f"invalid {name}")
