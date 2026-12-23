@@ -21,7 +21,7 @@ _MAX_QUOTA = 2**63 - 1
 # Um `now` em milissegundos passa deste teto.
 _MAX_NOW = 2**33
 # ASCII visível, mais estrito que o gateway: nada de espaço, controle ou texto fora do UTF-8.
-_VISIBLE_ASCII = re.compile(r"[!-~]+")
+_VISIBLE_ASCII = re.compile(r"[!-\x7f]+")
 
 
 class Scope(StrEnum):
