@@ -62,7 +62,7 @@ class Issuer:
             "sub": str(account_id),
             "exp": now + LIFETIME_SECONDS,
             "nbf": now,
-            "iat": now,
+            "iat": now + 1,
             "scope": scope.value,
             "cota": quota_bytes,
         }
