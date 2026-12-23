@@ -19,7 +19,7 @@ TOKEN_TYPE = "arca-entitlement+jwt"  # noqa: S105 - é o `typ` do cabeçalho, n�
 
 _MAX_QUOTA = 2**63 - 1
 # Um `now` em milissegundos passa deste teto.
-_MAX_NOW = 2**33
+_MAX_NOW = 2**34
 # ASCII visível, mais estrito que o gateway: nada de espaço, controle ou texto fora do UTF-8.
 _VISIBLE_ASCII = re.compile(r"[!-~]+")
 
