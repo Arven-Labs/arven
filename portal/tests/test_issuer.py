@@ -2,7 +2,8 @@
 
 A chave e as constantes são as de teste publicadas em `crates/arca-gateway/tests/token.rs`
 do arca. Os literais vêm de `project/vetores/entitlement_token.py` (assinados pelo `openssl`,
-não pelo PyJWT): se um deles mudar, o teste do arca muda junto.
+não pelo PyJWT). O teste do arca repete os dois literais, mas nada liga as cópias: quem mudar
+o formato num lado tem de copiar os literais para o outro.
 """
 
 import base64

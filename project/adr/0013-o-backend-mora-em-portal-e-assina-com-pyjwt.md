@@ -19,6 +19,6 @@ O backup pago do anchor precisa de um serviço que emita o token do ADR 0009. O 
 
 ## O que fica em aberto
 - **Onde a chave privada mora.** O ADR 0002 e o `SPEC.md` dizem variável de ambiente; decide-se na fatia que a carregar.
-- **A chave dos vetores é pública.** O carregador da chave precisa recusá-la, e o gateway de um ambiente real não pode tê-la (P-11). `k1`, `arca-backup-staging` e `https://arven.example` são valores de teste, não os de produção.
+- **As chaves de teste são públicas** (duas; a dos vetores é uma delas). O carregador da chave precisa recusar as duas, e o gateway de um ambiente real não pode ter nenhuma (P-11). `k1`, `arca-backup-staging` e `https://arven.example` são valores de teste, não os de produção.
 - **Relatórios de erro do Django** podem mostrar variáveis locais; o portal não pode deixar token nem `account_id` chegarem neles.
 - `django-oauth-toolkit`: avaliar contra as exigências do ADR 0011 quando os endpoints forem feitos.
