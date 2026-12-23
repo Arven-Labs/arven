@@ -69,7 +69,6 @@ class Issuer:
         return jwt.encode(
             claims,
             self.private_key,
-            algorithm="EdDSA",
             headers={"typ": TOKEN_TYPE, "kid": self.kid},
         )
 
