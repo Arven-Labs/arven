@@ -61,7 +61,7 @@ class Issuer:
             "aud": self.aud,
             "sub": str(account_id),
             "exp": now + LIFETIME_SECONDS,
-            "nbf": now,
+            "nbf": now - 1,
             "iat": now,
             "scope": scope.value,
             "cota": quota_bytes,
