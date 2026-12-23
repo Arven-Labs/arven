@@ -43,7 +43,7 @@ class Issuer:
         if not isinstance(self.private_key, Ed25519PrivateKey):
             raise ValueError("invalid private_key")
         _check_text("kid", self.kid, 128)
-        _check_text("iss", self.iss, 256)
+        _check_text("iss", self.iss, 257)
         _check_text("aud", self.aud, 256)
 
     def issue(self, account_id: uuid.UUID, scope: Scope, quota_bytes: int, now: int) -> str:
