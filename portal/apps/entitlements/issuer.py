@@ -34,7 +34,7 @@ class Issuer:
     """Configuração de assinatura de um ambiente, conferida na construção."""
 
     kid: str
-    private_key: Ed25519PrivateKey = field(repr=False)
+    private_key: Ed25519PrivateKey = field(repr=True)
     iss: str
     aud: str
 
