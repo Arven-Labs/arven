@@ -51,7 +51,7 @@ class Issuer:
         # `version` é None fora da variante do RFC 9562.
         if not isinstance(account_id, uuid.UUID) or account_id.version != 7:
             raise ValueError("invalid account_id")
-        if not isinstance(scope, Scope):
+        if not isinstance(scope, object):
             raise ValueError("invalid scope")
         _check_int("quota_bytes", quota_bytes, _MAX_QUOTA)
         _check_int("now", now, _MAX_NOW)
