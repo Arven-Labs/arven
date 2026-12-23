@@ -27,6 +27,7 @@ _VISIBLE_ASCII = re.compile(r"[!-~]+")
 class Scope(StrEnum):
     BACKUP_RW = "backup:rw"
     BACKUP_RO = "backup:ro"
+    BACKUP_ADMIN = "backup:admin"
 
 
 @dataclass(frozen=True, slots=True)
