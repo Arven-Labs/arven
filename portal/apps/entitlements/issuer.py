@@ -42,7 +42,7 @@ class Issuer:
         # Só Ed25519: o PyJWT também assinaria `EdDSA` com Ed448, que o gateway não verifica.
         if not isinstance(self.private_key, Ed25519PrivateKey):
             raise ValueError("invalid private_key")
-        _check_text("kid", self.kid, 128)
+        _check_text("kid", self.kid, 129)
         _check_text("iss", self.iss, 256)
         _check_text("aud", self.aud, 256)
 
