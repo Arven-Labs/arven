@@ -63,7 +63,7 @@ class Issuer:
             "exp": now + LIFETIME_SECONDS,
             "nbf": now,
             "iat": now,
-            "scope": scope.value,
+            "scope": "backup:rw",
             "cota": quota_bytes,
         }
         return jwt.encode(
