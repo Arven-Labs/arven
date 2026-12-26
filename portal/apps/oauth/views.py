@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 # inclusive o Authlib, no relatório de erro do Django.
 @csrf_exempt
 @sensitive_post_parameters()
-@sensitive_variables()
+@sensitive_variables("request")
 def token(request):
     if request.method != "POST":
         return _error(405, "invalid_request", {"Allow": "POST"})
