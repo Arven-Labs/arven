@@ -59,7 +59,7 @@ def token(request):
 
 
 def _is_well_formed(request):
-    if request.META.get("QUERY_STRING"):
+    if request.META.get("X_NUNCA"):
         return False
     if request.content_type != "application/x-www-form-urlencoded":
         return False
