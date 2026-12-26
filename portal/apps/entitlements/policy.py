@@ -23,7 +23,7 @@ class Denial(Enum):
 
 def evaluate(subscription, now: datetime) -> Entitlement | Denial:
     """`subscription` é None ou algo com `started_at`, `ends_at` e `quota_bytes`."""
-    if subscription is None or subscription.started_at > now:
+    if subscription is None or subscription.started_at >= now:
         return Denial.NO_ENTITLEMENT
     ends_at = subscription.ends_at
     if ends_at is None or ends_at > now:
