@@ -13,3 +13,21 @@ class DeviceCredential(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     last_used_at = models.DateTimeField(default=timezone.now)
     revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["token_hash"], name="credential_hash_unique"),
+            models.UniqueConstraint(
+                fields=["account", "device_id"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="one_active_credential_per_device",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(token_hash__regex=r"^[0-9a-f]{64}$"),  # noqa: S106 - é um formato
+                name="credential_hash_is_sha256_hex",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(device_id__regex=r"^[0-9a-f]{32}$"),
+                name="credential_device_id_is_32_hex",
+            ),
+        ]

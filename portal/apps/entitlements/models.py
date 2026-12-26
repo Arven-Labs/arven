@@ -11,4 +11,13 @@ class BackupSubscription(models.Model):
     )
     started_at = models.DateTimeField()
     ends_at = models.DateTimeField(null=True, blank=True)
-    quota_bytes = models.BigIntegerField()
+    quota_bytes = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ends_at__isnull=True)
+                | models.Q(ends_at__gte=models.F("started_at")),
+                name="subscription_ends_after_it_starts",
+            )
+        ]

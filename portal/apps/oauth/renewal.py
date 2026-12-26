@@ -1,14 +1,21 @@
 """Renovação pela credencial do dispositivo (ADR 0011, itens 6 e 9). Sem nomes do OAuth."""
 
 import hashlib
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum, auto
 
-from apps.entitlements.policy import Entitlement
+from django.db import transaction
+
+from apps.entitlements.models import BackupSubscription
+from apps.entitlements.policy import Denial, Entitlement, evaluate
+from apps.oauth.models import DeviceCredential
 
 IDLE_LIMIT = timedelta(days=90)
+# 32 bytes aleatórios em base64url, sem preenchimento.
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,4 +34,26 @@ def hash_token(token: str) -> str:
 
 
 def renew(token: str, now: datetime) -> Renewed | Refusal:
-    return Refusal.INVALID
+    if not _TOKEN.fullmatch(token):
+        return Refusal.INVALID
+    token_hash = hash_token(token)
+    with transaction.atomic():
+        # O `UPDATE` condicional é a verificação (ADR 0011, item 6): ele espera uma revogação em
+        # andamento e reavalia a linha. Ler antes de gravar deixaria a revogação passar.
+        used = DeviceCredential.objects.filter(
+            token_hash=token_hash,
+            revoked_at__isnull=True,
+            last_used_at__gt=now - IDLE_LIMIT,
+        ).update(last_used_at=now)
+        if used != 1:
+            return Refusal.INVALID
+        account_id = DeviceCredential.objects.values_list("account_id", flat=True).get(
+            token_hash=token_hash
+        )
+        subscription = BackupSubscription.objects.filter(account_id=account_id).first()
+    outcome = evaluate(subscription, now)
+    if outcome is Denial.CLOSED:
+        return Refusal.CLOSED
+    if outcome is Denial.NO_ENTITLEMENT:
+        return Refusal.INVALID
+    return Renewed(account_id, outcome)
