@@ -22,7 +22,8 @@ def refused_by(create):
         with transaction.atomic():
             create()
     except IntegrityError as error:
-        return error.__cause__.diag.constraint_name
+        # `NOT NULL` não traz nome de restrição, e não pode passar por aceito.
+        return error.__cause__.diag.constraint_name or str(error)
     return None
 
 
