@@ -139,7 +139,10 @@ def test_the_state_of_the_account_decides_the_answer():
 
     subscription.ends_at = NOW - 30 * DAY
     subscription.save()
+    DeviceCredential.objects.update(last_used_at=NOW - DAY)
     assert renew(TOKEN, NOW) == Refusal.CLOSED
+    # O `UPDATE` vem antes do estado da conta (ADR 0011, item 6): a tentativa conta como uso.
+    assert DeviceCredential.objects.get().last_used_at == NOW
 
     subscription.ends_at = None
     subscription.save()
@@ -157,7 +160,11 @@ def _wait_for_a_blocked_lock(deadline_seconds):
     deadline = time.monotonic() + deadline_seconds
     while time.monotonic() < deadline:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT count(*) FROM pg_locks WHERE NOT granted")
+            # Só conta quem espera por ESTA conexão, não qualquer trava do servidor.
+            cursor.execute(
+                "SELECT count(*) FROM pg_locks "
+                "WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+            )
             if cursor.fetchone()[0]:
                 return True
         time.sleep(0.02)

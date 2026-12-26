@@ -34,6 +34,8 @@ def hash_token(token: str) -> str:
 
 
 def renew(token: str, now: datetime) -> Renewed | Refusal:
+    """Banco fora ou prazo estourado sobem como exceção: não são recusa, e quem chama
+    não pode respondê-los como `invalid_grant`."""
     if not _TOKEN.fullmatch(token):
         return Refusal.INVALID
     token_hash = hash_token(token)
@@ -52,8 +54,6 @@ def renew(token: str, now: datetime) -> Renewed | Refusal:
         )
         subscription = BackupSubscription.objects.filter(account_id=account_id).first()
     outcome = evaluate(subscription, now)
-    if outcome is Denial.CLOSED:
-        return Refusal.CLOSED
-    if outcome is Denial.NO_ENTITLEMENT:
-        return Refusal.INVALID
-    return Renewed(account_id, outcome)
+    if isinstance(outcome, Entitlement):
+        return Renewed(account_id, outcome)
+    return Refusal.CLOSED if outcome is Denial.CLOSED else Refusal.INVALID

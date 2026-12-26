@@ -17,6 +17,8 @@ class DeviceCredential(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["token_hash"], name="credential_hash_unique"),
+            # "Ativa" aqui é não revogada. Vencida por inatividade ainda ocupa a vaga, então a
+            # credencial nova do mesmo aparelho tem de revogar a antiga, vencida ou não.
             models.UniqueConstraint(
                 fields=["account", "device_id"],
                 condition=models.Q(revoked_at__isnull=True),
