@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.entitlements.issuer import LIFETIME_SECONDS
 from apps.entitlements.keys import get_issuer
-from apps.oauth.renewal import Refusal, Renewed, renew
+from apps.oauth.renewal import Refusal, Renewed, renew, revoke  # noqa: F401
 
 # O único cliente: público, sem segredo (ADR 0011, item 1).
 CLIENT_ID = "anchor-desktop"

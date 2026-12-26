@@ -58,6 +58,11 @@ def token(request):
         return _unavailable()
 
 
+@csrf_exempt
+def revoke(request):
+    return HttpResponse(status=501)
+
+
 def _is_well_formed(request):
     if request.META.get("QUERY_STRING"):
         return False

@@ -33,6 +33,10 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
+def revoke(token: str, now: datetime) -> None:
+    """Esqueleto."""
+
+
 def renew(token: str, now: datetime) -> Renewed | Refusal:
     """Banco fora ou prazo estourado sobem como exceção: não são recusa, e quem chama
     não pode respondê-los como `invalid_grant`."""
