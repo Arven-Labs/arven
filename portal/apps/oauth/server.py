@@ -68,6 +68,7 @@ class _RevocationEndpoint(RevocationEndpoint):
         """Sem consulta ao banco: quem decide é o `UPDATE` de `revoke`. A dica de tipo é ignorada
         (RFC 7009 §2.2); o padrão do Authlib recusaria uma desconhecida e deixaria a credencial
         viva."""
+        self.check_params(request, client)
         token = request.form["token"]  # a view já exigiu o campo
         # Um JWT (três partes) é o token de acesso: não há como cortá-lo, e um 200 diria que sim.
         if token.count(".") == 2:
