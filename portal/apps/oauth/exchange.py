@@ -9,7 +9,6 @@ from datetime import datetime, timedelta
 from enum import Enum, auto
 
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import Account
@@ -40,7 +39,7 @@ class Denied(Enum):
 def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
     """O code que ainda pode ser conferido: dentro do prazo, ou já usado, para o reuso."""
     return AuthorizationCode.objects.filter(
-        Q(used_at__isnull=False) | Q(created_at__gt=now - CODE_LIFETIME), code_hash=code_hash
+        created_at__gt=now - CODE_LIFETIME, code_hash=code_hash
     ).first()
 
 
