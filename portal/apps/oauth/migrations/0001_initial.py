@@ -39,7 +39,7 @@ class Migration(migrations.Migration):
                     models.UniqueConstraint(fields=("token_hash",), name="credential_hash_unique"),
                     models.UniqueConstraint(
                         condition=models.Q(("revoked_at__isnull", True)),
-                        fields=("account", "device_id"),
+                        fields=("account", "token_hash"),
                         name="one_active_credential_per_device",
                     ),
                     models.CheckConstraint(

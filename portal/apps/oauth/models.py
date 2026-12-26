@@ -20,7 +20,7 @@ class DeviceCredential(models.Model):
             # "Ativa" aqui é não revogada. Vencida por inatividade ainda ocupa a vaga, então a
             # credencial nova do mesmo aparelho tem de revogar a antiga, vencida ou não.
             models.UniqueConstraint(
-                fields=["account", "device_id"],
+                fields=["account", "token_hash"],
                 condition=models.Q(revoked_at__isnull=True),
                 name="one_active_credential_per_device",
             ),
