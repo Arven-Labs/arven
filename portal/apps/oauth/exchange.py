@@ -80,7 +80,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             return Denied.DEVICE_LIMIT
 
         DeviceCredential.objects.filter(
-            account_id=account_id, device_id=device_id, revoked_at__isnull=True
+            account_id=account_id, device_id=device_id, revoked_at__isnull=False
         ).update(revoked_at=now)
         credential = secrets.token_urlsafe(32)
         row = DeviceCredential.objects.create(
