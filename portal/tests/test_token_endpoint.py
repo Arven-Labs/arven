@@ -182,7 +182,7 @@ def test_other_grant_types_are_not_supported(client, signing_key):
     row = subscriber()
 
     wrong = []
-    for grant_type in ["password", "authorization_code", "client_credentials", "Refresh_token"]:
+    for grant_type in ["password", "implicit", "client_credentials", "Refresh_token"]:
         response = post(client, form(grant_type=grant_type))
         if not refused_with(response, 400, "unsupported_grant_type"):
             wrong.append((grant_type, answer(response)))

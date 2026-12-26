@@ -4,6 +4,27 @@ from django.utils import timezone
 from apps.accounts.models import Account
 
 
+class AuthorizationCode(models.Model):
+    """O code de uso único do login (ADR 0011, item 4). Só o hash é guardado. O prazo não mora
+    aqui: quem o aplica é a troca, a partir de `created_at`."""
+
+    code_hash = models.CharField(max_length=64)
+    account = models.ForeignKey(Account, on_delete=models.PROTECT)
+    code_challenge = models.CharField(max_length=43)
+    redirect_uri = models.CharField(max_length=100)
+    created_at = models.DateTimeField(default=timezone.now)
+    used_at = models.DateTimeField(null=True, blank=True)
+    # A credencial que este code emitiu: o reuso a revoga.
+    credential = models.ForeignKey(
+        "DeviceCredential", on_delete=models.PROTECT, null=True, blank=True
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["code_hash"], name="code_hash_unique"),
+        ]
+
+
 class DeviceCredential(models.Model):
     """A credencial de renovação de um dispositivo. Só o hash é guardado (ADR 0011, item 6)."""
 
