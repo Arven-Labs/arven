@@ -42,13 +42,14 @@ def renew(token: str, now: datetime) -> Renewed | Refusal:
     with transaction.atomic():
         # O `UPDATE` condicional é a verificação (ADR 0011, item 6): ele espera uma revogação em
         # andamento e reavalia a linha. Ler antes de gravar deixaria a revogação passar.
-        used = DeviceCredential.objects.filter(
+        found = DeviceCredential.objects.filter(
             token_hash=token_hash,
             revoked_at__isnull=True,
             last_used_at__gt=now - IDLE_LIMIT,
-        ).update(last_used_at=now)
-        if used != 1:
+        ).first()
+        if found is None:
             return Refusal.INVALID
+        DeviceCredential.objects.filter(pk=found.pk).update(last_used_at=now)
         account_id = DeviceCredential.objects.values_list("account_id", flat=True).get(
             token_hash=token_hash
         )
