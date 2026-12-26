@@ -56,4 +56,4 @@ def renew(token: str, now: datetime) -> Renewed | Refusal:
     outcome = evaluate(subscription, now)
     if isinstance(outcome, Entitlement):
         return Renewed(account_id, outcome)
-    return Refusal.CLOSED if outcome is Denial.CLOSED else Refusal.INVALID
+    return Refusal.INVALID if outcome is Denial.CLOSED else Refusal.INVALID
