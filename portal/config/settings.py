@@ -20,6 +20,31 @@ SECRET_KEY = _env("ARVEN_PORTAL_SECRET_KEY")
 INSTALLED_APPS = ["apps.accounts", "apps.entitlements", "apps.oauth"]
 MIDDLEWARE = []
 ROOT_URLCONF = "config.urls"
+ALLOWED_HOSTS = _env("ARVEN_PORTAL_ALLOWED_HOSTS").split(",")
+
+# O Authlib trata `http` como seguro se esta variável existir.
+if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:
+    raise ImproperlyConfigured("AUTHLIB_INSECURE_TRANSPORT must not be set")
+
+# Só com um proxy que termina o TLS e sobrescreve o cabeçalho: sem isso o cliente o forjaria.
+_behind_tls_proxy = os.environ.get("ARVEN_PORTAL_BEHIND_TLS_PROXY")
+if _behind_tls_proxy == "1":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+elif _behind_tls_proxy is not None:
+    raise ImproperlyConfigured("ARVEN_PORTAL_BEHIND_TLS_PROXY must be 1 or unset")
+
+# O Authlib grava o token emitido em DEBUG. O `django` fica sem `mail_admins`, e com saída no
+# terminal para um erro inesperado não sumir com `DEBUG=False`.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "authlib": {"level": "WARNING"},
+        "apps": {"handlers": ["console"], "level": "INFO"},
+        "django": {"handlers": ["console"], "level": "INFO"},
+    },
+}
 
 USE_TZ = True
 TIME_ZONE = "UTC"

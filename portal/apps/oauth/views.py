@@ -1,7 +1,83 @@
-"""A fronteira HTTP do `token` (ADR 0011)."""
+"""A fronteira HTTP do `token` (ADR 0011, itens 5, 9 e 10).
 
+O Authlib não valida o formulário: tudo o que é forma do pedido é recusado aqui, antes dele.
+Os parâmetros e o corpo nunca vão para log.
+"""
+
+import json
+import logging
+from urllib.parse import parse_qsl
+
+from django.db import InterfaceError, InternalError, OperationalError
 from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+
+from apps.oauth.server import server
+
+MAX_BODY_BYTES = 8192
+MAX_FIELDS = 20
+RETRY_AFTER_SECONDS = 30
+
+logger = logging.getLogger(__name__)
 
 
+# Sem argumentos, esconde as variáveis locais desta função e de tudo o que ela chama,
+# inclusive o Authlib, no relatório de erro do Django.
+@csrf_exempt
+@sensitive_post_parameters()
+@sensitive_variables()
 def token(request):
-    return HttpResponse(status=501)
+    if request.method != "POST":
+        return _error(405, "invalid_request", {"Allow": "POST"})
+    # Antes do Authlib, que aceitaria `http` em localhost.
+    if not request.is_secure():
+        return _error(400, "invalid_request")
+    # O cliente é público: um `Authorization` é ignorado pelo Authlib (RFC 6749 §5.2 pede 401).
+    if "Authorization" in request.headers:
+        return _error(401, "invalid_client", {"WWW-Authenticate": 'Basic realm="oauth"'})
+    if not _is_well_formed(request):
+        return _error(400, "invalid_request")
+    try:
+        return server.create_token_response(request)
+    # Falha do banco não é recusa da credencial. O `transaction_timeout` chega como
+    # `InternalError`. Só a classe vai para o log: a mensagem do banco pode citar valores.
+    except (InterfaceError, InternalError, OperationalError) as error:
+        logger.error("database failure on token: %s", type(error).__name__)
+        return _error(503, "temporarily_unavailable", {"Retry-After": str(RETRY_AFTER_SECONDS)})
+
+
+@sensitive_variables()
+def _is_well_formed(request):
+    if request.META.get("QUERY_STRING"):
+        return False
+    if request.content_type != "application/x-www-form-urlencoded":
+        return False
+    if request.content_params.get("charset", "utf-8").lower() != "utf-8":
+        return False
+    # O tamanho declarado vem primeiro: ler um corpo enorme daria um 400 em HTML do Django.
+    declared = request.META.get("CONTENT_LENGTH") or "0"
+    if not declared.isdecimal() or int(declared) > MAX_BODY_BYTES:
+        return False
+    try:
+        pairs = parse_qsl(
+            request.body.decode("utf-8"),
+            keep_blank_values=True,
+            errors="strict",
+            max_num_fields=MAX_FIELDS,
+        )
+    except ValueError:
+        return False
+    fields = dict(pairs)
+    return len(fields) == len(pairs) and bool(fields.get("grant_type"))
+
+
+def _error(status, error, headers=None):
+    response = HttpResponse(
+        json.dumps({"error": error}), status=status, content_type="application/json"
+    )
+    response["Cache-Control"] = "no-store"
+    response["Pragma"] = "no-cache"
+    for name, value in (headers or {}).items():
+        response[name] = value
+    return response
