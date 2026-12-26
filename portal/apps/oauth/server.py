@@ -59,36 +59,23 @@ class _RefreshTokenGrant(grants.RefreshTokenGrant):
         """A credencial não gira."""
 
 
-class _Presented(TokenMixin):
-    """A credencial apresentada ao `revoke`, sem consulta ao banco."""
-
-    def __init__(self, value):
-        self.value = value
-
-    def check_client(self, client):
-        return client is _CLIENT
-
-
 class _RevocationEndpoint(RevocationEndpoint):
     """RFC 7009. Há uma instância só para todos os pedidos: nada do pedido vai para `self`."""
 
     CLIENT_AUTH_METHODS = ["none"]
 
-    def check_params(self, request, client):
-        """A dica de tipo é ignorada (RFC 7009 §2.2): o padrão do Authlib recusaria uma dica
-        desconhecida e deixaria a credencial viva."""
-        token = request.form.get("token")
-        if not token:
-            raise OAuth2Error(error="invalid_request")
+    def authenticate_token(self, request, client):
+        """Sem consulta ao banco: quem decide é o `UPDATE` de `revoke`. A dica de tipo é ignorada
+        (RFC 7009 §2.2); o padrão do Authlib recusaria uma desconhecida e deixaria a credencial
+        viva."""
+        token = request.form["token"]  # a view já exigiu o campo
         # Um JWT (três partes) é o token de acesso: não há como cortá-lo, e um 200 diria que sim.
         if token.count(".") == 2:
             raise OAuth2Error(error="unsupported_token_type")
-
-    def query_token(self, token_string, token_type_hint):
-        return _Presented(token_string)
+        return token
 
     def revoke_token(self, token, request):
-        revoke(token.value, timezone.now())
+        revoke(token, timezone.now())
 
 
 class _Server(AuthorizationServer):

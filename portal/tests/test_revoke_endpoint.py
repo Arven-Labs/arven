@@ -4,7 +4,7 @@ import json
 import logging
 import sys
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 import psycopg
@@ -43,7 +43,13 @@ def send(client, data=None, url=URL, **extra):
 
 
 def done(response):
-    return answer(response) == (200, {}) and response.headers.get("Cache-Control") == "no-store"
+    # O corpo exato: qualquer texto a mais poderia dizer se a credencial existia.
+    return (
+        response.status_code == 200
+        and response.content == b"{}"
+        and response.headers.get("Content-Type") == "application/json"
+        and response.headers.get("Cache-Control") == "no-store"
+    )
 
 
 def renews(client, token=TOKEN):
@@ -102,19 +108,25 @@ def test_every_refresh_credential_gets_the_same_answer(client, signing_key):
     assert not BackupSubscription.objects.filter(account=lapsed.account).exists()
 
     wrong = []
+    headers = {}
     for name, value in [
         ("desconhecida", "C" * 43),
         ("curta", "curta"),
+        ("um ponto", "a.b"),
+        ("três pontos", "a.b.c.d"),
         ("não ASCII", "ç" * 43),
         ("parada há 100 dias", TOKEN),
         ("conta encerrada", "D" * 43),
         ("sem assinatura", "E" * 43),
     ]:
         response = send(client, form(token=value))
+        headers[name] = dict(response.headers)
         if not done(response):
-            wrong.append((name, answer(response)))
+            wrong.append((name, response.status_code, response.content))
 
     assert not wrong, wrong
+    # A mesma resposta, cabeçalho por cabeçalho, para a que existe e para a que não existe.
+    assert [name for name, got in headers.items() if got != headers["desconhecida"]] == []
     assert [row for row in (idle, closed, lapsed) if revoked_at(row) is None] == []
     assert revoked_at(untouched) is None
 
@@ -245,14 +257,15 @@ def test_a_revocation_that_times_out_answers_503(client, signing_key, monkeypatc
 
 
 @pytest.mark.django_db(transaction=True)
-def test_a_revocation_waits_for_a_renewal_in_flight(signing_key):
+def test_a_revocation_waits_for_a_renewal_in_flight():
     row = subscriber()
     renewed_at = datetime(2027, 1, 10, 12, 0, tzinfo=UTC)
+    requested_at = renewed_at + timedelta(seconds=1)
     failures = []
 
     def run():
         try:
-            revoke(TOKEN, renewed_at)
+            revoke(TOKEN, requested_at)
         except Exception as error:  # noqa: BLE001 - a falha vai para a asserção
             failures.append(repr(error))
         finally:
@@ -268,7 +281,7 @@ def test_a_revocation_waits_for_a_renewal_in_flight(signing_key):
     assert blocked, f"a revogação não esperou a renovação; {failures}"
     assert not failures
     row.refresh_from_db()
-    assert (row.revoked_at, row.last_used_at) == (renewed_at, renewed_at)
+    assert (row.revoked_at, row.last_used_at) == (requested_at, renewed_at)
 
 
 @pytest.mark.django_db
