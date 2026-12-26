@@ -36,7 +36,7 @@ def token(request):
 @sensitive_post_parameters()
 @sensitive_variables()
 def revoke(request):
-    return _serve(request, "revoke", "token", _revocation_response)
+    return _serve(request, "revoke", "client_id", _revocation_response)
 
 
 def _revocation_response(request):
