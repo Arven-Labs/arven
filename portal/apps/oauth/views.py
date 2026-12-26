@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 # Sem argumentos, esconde as variáveis locais desta função e de tudo o que ela chama,
 # inclusive o Authlib, no relatório de erro do Django.
 @csrf_exempt
-@sensitive_post_parameters()
+@sensitive_post_parameters("client_id")
 @sensitive_variables()
 def token(request):
     if request.method != "POST":
