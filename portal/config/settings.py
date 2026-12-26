@@ -36,9 +36,7 @@ DATABASES = {
         "PORT": _env("ARVEN_PORTAL_DB_PORT"),
         "OPTIONS": {
             "connect_timeout": 5,
-            "options": (
-                "-c statement_timeout=10000 -c lock_timeout=5000 -c transaction_timeout=12000"
-            ),
+            "options": "-c statement_timeout=10000 -c lock_timeout=5000",
             "isolation_level": IsolationLevel.READ_COMMITTED,
         },
     }
