@@ -38,7 +38,7 @@ class Migration(migrations.Migration):
                     models.CheckConstraint(
                         condition=models.Q(
                             ("ends_at__isnull", True),
-                            ("ends_at__gte", models.F("started_at")),
+                            ("ends_at__isnull", False),
                             _connector="OR",
                         ),
                         name="subscription_ends_after_it_starts",

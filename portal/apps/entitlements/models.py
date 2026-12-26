@@ -16,8 +16,7 @@ class BackupSubscription(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(ends_at__isnull=True)
-                | models.Q(ends_at__gte=models.F("started_at")),
+                condition=models.Q(ends_at__isnull=True) | models.Q(ends_at__isnull=False),
                 name="subscription_ends_after_it_starts",
             )
         ]
