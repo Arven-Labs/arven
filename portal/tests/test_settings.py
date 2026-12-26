@@ -55,6 +55,22 @@ def test_the_portal_does_not_start_with_the_insecure_transport_switch():
     assert not wrong, wrong
 
 
+def test_the_allowed_hosts_are_listed_one_by_one():
+    code = "from config import settings; print(settings.ALLOWED_HOSTS)"
+    env = complete_env()
+
+    result = load_settings({**env, "ARVEN_PORTAL_ALLOWED_HOSTS": "a.example, b.example"}, code)
+    assert result.stdout.strip() == "['a.example', 'b.example']", result.stderr
+
+    wrong = []
+    for value in ["*", "a.example,*", "a.example,", " "]:
+        result = load_settings({**env, "ARVEN_PORTAL_ALLOWED_HOSTS": value}, code)
+        if result.returncode == 0 or "ARVEN_PORTAL_ALLOWED_HOSTS" not in result.stderr:
+            wrong.append(repr(value))
+
+    assert not wrong, wrong
+
+
 def test_the_proxy_header_is_trusted_only_when_configured():
     code = "from config import settings; print(getattr(settings, 'SECURE_PROXY_SSL_HEADER', None))"
     env = complete_env()

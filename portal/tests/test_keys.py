@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import jwt
+import pytest
 from conftest import AUD, ISS, KID
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.ed448 import Ed448PrivateKey
@@ -73,6 +74,15 @@ def test_a_key_file_becomes_an_issuer(tmp_path):
         )
 
     assert not wrong, wrong
+
+
+def test_the_size_limit_of_the_key_file_is_exact(tmp_path):
+    good = pem(Ed25519PrivateKey.generate())
+    limit = good + b"\n" * (4096 - len(good))
+
+    assert load(write(tmp_path / "limite.pem", limit)) is not None
+    with pytest.raises(ImproperlyConfigured, match="too large"):
+        load(write(tmp_path / "acima.pem", limit + b"\n"))
 
 
 def test_a_key_file_that_must_not_sign_is_refused_without_showing_it(tmp_path):

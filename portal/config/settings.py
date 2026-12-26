@@ -20,7 +20,9 @@ SECRET_KEY = _env("ARVEN_PORTAL_SECRET_KEY")
 INSTALLED_APPS = ["apps.accounts", "apps.entitlements", "apps.oauth"]
 MIDDLEWARE = []
 ROOT_URLCONF = "config.urls"
-ALLOWED_HOSTS = _env("ARVEN_PORTAL_ALLOWED_HOSTS").split(",")
+ALLOWED_HOSTS = [host.strip() for host in _env("ARVEN_PORTAL_ALLOWED_HOSTS").split(",")]
+if "" in ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+    raise ImproperlyConfigured("ARVEN_PORTAL_ALLOWED_HOSTS must list each host, without wildcard")
 
 # O Authlib trata `http` como seguro se esta variável existir.
 if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:

@@ -64,7 +64,11 @@ class _Server(AuthorizationServer):
 
     def load_config(self, config):
         """Sem o gerador padrão do Authlib: só existe o registrado para a renovação."""
-        self.scopes_supported = None
+
+    def handle_error_response(self, request, error):
+        """Só o código (ADR 0011, item 9): a descrição do Authlib diz qual conferência falhou."""
+        status, body, headers = error()
+        return self.handle_response(status, {"error": body["error"]}, headers)
 
     def query_client(self, client_id):
         return _CLIENT if client_id == CLIENT_ID else None

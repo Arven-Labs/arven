@@ -8,6 +8,7 @@ import json
 import logging
 from urllib.parse import parse_qsl
 
+from django.core.exceptions import DisallowedHost
 from django.db import InterfaceError, InternalError, OperationalError
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -30,9 +31,17 @@ logger = logging.getLogger(__name__)
 def token(request):
     if request.method != "POST":
         return _error(405, "invalid_request", {"Allow": "POST"})
+    # Host ou HTTPS errados são defeito de configuração do portal, não do pedido: o anchor só
+    # fala `https`. Um `invalid_request` faria o app dizer ao assinante que a conta foi recusada.
+    try:
+        request.get_host()
+    except DisallowedHost:
+        logger.error("token refused: host not in ARVEN_PORTAL_ALLOWED_HOSTS")
+        return _unavailable()
     # Antes do Authlib, que aceitaria `http` em localhost.
     if not request.is_secure():
-        return _error(400, "invalid_request")
+        logger.error("token refused: no https (check ARVEN_PORTAL_BEHIND_TLS_PROXY)")
+        return _unavailable()
     # O cliente é público: um `Authorization` é ignorado pelo Authlib (RFC 6749 §5.2 pede 401).
     if "Authorization" in request.headers:
         return _error(401, "invalid_client", {"WWW-Authenticate": 'Basic realm="oauth"'})
@@ -41,13 +50,13 @@ def token(request):
     try:
         return server.create_token_response(request)
     # Falha do banco não é recusa da credencial. O `transaction_timeout` chega como
-    # `InternalError`. Só a classe vai para o log: a mensagem do banco pode citar valores.
+    # `InternalError`. Só a classe e o SQLSTATE vão para o log: a mensagem pode citar valores.
     except (InterfaceError, InternalError, OperationalError) as error:
-        logger.error("database failure on token: %s", type(error).__name__)
-        return _error(503, "temporarily_unavailable", {"Retry-After": str(RETRY_AFTER_SECONDS)})
+        sqlstate = getattr(error.__cause__, "sqlstate", None)
+        logger.error("database failure on token: %s %s", type(error).__name__, sqlstate)
+        return _unavailable()
 
 
-@sensitive_variables()
 def _is_well_formed(request):
     if request.META.get("QUERY_STRING"):
         return False
@@ -57,9 +66,10 @@ def _is_well_formed(request):
         return False
     # O tamanho declarado vem primeiro: ler um corpo enorme daria um 400 em HTML do Django.
     declared = request.META.get("CONTENT_LENGTH") or "0"
-    if not declared.isdecimal() or int(declared) > MAX_BODY_BYTES:
-        return False
     try:
+        # `int` também lança `ValueError` para um número com milhares de dígitos.
+        if int(declared) > MAX_BODY_BYTES:
+            return False
         pairs = parse_qsl(
             request.body.decode("utf-8"),
             keep_blank_values=True,
@@ -70,6 +80,10 @@ def _is_well_formed(request):
         return False
     fields = dict(pairs)
     return len(fields) == len(pairs) and bool(fields.get("grant_type"))
+
+
+def _unavailable():
+    return _error(503, "temporarily_unavailable", {"Retry-After": str(RETRY_AFTER_SECONDS)})
 
 
 def _error(status, error, headers=None):
