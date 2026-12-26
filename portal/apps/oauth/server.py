@@ -27,7 +27,6 @@ from apps.oauth.renewal import TOKEN_FORMAT, Refusal, Renewed, hash_token, renew
 CLIENT_ID = "anchor-desktop"
 # RFC 7636 §4.1. Conferido com `fullmatch`: o padrão do Authlib aceita uma quebra de linha no fim.
 _VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
-_DEVICE_ID = re.compile(r"[0-9a-f]{32}")
 _EXCHANGE_ERRORS = {
     Denied.INVALID: "invalid_grant",
     Denied.DEVICE_LIMIT: "device_limit",
@@ -101,9 +100,7 @@ class _CodeGrant(grants.AuthorizationCodeGrant):
         # A forma vem antes da consulta: a resposta não pode mudar se o code existe.
         fields = self.request.form
         if not (
-            fields.get("redirect_uri")
-            and _DEVICE_ID.fullmatch(fields.get("device_id", ""))
-            and _VERIFIER.fullmatch(fields.get("code_verifier", ""))
+            fields.get("redirect_uri") and _VERIFIER.fullmatch(fields.get("code_verifier", ""))
         ):
             raise OAuth2Error(error="invalid_request")
         if not TOKEN_FORMAT.fullmatch(code):
