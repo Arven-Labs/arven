@@ -40,9 +40,12 @@ def revoke(token: str, now: datetime) -> None:
     repetição não muda a data. Vale também para a parada há mais de 90 dias."""
     if not _TOKEN.fullmatch(token):
         return
-    DeviceCredential.objects.filter(token_hash=hash_token(token), revoked_at__isnull=True).update(
-        revoked_at=now
-    )
+    found = DeviceCredential.objects.filter(
+        token_hash=hash_token(token), revoked_at__isnull=True
+    ).first()
+    if found is not None:
+        found.revoked_at = now
+        found.save()
 
 
 def renew(token: str, now: datetime) -> Renewed | Refusal:
