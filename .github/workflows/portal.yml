@@ -38,6 +38,7 @@ jobs:
       ARVEN_PORTAL_DB_PASSWORD: ci-only
       ARVEN_PORTAL_DB_HOST: 127.0.0.1
       ARVEN_PORTAL_DB_PORT: "5432"
+      ARVEN_PORTAL_ALLOWED_HOSTS: conta.invalid
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

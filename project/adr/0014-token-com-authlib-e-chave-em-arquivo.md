@@ -1,0 +1,50 @@
+# 0014: o `/oauth/token` usa o Authlib e a chave privada vem de um arquivo
+
+**Data:** 2026-12-26. **Status: aceito** (escolhas do dono no chat e no plano aprovado; o que é escolha de implementação está marcado). **Sem deploy.**
+
+## Contexto
+A renovação do [ADR 0011](0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md) precisava de um endpoint HTTP e de um lugar para a chave privada que o [ADR 0009](0009-formato-do-token-de-entitlement-do-backup.md) assina. O `AGENTS.md` §4 pede padrão estabelecido em autenticação.
+
+## Decisão
+1. **Authlib 1.9.12** (decisão do dono) para o despacho do `grant_type` e o formato OAuth. Só `apps/oauth/server.py` o importa. A regra de renovação (`renewal.py`) não o conhece.
+2. **A view recusa antes do Authlib**, que não faz estas conferências: método, Host, HTTPS, cabeçalho `Authorization` e a forma do formulário (`x-www-form-urlencoded` UTF-8, sem query, até 8 KiB e 20 campos, cada um uma vez, `grant_type` presente). Lido no código da 1.9.12: a checagem de transporte dele aceita `http` em `localhost` e em `127.0.0.1`, e com cliente `none` o `Authorization` é ignorado.
+3. **Cliente fixo `anchor-desktop`, público**, só `refresh_token`. A credencial é fixa: nada é gravado além do último uso e a resposta não traz `refresh_token`.
+4. **Credencial de renovação:** 32 bytes aleatórios em base64url sem preenchimento (43 caracteres), guardada como SHA-256 em hexadecimal. A emissão dela é da fatia do login e ainda não existe.
+5. **Chave privada em arquivo** (decisão do dono), apontado por `ARVEN_PORTAL_SIGNING_KEY_FILE`, com `ARVEN_PORTAL_KID`, `_ISS` e `_AUD`. PEM PKCS8 Ed25519 sem senha, arquivo regular de até 4 KiB, não gravável por grupo ou outros, e diferente das duas chaves de teste públicas (P-11). Leitura ampla é aceita, porque segredo montado costuma ser `0644`. O servidor não sobe sem ela (`config/wsgi.py`).
+6. **HTTPS:** `ARVEN_PORTAL_ALLOWED_HOSTS` sem padrão e sem curinga; `X-Forwarded-Proto` só com `ARVEN_PORTAL_BEHIND_TLS_PROXY=1`; o servidor não sobe se `AUTHLIB_INSECURE_TRANSPORT` existir.
+7. **Fim da assinatura** (decisão do dono): é quando o acesso acaba; detalhe na atualização do ADR 0011.
+
+## Respostas
+O corpo de erro leva só `{"error": "<código>"}`: a descrição do Authlib diria qual conferência falhou.
+
+| Situação | Resposta |
+|---|---|
+| token emitido | 200 `access_token`, `token_type: Bearer`, `expires_in: 3540`, sem `refresh_token` |
+| forma do pedido errada | 400 `invalid_request` |
+| `client_id` errado, ausente ou com `client_secret` | 400 `invalid_client` |
+| com cabeçalho `Authorization` | 401 `invalid_client` |
+| outro `grant_type` | 400 `unsupported_grant_type` |
+| `scope` diferente do que a conta tem agora | 400 `invalid_scope` |
+| credencial desconhecida, mal formada, vazia, revogada ou parada há 90 dias | 400 `invalid_grant` |
+| conta encerrada | 400 `account_closed` |
+| método diferente de `POST` | 405 |
+| Host fora da lista, pedido sem HTTPS ou falha do banco | 503 `temporarily_unavailable` + `Retry-After: 30` |
+
+**Escolhas de implementação:**
+- Host e HTTPS errados são defeito do portal. Com `invalid_request`, o anchor diria ao assinante que a conta foi recusada (achado do `security-auditor`).
+- Um `refresh_token` vazio responde `invalid_grant`, o padrão do Authlib.
+- Um pedido recusado por `scope` já contou como uso da credencial, como o da conta encerrada.
+
+`no-store` vale para as respostas da view. Um 500 ou 404 do Django sai em HTML, sem esse cabeçalho.
+
+## Alternativas descartadas
+- `django-oauth-toolkit`: guarda o `code` em texto puro.
+- `oauthlib` direto: sem integração com o Django.
+- Endpoint próprio sem biblioteca: protocolo de autenticação escrito do zero.
+- Chave em variável de ambiente (ADR 0002): vaza em dumps de ambiente e de processo com mais facilidade.
+
+## Consequências
+- O Authlib faz pouco nesta fatia; o ganho esperado vem com `authorize` e PKCE. **Para essa fatia** (lido pelo `arquiteto`, nada executado): o resgate do `code` tem de ser atômico, o que o fluxo padrão dele não é; o PKCE dele aceita `plain` e a falta de `code_challenge`; o `revoke` dele autentica por segredo de cliente por padrão.
+- Entram `authlib`, `joserfc` e, na fatia anterior, `psycopg` (LGPL-3.0).
+- A conferência é só do modo do próprio arquivo: quem grava na pasta troca a chave. Dono e pasta são assunto do deploy (P-13).
+- Trocar o handler de log por um formatador que serialize os extras, ou pôr um rastreador de erros, exige rever o que vaza: o Django anexa o `request` ao registro de todo 4xx e 5xx.

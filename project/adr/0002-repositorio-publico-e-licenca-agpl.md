@@ -17,6 +17,6 @@ O documento de design previa o site mãe open source, com o escopo da licença e
 
 ## Consequências
 - Quem rodar versão modificada como serviço de rede precisa publicar o código.
-- Segredos (chave de assinatura de entitlements, credenciais do gateway, segredo de webhook) só em variáveis de ambiente; preços e planos são dados, não código.
+- Segredos (chave de assinatura de entitlements, credenciais do gateway, segredo de webhook) só em variáveis de ambiente; preços e planos são dados, não código. **Errata de 2026-12-26** ([ADR 0014](0014-token-com-authlib-e-chave-em-arquivo.md)): a chave de assinatura fica num arquivo fora do repo, e a variável de ambiente só aponta para ele.
 - Público é praticamente irreversível para o que já foi publicado.
 - Código de autenticação, cobrança e assinatura exige confirmação e revisão de segurança (AGENTS.md §4).
