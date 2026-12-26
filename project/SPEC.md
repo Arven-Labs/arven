@@ -50,7 +50,7 @@ truthid.dominio.org         → vitrine + docs do TruthID (estático)
 
 ## Open source
 
-- **Segredos fora do código:** chave privada que assina entitlements, credenciais do gateway e segredo de webhook só em variáveis de ambiente. A segurança precisa valer com o código público (verificação de assinatura de webhook e controle de acesso sólidos).
+- **Segredos fora do código:** chave privada que assina entitlements, credenciais do gateway e segredo de webhook só em variáveis de ambiente (a chave privada fica num arquivo que uma variável aponta, ADR 0014). A segurança precisa valer com o código público (verificação de assinatura de webhook e controle de acesso sólidos).
 - **Preços e planos são dados, não código:** catálogo em config ou banco, senão cada ajuste de preço vira commit público.
 - **Licença (opções):** libs (cliente de entitlements, verificação de token) com licença permissiva (MIT/Apache); site mãe com AGPL, ou "source available" sem promessa de suporte.
 - **Risco de abrir tudo:** atrair PRs e issues pedindo generalidade, o oposto do escopo decidido (construir para os apps da própria organização).

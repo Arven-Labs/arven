@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-26 — Sessão 36 (portal, fatia 2: `POST /oauth/token` de renovação e a chave)
+
+- **Decisões do dono:** as da Sessão 35 (Authlib, PostgreSQL no CI, chave em arquivo apontado por env, fim da assinatura = fim do acesso); o plano aprovado cobre os dois PRs.
+- **Feito (arven#124):** `apps/oauth/views.py` (validação antes do Authlib), `server.py` (único que importa o Authlib), `apps/entitlements/keys.py` (carga e recusas da chave, inclusive as duas de teste), `ALLOWED_HOSTS`, cabeçalho de proxy só por configuração, log. Authlib 1.9.12 e joserfc 1.8.0. [ADR 0014](adr/0014-token-com-authlib-e-chave-em-arquivo.md); erratas nos ADR 0002, 0011 e 0013 e no `SPEC.md`.
+- **Rodada vermelha** (`f761b03`, run 51954689248): 21 falharam e 65 passaram, as 21 por asserção. **Os testes acrescentados ou mudados depois das revisões não tiveram rodada vermelha** (503 para host e HTTPS, limites de tamanho e de campos, `ALLOWED_HOSTS`, escopo menor, relatório de erro, corpo exato do erro, SQLSTATE).
+- **CI:** verde no `c5f6ceb` (86 testes, run 51954862435), no `d769ce6` (90, run 51955618548) e no `573c787`.
+- **Mutações:** 26, sobre o `573c787`, PRs #125 a #150, todas derrubaram testes. Os nomes bateram com a previsão em 25; na do corpo com `error_description` caíram 4 testes e não 5 (o `UnsupportedGrantTypeError` do Authlib não tem descrição). Não mutado: "escopo vindo do pedido" (o Authlib já recusa escopo diferente do concedido), a checagem de arquivo regular da chave, `no-store`, `csrf_exempt` e `mail_admins`.
+- **Revisões do plano:** as da Sessão 35.
+- **Revisões do código** (`c5f6ceb`): `security-auditor`, 0 críticos ou altos, 1 médio (sem HTTPS respondia 400, e o anchor diria que a conta foi recusada), 7 baixos; `adversarial-reviewer`, 0 críticos, 1 importante (o teste do relatório de erro passava sem `@sensitive_variables`), 8 sugestões; `arquiteto`, 0 críticos, 2 importantes (`error_description` e docs). O médio e os importantes foram corrigidos. Os dois deltas foram relidos (`d769ce6` e `573c787`), sem crítico, alto, médio ou importante.
+- **Mudança minha, fora do plano, reversível:** o corpo de erro leva só `error` (o plano previa errata aceitando `error_description`), e sem HTTPS ou com `Host` fora da lista responde 503, não 400 (o plano dizia só "recusa, nada emitido").
+- **Não verificado:** TLS, proxy e servidor WSGI reais; o `anchor` real contra este portal; carga. O check `portal` segue fora do ruleset. O #105 (Dependabot) também mexe no `portal.yml`.
+- **Próximo (fonte: P-13 e ADR 0011):** login (`authorize` com PKCE) e a troca do code, que dependem do protótipo do Keycloak (P-04); `revoke` e limite de taxa antes de qualquer deploy.
+- **Produto da vez (anchor):** o portal responde à renovação do token que o anchor já pede; faltam o login, a emissão da credencial, a cobrança e o deploy até um assinante pagante.
+
 ### 2026-12-26 — Sessão 35 (portal, fatia 2: renovação pela credencial do dispositivo)
 
 - **Decisões do dono (chat):** Authlib para o endpoint (fatia seguinte); PostgreSQL no CI; chave privada em arquivo apontado por variável de ambiente; **a data de fim da assinatura é quando o acesso acaba**. O plano foi dividido em dois PRs: base e regra (este) e `POST /oauth/token` com a chave.

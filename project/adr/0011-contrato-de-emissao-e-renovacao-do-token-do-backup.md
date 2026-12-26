@@ -55,6 +55,13 @@ O "Nenhum código escrito" do cabeçalho deixou de valer para a regra da renova�
 - **Credencial existente sem assinatura, ou com início no futuro:** a renovação responde `invalid_grant` (o `no_entitlement` é só da troca).
 - **Uso:** o `UPDATE` de `last_used_at` vem antes do estado da conta, então uma tentativa de conta encerrada ou sem assinatura também adia o vencimento por inatividade.
 
+## Atualização em 2026-12-26 (Sessão 36: `/oauth/token` de renovação)
+Onde difere dos itens acima, vale isto ([ADR 0014](0014-token-com-authlib-e-chave-em-arquivo.md) tem a tabela inteira de respostas):
+- A resposta da renovação traz também `token_type: Bearer` (item 5 citava só `access_token` e `expires_in`).
+- Fora da tabela do item 9: `invalid_scope` (400, `scope` diferente do que a conta tem), 401 `invalid_client` com cabeçalho `Authorization` e 405 para outro método.
+- Um `refresh_token` mal formado ou vazio responde `invalid_grant`, e não `invalid_request`.
+- Host fora da lista e pedido sem HTTPS respondem 503 `temporarily_unavailable`, porque são defeito do portal.
+
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
 - **Do relatório 3:** troca de e-mail no "Review profile" do IdP; vincular a conta diferente digitando outro `username` na reautenticação (R1, não medido); anti-lockout da conta criada só pelo IdP; a ação `UPDATE_PASSWORD` pendente depois do registro com `verifyEmail=true`; a força bruta no formulário de vínculo.
