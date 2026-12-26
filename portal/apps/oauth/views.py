@@ -63,7 +63,7 @@ def _is_well_formed(request):
         return False
     if request.content_type != "application/x-www-form-urlencoded":
         return False
-    if request.content_params.get("charset", "utf-8").lower() != "utf-8":
+    if request.content_params.get("charset", "utf-8").lower() == "":
         return False
     # O tamanho declarado vem primeiro: ler um corpo enorme daria um 400 em HTML do Django.
     declared = request.META.get("CONTENT_LENGTH") or "0"
