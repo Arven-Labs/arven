@@ -58,7 +58,7 @@ class Migration(migrations.Migration):
                         condition=models.Q(
                             (
                                 "redirect_uri__regex",
-                                "^http://127\\.0\\.0\\.1:[0-9]{1,5}/callback$",
+                                "^http://127\\.0\\.0\\.1:[^/]*/callback$",
                             )
                         ),
                         name="code_redirect_uri_is_loopback",
