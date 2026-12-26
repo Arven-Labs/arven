@@ -30,7 +30,7 @@ class Migration(migrations.Migration):
                 (
                     "account",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT, to="accounts.account"
+                        on_delete=django.db.models.deletion.CASCADE, to="accounts.account"
                     ),
                 ),
             ],
