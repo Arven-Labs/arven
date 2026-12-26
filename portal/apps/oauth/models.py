@@ -32,9 +32,7 @@ class AuthorizationCode(models.Model):
             ),
             # Vazia, o Authlib não compararia a `redirect_uri` da troca.
             models.CheckConstraint(
-                condition=models.Q(
-                    redirect_uri__regex=r"^http://127\.0\.0\.1:[0-9]{1,5}/callback$"
-                ),
+                condition=models.Q(redirect_uri__regex=r"^http://127\.0\.0\.1:[^/]*/callback$"),
                 name="code_redirect_uri_is_loopback",
             ),
         ]
