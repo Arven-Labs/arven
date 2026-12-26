@@ -1,4 +1,6 @@
-"""Renovação pela credencial do dispositivo (ADR 0011, itens 6 e 9). Sem nomes do OAuth."""
+"""Renovação e revogação da credencial do dispositivo (ADR 0011, itens 6, 8 e 9).
+
+Sem nomes do OAuth."""
 
 import hashlib
 import re
@@ -34,7 +36,13 @@ def hash_token(token: str) -> str:
 
 
 def revoke(token: str, now: datetime) -> None:
-    """Esqueleto."""
+    """Um `UPDATE` só (ADR 0011, item 8): não diz a quem chama se a credencial existia, e uma
+    repetição não muda a data. Vale também para a parada há mais de 90 dias."""
+    if not _TOKEN.fullmatch(token):
+        return
+    DeviceCredential.objects.filter(token_hash=hash_token(token), revoked_at__isnull=True).update(
+        revoked_at=now
+    )
 
 
 def renew(token: str, now: datetime) -> Renewed | Refusal:
