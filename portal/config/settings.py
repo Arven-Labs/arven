@@ -30,7 +30,7 @@ if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:
 
 # Só com um proxy que termina o TLS e sobrescreve o cabeçalho: sem isso o cliente o forjaria.
 _behind_tls_proxy = os.environ.get("ARVEN_PORTAL_BEHIND_TLS_PROXY")
-if _behind_tls_proxy == "1":
+if _behind_tls_proxy is not None:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 elif _behind_tls_proxy is not None:
     raise ImproperlyConfigured("ARVEN_PORTAL_BEHIND_TLS_PROXY must be 1 or unset")
