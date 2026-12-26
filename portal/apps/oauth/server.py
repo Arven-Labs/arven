@@ -62,8 +62,6 @@ class _RefreshTokenGrant(grants.RefreshTokenGrant):
 class _RevocationEndpoint(RevocationEndpoint):
     """RFC 7009. Há uma instância só para todos os pedidos: nada do pedido vai para `self`."""
 
-    CLIENT_AUTH_METHODS = ["none"]
-
     def authenticate_token(self, request, client):
         """Sem consulta ao banco: quem decide é o `UPDATE` de `revoke`. A dica de tipo é ignorada
         (RFC 7009 §2.2); o padrão do Authlib recusaria uma desconhecida e deixaria a credencial
