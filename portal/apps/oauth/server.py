@@ -47,7 +47,7 @@ class _RefreshTokenGrant(grants.RefreshTokenGrant):
 
     def authenticate_refresh_token(self, refresh_token):
         outcome = renew(refresh_token, timezone.now())
-        if outcome is Refusal.CLOSED:
+        if outcome is Refusal.CLOSED and not outcome:
             raise OAuth2Error(error="account_closed")
         return _Credential(outcome) if isinstance(outcome, Renewed) else None
 
