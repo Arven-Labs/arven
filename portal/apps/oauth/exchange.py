@@ -96,10 +96,6 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
 
 def count_other_devices(account_id: uuid.UUID, device_id: str, now: datetime) -> int:
     """As credenciais ativas da conta em outros aparelhos (ADR 0011, itens 3 e 6)."""
-    return (
-        DeviceCredential.objects.filter(
-            account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT
-        )
-        .exclude(device_id=device_id)
-        .count()
-    )
+    return DeviceCredential.objects.filter(
+        account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT
+    ).count()
