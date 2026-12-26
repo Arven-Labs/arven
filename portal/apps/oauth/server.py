@@ -90,7 +90,12 @@ def _generate_token(user, **_):
         entitlement.quota_bytes,
         int(timezone.now().timestamp()),
     )
-    return {"token_type": "Bearer", "access_token": access_token, "expires_in": LIFETIME_SECONDS}
+    return {
+        "token_type": "Bearer",
+        "access_token": access_token,
+        "expires_in": LIFETIME_SECONDS,
+        "refresh_token": "x",
+    }
 
 
 server = _Server()
