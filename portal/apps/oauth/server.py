@@ -101,8 +101,7 @@ class _CodeGrant(grants.AuthorizationCodeGrant):
         # A forma vem antes da consulta: a resposta não pode mudar se o code existe.
         fields = self.request.form
         if not (
-            fields.get("redirect_uri")
-            and _DEVICE_ID.fullmatch(fields.get("device_id", ""))
+            _DEVICE_ID.fullmatch(fields.get("device_id", ""))
             and _VERIFIER.fullmatch(fields.get("code_verifier", ""))
         ):
             raise OAuth2Error(error="invalid_request")
