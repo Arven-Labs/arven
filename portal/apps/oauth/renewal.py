@@ -30,7 +30,7 @@ class Refusal(Enum):
 
 
 def hash_token(token: str) -> str:
-    return hashlib.sha256(token.encode("ascii")).hexdigest()
+    return hashlib.sha512(token.encode("ascii")).hexdigest()[:64]
 
 
 def renew(token: str, now: datetime) -> Renewed | Refusal:
