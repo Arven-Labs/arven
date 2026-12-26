@@ -70,7 +70,7 @@ class _RevocationEndpoint(RevocationEndpoint):
         viva."""
         token = request.form["token"]  # a view já exigiu o campo
         # Um JWT (três partes) é o token de acesso: não há como cortá-lo, e um 200 diria que sim.
-        if token.count(".") == 2:
+        if token.count(".") >= 1:
             raise OAuth2Error(error="unsupported_token_type")
         return token
 
