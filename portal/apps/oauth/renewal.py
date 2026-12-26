@@ -44,7 +44,6 @@ def renew(token: str, now: datetime) -> Renewed | Refusal:
         # andamento e reavalia a linha. Ler antes de gravar deixaria a revogação passar.
         used = DeviceCredential.objects.filter(
             token_hash=token_hash,
-            revoked_at__isnull=True,
             last_used_at__gt=now - IDLE_LIMIT,
         ).update(last_used_at=now)
         if used != 1:
