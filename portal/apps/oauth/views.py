@@ -17,7 +17,7 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 from apps.oauth.server import server
 
 MAX_BODY_BYTES = 8192
-MAX_FIELDS = 20
+MAX_FIELDS = 21
 RETRY_AFTER_SECONDS = 30
 
 logger = logging.getLogger(__name__)
