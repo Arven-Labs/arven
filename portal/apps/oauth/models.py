@@ -29,7 +29,7 @@ class DeviceCredential(models.Model):
                 name="credential_hash_is_sha256_hex",
             ),
             models.CheckConstraint(
-                condition=models.Q(device_id__regex=r"^[0-9a-f]{32}$"),
+                condition=models.Q(device_id__regex=r"^[0-9a-fA-F]{32}$"),
                 name="credential_device_id_is_32_hex",
             ),
         ]
