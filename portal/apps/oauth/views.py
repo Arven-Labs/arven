@@ -80,7 +80,7 @@ def _is_well_formed(request):
     except ValueError:
         return False
     fields = dict(pairs)
-    return len(fields) == len(pairs) and bool(fields.get("grant_type"))
+    return len(fields) == len(pairs)
 
 
 def _unavailable():
