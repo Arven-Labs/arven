@@ -48,6 +48,13 @@ O cliente existe, sem chamador de produção e provado só contra portal falso. 
 - **A conferir quando o portal existir (hipótese, não medida):** uma CSP `form-action` estrita na página de consentimento pode fazer o navegador bloquear o 302 para `127.0.0.1`.
 - **Pedido em aberto, ligado ao "identificador de exibição da conta":** quem lê a URL do `authorize` na máquina (argumento do `xdg-open`) pode aprovar com a própria conta e ligar o anchor de outra pessoa a ela; o PKCE não cobre. A defesa no cliente é a tela mostrar a conta ligada, e para isso o contrato precisa devolver um identificador legível.
 
+## Atualização em 2026-12-26 (Sessão 35: base da renovação em `portal/`)
+O "Nenhum código escrito" do cabeçalho deixou de valer para a regra da renovação (arven#106, sem HTTP). O que o item 9 não dizia e ficou fixado:
+- **Fim da assinatura (decisão do dono):** a data guardada (`ends_at`) é **quando o acesso acaba**, isto é, o fim do período pago. Data no futuro continua `backup:rw`. Os 30 dias de `backup:ro` contam dela. Reassinar é limpá-la.
+- **Limites:** no instante exato dos 30 dias a conta já está encerrada, e no instante exato dos 90 dias sem uso a credencial já venceu.
+- **Credencial existente sem assinatura, ou com início no futuro:** a renovação responde `invalid_grant` (o `no_entitlement` é só da troca).
+- **Uso:** o `UPDATE` de `last_used_at` vem antes do estado da conta, então uma tentativa de conta encerrada ou sem assinatura também adia o vencimento por inatividade.
+
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
 - **Do relatório 3:** troca de e-mail no "Review profile" do IdP; vincular a conta diferente digitando outro `username` na reautenticação (R1, não medido); anti-lockout da conta criada só pelo IdP; a ação `UPDATE_PASSWORD` pendente depois do registro com `verifyEmail=true`; a força bruta no formulário de vínculo.
