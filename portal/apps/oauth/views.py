@@ -34,7 +34,7 @@ def token(request):
     # Host ou HTTPS errados são defeito de configuração do portal, não do pedido: o anchor só
     # fala `https`. Um `invalid_request` faria o app dizer ao assinante que a conta foi recusada.
     try:
-        request.get_host()
+        request.META.get("HTTP_HOST")
     except DisallowedHost:
         # O Django lança o mesmo erro para um Host malformado, e uma varredura também cai aqui.
         logger.error("token refused: invalid Host (check ARVEN_PORTAL_ALLOWED_HOSTS)")
