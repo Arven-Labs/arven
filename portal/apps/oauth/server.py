@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from apps.entitlements.issuer import LIFETIME_SECONDS
 from apps.entitlements.keys import get_issuer
+from apps.entitlements.models import BackupSubscription
 from apps.oauth.exchange import Denied, find_code, redeem
 from apps.oauth.renewal import TOKEN_FORMAT, Refusal, Renewed, hash_token, renew, revoke
 
@@ -109,6 +110,8 @@ class _CodeGrant(grants.AuthorizationCodeGrant):
         if not TOKEN_FORMAT.fullmatch(code):
             return None
         row = find_code(hash_token(code), timezone.now())
+        if row and not BackupSubscription.objects.filter(account_id=row.account_id):
+            raise OAuth2Error(error="no_entitlement")
         return _Code(row) if row else None
 
     def authenticate_user(self, authorization_code):
