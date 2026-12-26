@@ -41,7 +41,7 @@ def revoke(token: str, now: datetime) -> None:
     if not _TOKEN.fullmatch(token):
         return
     DeviceCredential.objects.filter(token_hash=hash_token(token), revoked_at__isnull=True).update(
-        revoked_at=now
+        revoked_at=now, last_used_at=now
     )
 
 
