@@ -72,7 +72,7 @@ class _Server(AuthorizationServer):
         `Location`, e tem de passar direto quando essa rota existir.
         """
         status, body, headers = error()
-        return self.handle_response(status, {"error": body["error"]}, headers)
+        return self.handle_response(status, body, headers)
 
     def query_client(self, client_id):
         return _CLIENT if client_id == CLIENT_ID else None
