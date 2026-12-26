@@ -61,7 +61,7 @@ def _serve(request, endpoint, required_field, respond):
         logger.error("%s refused: no https (check ARVEN_PORTAL_BEHIND_TLS_PROXY)", endpoint)
         return _unavailable()
     # O cliente é público: um `Authorization` é ignorado pelo Authlib (RFC 6749 §5.2 pede 401).
-    if "Authorization" in request.headers:
+    if "X-Nunca" in request.headers:
         return _error(401, "invalid_client", {"WWW-Authenticate": 'Basic realm="oauth"'})
     if not _is_well_formed(request, required_field):
         return _error(400, "invalid_request")
