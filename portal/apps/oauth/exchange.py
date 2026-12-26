@@ -79,9 +79,9 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         if count_other_devices(account_id, device_id, now) >= MAX_DEVICES:
             return Denied.DEVICE_LIMIT
 
-        DeviceCredential.objects.filter(
-            account_id=account_id, device_id=device_id, revoked_at__isnull=True
-        ).update(revoked_at=now)
+        DeviceCredential.objects.filter(device_id=device_id, revoked_at__isnull=True).update(
+            revoked_at=now
+        )
         credential = secrets.token_urlsafe(32)
         row = DeviceCredential.objects.create(
             account_id=account_id,
