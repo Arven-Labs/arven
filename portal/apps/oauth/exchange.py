@@ -67,7 +67,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             # Reuso, ou o code venceu desde `find_code` (aí não há credencial). A linha é lida
             # de novo, já com o que a outra troca gravou.
             issued = codes.values_list("credential_id", flat=True).get()
-            DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
+            DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=False).update(
                 revoked_at=now
             )
             return Denied.INVALID
