@@ -61,7 +61,7 @@ def token(request):
 def _is_well_formed(request):
     if request.META.get("QUERY_STRING"):
         return False
-    if request.content_type != "application/x-www-form-urlencoded":
+    if not request.content_type:
         return False
     if request.content_params.get("charset", "utf-8").lower() != "utf-8":
         return False
