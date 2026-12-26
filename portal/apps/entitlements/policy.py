@@ -26,7 +26,7 @@ def evaluate(subscription, now: datetime) -> Entitlement | Denial:
     if subscription is None or subscription.started_at > now:
         return Denial.NO_ENTITLEMENT
     ends_at = subscription.ends_at
-    if ends_at is None or ends_at > now:
+    if ends_at is None or ends_at >= now:
         return Entitlement(Scope.BACKUP_RW, subscription.quota_bytes)
     if now - ends_at < RETENTION:
         return Entitlement(Scope.BACKUP_RO, 0)
