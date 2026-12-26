@@ -37,6 +37,23 @@ O corpo de erro leva só `{"error": "<código>"}`: a descrição do Authlib diri
 
 `no-store` vale para as respostas da view. Um 500 ou 404 do Django sai em HTML, sem esse cabeçalho.
 
+## `POST /oauth/revoke` (RFC 7009, acrescentado em 2026-12-26, Sessão 37)
+
+As mesmas conferências da decisão 2 antes do Authlib, com `token` no lugar de `grant_type`, o mesmo cliente `anchor-desktop` e o mesmo 503.
+
+| Situação | Resposta |
+|---|---|
+| credencial revogada agora, já revogada, desconhecida, mal formada, parada há 90 dias ou de conta encerrada | 200 `{}`, sempre igual |
+| qualquer `token_type_hint` | ignorado |
+| `token` com exatamente dois pontos (um JWT) | 400 `unsupported_token_type` (decisão do dono) |
+| `token` ausente ou vazio, ou forma do pedido errada | 400 `invalid_request` |
+| `client_id` errado, ausente ou com `client_secret` | 400 `invalid_client` |
+
+- A revogação é um `UPDATE` só, com `revoked_at IS NULL`: repetir não muda a data e uma renovação em andamento é esperada.
+- Vale também para a credencial vencida por inatividade: a linha passa a ficar revogada.
+- O JWT é reconhecido só pela forma, sem banco. Não vira oráculo: a credencial de renovação não tem ponto. Ele continua valendo até expirar (ADR 0011, item 8).
+- A resposta não diz se a credencial existia. Quem tem uma credencial roubada ainda descobre em `/oauth/token`; o que impede adivinhação são os 256 bits.
+
 ## Alternativas descartadas
 - `django-oauth-toolkit`: guarda o `code` em texto puro.
 - `oauthlib` direto: sem integração com o Django.
