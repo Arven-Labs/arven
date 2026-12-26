@@ -2,15 +2,21 @@
 
 Sem nomes do OAuth."""
 
+import secrets
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum, auto
 
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from apps.entitlements.policy import Entitlement
-from apps.oauth.models import AuthorizationCode
+from apps.accounts.models import Account
+from apps.entitlements.models import BackupSubscription
+from apps.entitlements.policy import Denial, Entitlement, evaluate
+from apps.oauth.models import AuthorizationCode, DeviceCredential
+from apps.oauth.renewal import IDLE_LIMIT, hash_token
 
 # O teto do ADR 0011, item 4. Quem cria o code não o estica.
 CODE_LIFETIME = timedelta(seconds=60)
@@ -32,8 +38,66 @@ class Denied(Enum):
 
 
 def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
-    return None
+    """O code que ainda pode ser conferido: dentro do prazo, ou já usado, para o reuso."""
+    return AuthorizationCode.objects.filter(
+        Q(used_at__isnull=False) | Q(created_at__gt=now - CODE_LIFETIME), code_hash=code_hash
+    ).first()
 
 
 def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denied:
-    return Denied.INVALID
+    """Consome o code e emite a credencial, ou diz por que não.
+
+    Só chamar depois de conferidos a `redirect_uri` e o PKCE: um code já usado revoga a
+    credencial que emitiu, e sem a prova quem só viu o code derrubaria o dono.
+    """
+    codes = AuthorizationCode.objects.filter(code_hash=code_hash)
+    account_id = codes.values_list("account_id", flat=True).first()
+    if account_id is None:
+        return Denied.INVALID
+    # Toda saída daqui grava: quem chama só levanta a recusa depois do `commit`.
+    with transaction.atomic():
+        # A trava é na conta: codes diferentes disputam o mesmo limite de aparelhos.
+        Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        now = clock()
+        consumed = codes.filter(used_at__isnull=True, created_at__gt=now - CODE_LIFETIME).update(
+            used_at=now
+        )
+        if consumed != 1:
+            # Reuso. A linha é lida de novo, já com o que a outra troca gravou.
+            issued = codes.values_list("credential_id", flat=True).get()
+            DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
+                revoked_at=now
+            )
+            return Denied.INVALID
+
+        subscription = BackupSubscription.objects.filter(account_id=account_id).first()
+        outcome = evaluate(subscription, now)
+        if not isinstance(outcome, Entitlement):
+            return Denied.CLOSED if outcome is Denial.CLOSED else Denied.NO_ENTITLEMENT
+        if count_other_devices(account_id, device_id, now) >= MAX_DEVICES:
+            return Denied.DEVICE_LIMIT
+
+        DeviceCredential.objects.filter(
+            account_id=account_id, device_id=device_id, revoked_at__isnull=True
+        ).update(revoked_at=now)
+        credential = secrets.token_urlsafe(32)
+        row = DeviceCredential.objects.create(
+            account_id=account_id,
+            device_id=device_id,
+            token_hash=hash_token(credential),
+            created_at=now,
+            last_used_at=now,
+        )
+        codes.update(credential=row)
+    return Issued(account_id, outcome, credential)
+
+
+def count_other_devices(account_id: uuid.UUID, device_id: str, now: datetime) -> int:
+    """As credenciais ativas da conta em outros aparelhos (ADR 0011, itens 3 e 6)."""
+    return (
+        DeviceCredential.objects.filter(
+            account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT
+        )
+        .exclude(device_id=device_id)
+        .count()
+    )

@@ -38,13 +38,31 @@ class Migration(migrations.Migration):
                         blank=True,
                         null=True,
                         on_delete=django.db.models.deletion.PROTECT,
+                        related_name="+",
                         to="oauth.devicecredential",
                     ),
                 ),
             ],
             options={
                 "constraints": [
-                    models.UniqueConstraint(fields=("code_hash",), name="code_hash_unique")
+                    models.UniqueConstraint(fields=("code_hash",), name="code_hash_unique"),
+                    models.CheckConstraint(
+                        condition=models.Q(("code_hash__regex", "^[0-9a-f]{64}$")),
+                        name="code_hash_is_sha256_hex",
+                    ),
+                    models.CheckConstraint(
+                        condition=models.Q(("code_challenge__regex", "^[A-Za-z0-9_-]{43}$")),
+                        name="code_challenge_is_s256",
+                    ),
+                    models.CheckConstraint(
+                        condition=models.Q(
+                            (
+                                "redirect_uri__regex",
+                                "^http://127\\.0\\.0\\.1:[0-9]{1,5}/callback$",
+                            )
+                        ),
+                        name="code_redirect_uri_is_loopback",
+                    ),
                 ],
             },
         ),

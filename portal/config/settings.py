@@ -52,8 +52,9 @@ USE_TZ = True
 TIME_ZONE = "UTC"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# O anchor desiste do portal em 20 s. `statement_timeout` vale por comando e a renovação faz
-# três: quem limita a transação é o `transaction_timeout` (PostgreSQL 17 ou mais novo).
+# O anchor desiste do portal em 20 s. `statement_timeout` vale por comando, e a renovação e a
+# troca fazem vários: quem limita a transação é o `transaction_timeout` (PostgreSQL 17 ou mais
+# novo). A troca ainda lê o code antes dela.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",

@@ -16,12 +16,27 @@ class AuthorizationCode(models.Model):
     used_at = models.DateTimeField(null=True, blank=True)
     # A credencial que este code emitiu: o reuso a revoga.
     credential = models.ForeignKey(
-        "DeviceCredential", on_delete=models.PROTECT, null=True, blank=True
+        "DeviceCredential", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["code_hash"], name="code_hash_unique"),
+            models.CheckConstraint(
+                condition=models.Q(code_hash__regex=r"^[0-9a-f]{64}$"),
+                name="code_hash_is_sha256_hex",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(code_challenge__regex=r"^[A-Za-z0-9_-]{43}$"),
+                name="code_challenge_is_s256",
+            ),
+            # Vazia, o Authlib não compararia a `redirect_uri` da troca.
+            models.CheckConstraint(
+                condition=models.Q(
+                    redirect_uri__regex=r"^http://127\.0\.0\.1:[0-9]{1,5}/callback$"
+                ),
+                name="code_redirect_uri_is_loopback",
+            ),
         ]
 
 
