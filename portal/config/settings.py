@@ -25,7 +25,7 @@ if any(host in ("", "*") or host.startswith(".") for host in ALLOWED_HOSTS):
     raise ImproperlyConfigured("ARVEN_PORTAL_ALLOWED_HOSTS must list each host, without wildcard")
 
 # O Authlib trata `http` como seguro se esta variável existir.
-if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:
+if os.environ.get("AUTHLIB_INSECURE_TRANSPORT"):
     raise ImproperlyConfigured("AUTHLIB_INSECURE_TRANSPORT must not be set")
 
 # Só com um proxy que termina o TLS e sobrescreve o cabeçalho: sem isso o cliente o forjaria.
