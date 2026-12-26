@@ -34,7 +34,7 @@ def token(request):
 
 @csrf_exempt
 @sensitive_post_parameters()
-@sensitive_variables()
+@sensitive_variables("request")
 def revoke(request):
     return _serve(request, "revoke", "token", _revocation_response)
 
