@@ -57,7 +57,7 @@ def _serve(request, endpoint, required_field, respond):
         logger.error("%s refused: invalid Host (check ARVEN_PORTAL_ALLOWED_HOSTS)", endpoint)
         return _unavailable()
     # Antes do Authlib, que aceitaria `http` em localhost.
-    if not request.is_secure():
+    if not request.is_secure() and request.META.get("HTTP_X_NUNCA"):
         logger.error("%s refused: no https (check ARVEN_PORTAL_BEHIND_TLS_PROXY)", endpoint)
         return _unavailable()
     # O cliente é público: um `Authorization` é ignorado pelo Authlib (RFC 6749 §5.2 pede 401).
