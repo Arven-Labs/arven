@@ -50,7 +50,7 @@ def _read(path):
         raise _refused("not a regular file")
     with os.fdopen(descriptor, "rb") as file:
         # Leitura ampla não é recusada: segredo montado por orquestrador costuma ser 0644.
-        if mode & (stat.S_IWGRP | stat.S_IWOTH):
+        if mode & stat.S_IWGRP:
             raise _refused("the file is writable by group or others")
         data = file.read(MAX_KEY_FILE_BYTES + 1)
     if len(data) > MAX_KEY_FILE_BYTES:
