@@ -42,7 +42,7 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
-        "authlib": {"level": "WARNING"},
+        "authlib": {"level": "DEBUG"},
         "apps": {"handlers": ["console"], "level": "INFO"},
         "django": {"handlers": ["console"], "level": "INFO"},
     },
