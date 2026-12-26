@@ -63,7 +63,7 @@ def test_the_allowed_hosts_are_listed_one_by_one():
     assert result.stdout.strip() == "['a.example', 'b.example']", result.stderr
 
     wrong = []
-    for value in ["*", "a.example,*", "a.example,", " "]:
+    for value in ["*", "a.example,*", "a.example,", " ", ".example", "a.example, .example"]:
         result = load_settings({**env, "ARVEN_PORTAL_ALLOWED_HOSTS": value}, code)
         if result.returncode == 0 or "ARVEN_PORTAL_ALLOWED_HOSTS" not in result.stderr:
             wrong.append(repr(value))

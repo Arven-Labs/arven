@@ -36,7 +36,8 @@ def token(request):
     try:
         request.get_host()
     except DisallowedHost:
-        logger.error("token refused: host not in ARVEN_PORTAL_ALLOWED_HOSTS")
+        # O Django lança o mesmo erro para um Host malformado, e uma varredura também cai aqui.
+        logger.error("token refused: invalid Host (check ARVEN_PORTAL_ALLOWED_HOSTS)")
         return _unavailable()
     # Antes do Authlib, que aceitaria `http` em localhost.
     if not request.is_secure():

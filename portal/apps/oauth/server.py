@@ -66,7 +66,11 @@ class _Server(AuthorizationServer):
         """Sem o gerador padrão do Authlib: só existe o registrado para a renovação."""
 
     def handle_error_response(self, request, error):
-        """Só o código (ADR 0011, item 9): a descrição do Authlib diz qual conferência falhou."""
+        """Só o código (ADR 0011, item 9): a descrição do Authlib diz qual conferência falhou.
+
+        Serve ao `token`. Um erro com `redirect_uri` (o do `authorize`) traz corpo vazio e
+        `Location`, e tem de passar direto quando essa rota existir.
+        """
         status, body, headers = error()
         return self.handle_response(status, {"error": body["error"]}, headers)
 
