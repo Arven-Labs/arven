@@ -6,7 +6,7 @@ from django.db.models import ProtectedError
 
 from apps.accounts.models import Account
 from apps.entitlements.models import BackupSubscription
-from apps.oauth.models import DeviceCredential
+from apps.oauth.models import AuthorizationCode, DeviceCredential
 
 NOW = datetime(2027, 1, 10, 12, 0, tzinfo=UTC)
 
@@ -58,6 +58,55 @@ def test_the_database_refuses_malformed_credentials():
     wrong = []
     for name, constraint, changes in cases:
         got = refused_by(lambda fields=changes: credential(account, **fields))
+        if got != constraint:
+            wrong.append(f"{name}: {got}")
+
+    assert not wrong, wrong
+
+
+def authorization_code(account, **changes):
+    fields = {
+        "code_hash": "1" * 64,
+        "code_challenge": "c" * 43,
+        "redirect_uri": "http://127.0.0.1:49152/callback",
+        **changes,
+    }
+    return AuthorizationCode.objects.create(account=account, **fields)
+
+
+@pytest.mark.django_db
+def test_the_database_refuses_malformed_authorization_codes():
+    account = Account.objects.create()
+    assert refused_by(lambda: authorization_code(account)) is None
+    by_hash = "code_hash_is_sha256_hex"
+    by_challenge = "code_challenge_is_s256"
+    by_uri = "code_redirect_uri_is_loopback"
+    cases = [
+        ("hash repetido", "code_hash_unique", {}),
+        ("hash curto", by_hash, {"code_hash": "2" * 63}),
+        ("hash em maiúsculas", by_hash, {"code_hash": "A" * 64}),
+        ("challenge curto", by_challenge, {"code_challenge": "c" * 42}),
+        ("challenge fora do alfabeto", by_challenge, {"code_challenge": "+" * 43}),
+        ("uri vazia", by_uri, {"redirect_uri": ""}),
+        ("localhost", by_uri, {"redirect_uri": "http://localhost:1/callback"}),
+        ("outro host", by_uri, {"redirect_uri": "http://127.0.0.1.example:1/callback"}),
+        ("host com ponto trocado", by_uri, {"redirect_uri": "http://127a0.0.1:1/callback"}),
+        ("https", by_uri, {"redirect_uri": "https://127.0.0.1:1/callback"}),
+        ("sem porta", by_uri, {"redirect_uri": "http://127.0.0.1/callback"}),
+        ("porta vazia", by_uri, {"redirect_uri": "http://127.0.0.1:/callback"}),
+        ("porta de 6 dígitos", by_uri, {"redirect_uri": "http://127.0.0.1:123456/callback"}),
+        ("userinfo", by_uri, {"redirect_uri": "http://127.0.0.1:1@evil.example/callback"}),
+        ("outro caminho", by_uri, {"redirect_uri": "http://127.0.0.1:1/outro"}),
+        ("com query", by_uri, {"redirect_uri": "http://127.0.0.1:1/callback?a=b"}),
+        ("prefixo antes", by_uri, {"redirect_uri": "xhttp://127.0.0.1:1/callback"}),
+    ]
+
+    wrong = []
+    for number, (name, constraint, changes) in enumerate(cases):
+        fields = {"code_hash": f"{number + 3:064x}"} | changes
+        if name == "hash repetido":
+            fields = {}
+        got = refused_by(lambda fields=fields: authorization_code(account, **fields))
         if got != constraint:
             wrong.append(f"{name}: {got}")
 

@@ -16,8 +16,8 @@ from apps.entitlements.policy import Denial, Entitlement, evaluate
 from apps.oauth.models import DeviceCredential
 
 IDLE_LIMIT = timedelta(days=90)
-# 32 bytes aleatórios em base64url, sem preenchimento.
-_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+# 32 bytes aleatórios em base64url, sem preenchimento. A credencial e o code têm este formato.
+TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +38,7 @@ def hash_token(token: str) -> str:
 def revoke(token: str, now: datetime) -> None:
     """Um `UPDATE` só (ADR 0011, item 8): não diz a quem chama se a credencial existia, e uma
     repetição não muda a data. Vale também para a parada há mais de 90 dias."""
-    if not _TOKEN.fullmatch(token):
+    if not TOKEN_FORMAT.fullmatch(token):
         return
     DeviceCredential.objects.filter(token_hash=hash_token(token), revoked_at__isnull=True).update(
         revoked_at=now
@@ -48,7 +48,7 @@ def revoke(token: str, now: datetime) -> None:
 def renew(token: str, now: datetime) -> Renewed | Refusal:
     """Banco fora ou prazo estourado sobem como exceção: não são recusa, e quem chama
     não pode respondê-los como `invalid_grant`."""
-    if not _TOKEN.fullmatch(token):
+    if not TOKEN_FORMAT.fullmatch(token):
         return Refusal.INVALID
     token_hash = hash_token(token)
     with transaction.atomic():
