@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-26 — Sessão 38 (portal: troca do `code` pela credencial)
+
+- **Decisão:** o plano aprovado pelo dono. **Correção da Sessão 37:** a troca do code não dependia do protótipo do Keycloak; quem depende do login é o `authorize`, que emite o code.
+- **Feito (arven#171):** tabela `AuthorizationCode` (migração `0002`), `apps/oauth/exchange.py` (consumo, reuso, limite de 5 aparelhos, emissão) e o `AuthorizationCodeGrant` do Authlib com PKCE só `S256`. Respostas no [ADR 0014](adr/0014-token-com-authlib-e-chave-em-arquivo.md) e no ADR 0011.
+- **Rodada vermelha** (`244f636`, run 51980214636): 24 falharam e 101 passaram, todos por asserção; 23 nos testes novos e 1 num teste antigo, pela relação reversa do modelo novo. **A versão final dos testes não teve rodada vermelha:** as revisões acrescentaram o teste da hora lida depois da trava e mudaram os do prazo estourado, do relatório de erro, do log, do reuso sem prova, do `device_id`, do `scope` e das restrições.
+- **CI:** verde no `9626595` (125 testes) e no `9141ecd` (126, run 51981305942).
+- **Revisões do plano:** `security-auditor`, nenhum crítico ou alto, 4 médios e 9 baixos; `arquiteto`, nenhum crítico, 4 importantes. Aplicados ou registrados no P-13.
+- **Revisões do código** (`9626595`): `security-auditor`, nenhum crítico, alto ou médio, 3 baixos; `adversarial-reviewer`, 0 críticos, **2 importantes** (o teste do 503 passaria com a troca quebrada em duas transações; nada provava a hora lida depois da trava); `arquiteto`, sem importante. O delta `9141ecd` foi relido pelo auditor e pelo revisor, sem achado importante.
+- **Mutações:** 20 válidas sobre o `9141ecd`, PRs #172 a #192 (fechados), todas derrubaram os testes previstos; na do consumo em transação separada caíram também os dois de concorrência, como anotado antes. A #191 não conta (mudou só a migração e o CI parou em `makemigrations --check`); a #192 a refez.
+- **Não verificado:** o `anchor` real contra este portal; TLS, proxy e servidor WSGI reais; carga. Nada cria um code ainda.
+- **Próximo (fonte: P-13):** o `authorize` depende do login (Keycloak); o e-mail de aviso e o limite de taxa bloqueiam deploy.
+- **Produto da vez (anchor):** o portal passa a emitir a credencial que o anchor pede; faltam o `authorize` com login, a cobrança e o deploy.
+
 ### 2026-12-26 — Sessão 37 (portal: `POST /oauth/revoke`)
 
 - **Decisão do dono:** um JWT mandado ao `revoke` responde 400 `unsupported_token_type`. O resto é o plano aprovado.

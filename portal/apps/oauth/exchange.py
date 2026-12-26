@@ -18,7 +18,8 @@ from apps.entitlements.policy import Denial, Entitlement, evaluate
 from apps.oauth.models import AuthorizationCode, DeviceCredential
 from apps.oauth.renewal import IDLE_LIMIT, hash_token
 
-# O teto do ADR 0011, item 4, contado de `created_at`, que quem cria o code não passa.
+# O teto do ADR 0011, item 4, contado de `created_at`. Quem cria o code o deixa no padrão: uma
+# data futura esticaria o prazo.
 CODE_LIFETIME = timedelta(seconds=60)
 MAX_DEVICES = 5
 
@@ -51,7 +52,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
     credencial que emitiu, e sem a prova quem só viu o code derrubaria o dono.
     """
     codes = AuthorizationCode.objects.filter(code_hash=code_hash)
-    # Toda saída daqui grava: quem chama só levanta a recusa depois do `commit`.
+    # Toda saída depois da trava grava: quem chama só levanta a recusa depois do `commit`.
     with transaction.atomic():
         account_id = codes.values_list("account_id", flat=True).first()
         if account_id is None:

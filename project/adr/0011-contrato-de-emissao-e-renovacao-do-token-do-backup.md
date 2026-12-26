@@ -68,13 +68,20 @@ Os "erros do `revoke`", que o item 9 deixou para a implementação, e um desvio 
 - **Um JWT (token de acesso) recebe 400 `unsupported_token_type`** (decisão do dono), em vez da "mesma resposta" do item 8: um 200 diria que ele foi cortado.
 - O item 10 pede limite de taxa na troca e na renovação; o `revoke` também precisa, com folga, porque o anchor apaga a cópia local mesmo sem 2xx.
 
+## Atualização em 2026-12-26 (Sessão 38: troca do `code`)
+A troca dos itens 4, 5, 6 e 9 existe em `portal/`; o `authorize`, que cria o `code`, não ([ADR 0014](0014-token-com-authlib-e-chave-em-arquivo.md) tem a tabela):
+- **TTL do code:** 60 s, o teto do item 4. Formato: 43 caracteres base64url.
+- **`no_entitlement`, `account_closed` e `device_limit` consomem o code.**
+- **`device_id` no anchor (item 6):** não vale mais o "um por conta ligada" nem a regra da atualização de 2026-12-22. O anchor apaga o id quando a pessoa desconecta (depois de chamar o `revoke`), e o login seguinte cria outro, mesmo na mesma conta. A troca de conta feita no navegador, sem desconectar, reusa o id. O portal não supõe que um id aparece numa conta só: revogação e limite são por conta.
+- **Ainda não feito:** o e-mail de aviso (item 8), o rótulo (item 12), o limite de taxa (item 10) e o "revogar todas".
+
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
 - **Do relatório 3:** troca de e-mail no "Review profile" do IdP; vincular a conta diferente digitando outro `username` na reautenticação (R1, não medido); anti-lockout da conta criada só pelo IdP; a ação `UPDATE_PASSWORD` pendente depois do registro com `verifyEmail=true`; a força bruta no formulário de vínculo.
 - **Google real** (`email_verified`, consentimento), que precisa do cliente OAuth de teste, seu; **4ª rodada do Keycloak** (2 IdPs, IdP novo, 26.8.2).
 - **P-04:** cadastro real de PF no Asaas, PCI do checkout, tarifa pós-3-meses. A liberação do `scope` (`backup:rw` ou `backup:ro`) pelo emissor é o ponto de contato (P-08).
 - **Identificador de exibição da conta** ("conectado como …") no anchor: opcional, sem decisão.
-- Host de staging, TTL exato do code e números do limite de taxa.
+- Host de staging e números do limite de taxa.
 
 ## O que isto permite afirmar e o que NÃO permite
 - **Permite:** o anchor pode ser implementado contra este contrato com provedor falso; o `account_id` do app vem do `token` da troca, nunca do JWT; a credencial de renovação nunca viaja no cabeçalho do gateway; o portal não emite code sem consentimento nem para `redirect_uri` fora da regra; revogar a credencial impede renovar.
