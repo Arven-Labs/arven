@@ -7,7 +7,8 @@ Mais recente no topo.
 - **Decisões do dono (chat):** Authlib para o endpoint (fatia seguinte); PostgreSQL no CI; chave privada em arquivo apontado por variável de ambiente; **a data de fim da assinatura é quando o acesso acaba**. O plano foi dividido em dois PRs: base e regra (este) e `POST /oauth/token` com a chave.
 - **Feito (arven#106):** projeto Django, `Account`, `BackupSubscription`, `DeviceCredential`, regra de assinatura, `renew`, PostgreSQL 17.11 no workflow `Portal`. Sem HTTP. Django 6.1.4, psycopg 3.3.10, pytest-django 4.14.0.
 - **Rodada vermelha** (`4afbe82`, run 51889199301): 11 falharam e 53 passaram. Os testes de renovação pararam antes da recusa (na premissa positiva, ou no `assert blocked` do de concorrência), então **as recusas da renovação não foram vistas em vermelho**; as de restrição do banco foram. Testes mudados ou acrescentados depois das revisões não tiveram rodada vermelha.
-- **CI:** verde no `0091c6c` (66 testes, run 51891324631).
+- **CI:** verde no `0091c6c` (66 testes, run 51891324631) e no `e4b8062` (run 51894199567).
+- **Mutações:** 17, sobre o `e4b8062`, PRs #107 a #123, todas derrubaram os testes previstos, pelo nome. Tirar o `transaction.atomic()` de `renew` não foi mutado: nenhum teste depende dele.
 - **Revisões do plano:** `arquiteto` (0 críticos) e `security-auditor` (0 críticos ou altos, 6 médios), aplicados.
 - **Revisões do código** (`9341490`): `security-auditor`, 3 baixos; `adversarial-reviewer`, 0 críticos, 3 importantes e 10 sugestões; `arquiteto`, 0 críticos, 1 importante. O importante comum: o comentário dos prazos era falso (por comando, pior caso 35 s); entrou `transaction_timeout`.
 - **Próximo (fonte: plano aprovado desta sessão):** `POST /oauth/token` com Authlib e o carregamento da chave (recusando as duas chaves de teste, P-11).
