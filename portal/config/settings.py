@@ -19,6 +19,7 @@ SECRET_KEY = _env("ARVEN_PORTAL_SECRET_KEY")
 # Sem admin, auth nem sessões: nenhuma tela existe ainda.
 INSTALLED_APPS = ["apps.accounts", "apps.entitlements", "apps.oauth"]
 MIDDLEWARE = []
+ROOT_URLCONF = "config.urls"
 
 USE_TZ = True
 TIME_ZONE = "UTC"

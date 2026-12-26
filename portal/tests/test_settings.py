@@ -12,12 +12,13 @@ REQUIRED = [
     "ARVEN_PORTAL_DB_PASSWORD",
     "ARVEN_PORTAL_DB_HOST",
     "ARVEN_PORTAL_DB_PORT",
+    "ARVEN_PORTAL_ALLOWED_HOSTS",
 ]
 
 
-def load_settings(env):
+def load_settings(env, code="import config.settings"):
     return subprocess.run(  # noqa: S603 - comando fixo, sem entrada externa
-        [sys.executable, "-c", "import config.settings"],
+        [sys.executable, "-c", code],
         cwd=PORTAL,
         env=env,
         capture_output=True,
@@ -37,3 +38,32 @@ def test_the_portal_does_not_start_without_each_required_variable():
             wrong.append(name)
 
     assert not wrong, wrong
+
+
+def complete_env():
+    return {**os.environ, **{name: os.environ.get(name, "1") for name in REQUIRED}}
+
+
+def test_the_portal_does_not_start_with_the_insecure_transport_switch():
+    wrong = []
+    # Só a presença já é recusada: o Authlib aceita `http` com qualquer valor não vazio.
+    for value in ["1", "0", ""]:
+        result = load_settings({**complete_env(), "AUTHLIB_INSECURE_TRANSPORT": value})
+        if result.returncode == 0 or "AUTHLIB_INSECURE_TRANSPORT" not in result.stderr:
+            wrong.append(repr(value))
+
+    assert not wrong, wrong
+
+
+def test_the_proxy_header_is_trusted_only_when_configured():
+    code = "from config import settings; print(getattr(settings, 'SECURE_PROXY_SSL_HEADER', None))"
+    env = complete_env()
+    env.pop("ARVEN_PORTAL_BEHIND_TLS_PROXY", None)
+    assert load_settings(env, code).stdout.strip() == "None"
+
+    result = load_settings({**env, "ARVEN_PORTAL_BEHIND_TLS_PROXY": "1"}, code)
+    assert result.stdout.strip() == "('HTTP_X_FORWARDED_PROTO', 'https')", result.stderr
+
+    for value in ["0", "true", "yes"]:
+        result = load_settings({**env, "ARVEN_PORTAL_BEHIND_TLS_PROXY": value}, code)
+        assert result.returncode != 0, value
