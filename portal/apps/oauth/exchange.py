@@ -76,7 +76,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         outcome = evaluate(subscription, now)
         if not isinstance(outcome, Entitlement):
             return Denied.CLOSED if outcome is Denial.CLOSED else Denied.NO_ENTITLEMENT
-        if count_other_devices(account_id, device_id, now) >= MAX_DEVICES:
+        if count_other_devices(account_id, device_id, now) > MAX_DEVICES:
             return Denied.DEVICE_LIMIT
 
         DeviceCredential.objects.filter(
