@@ -185,9 +185,10 @@ def test_a_malformed_device_id_does_not_consume_the_code(client, signing_key):
         ("fora do hex", "g" * 32),
         ("com quebra de linha", DEVICE + "\n"),
     ]:
-        response = exchange(client, device_id=value)
-        if not refused_with(response, 400, "invalid_request"):
-            wrong.append((name, answer(response)))
+        for sent in (CODE, OTHER_CODE):
+            response = exchange(client, code=sent, device_id=value)
+            if not refused_with(response, 400, "invalid_request"):
+                wrong.append((name, answer(response)))
 
     assert not wrong, wrong
     assert not used(code)
@@ -262,9 +263,16 @@ def test_a_second_try_without_the_proof_revokes_nothing(client, signing_key):
     issued_code(owner)
     credential = granted(exchange(client))["refresh_token"]
 
-    again = exchange(client, code_verifier="x" * 43)
+    wrong = []
+    for name, changes in [
+        ("outro verifier", {"code_verifier": "x" * 43}),
+        ("outra porta", {"redirect_uri": "http://127.0.0.1:49153/callback"}),
+    ]:
+        again = exchange(client, **changes)
+        if not refused_with(again, 400, "invalid_grant"):
+            wrong.append((name, answer(again)))
 
-    assert refused_with(again, 400, "invalid_grant"), answer(again)
+    assert not wrong, wrong
     assert post(client, form(refresh_token=credential)).status_code == 200
 
 
@@ -288,7 +296,9 @@ def test_the_state_of_the_account_decides(client, signing_key):
 
     retained = account(ends_in=-DAY)
     issued_code(retained)
-    got = claims(granted(exchange(client))["access_token"], signing_key)
+    # O `scope` do pedido não eleva o que a política da conta dá.
+    response = exchange(client, scope="backup:rw")
+    got = claims(granted(response)["access_token"], signing_key)
     assert (got["scope"], got["cota"]) == ("backup:ro", 0)
 
 
@@ -388,8 +398,8 @@ def _wait_for_blocked(count, seconds):
     return False
 
 
-def race(owner, *calls):
-    """Segura a linha da conta até as duas trocas estarem esperando, e solta."""
+def race(owner, *calls, released=None):
+    """Segura a linha da conta até todas as trocas estarem esperando, e solta."""
     outcomes, failures = [], []
 
     def run(call):
@@ -406,6 +416,8 @@ def race(owner, *calls):
         for thread in threads:
             thread.start()
         blocked = _wait_for_blocked(len(threads), 3)
+        if released:
+            released.set()
     for thread in threads:
         thread.join(15)
 
@@ -450,9 +462,27 @@ def test_two_devices_racing_for_the_last_slot_get_only_one():
 
 
 @pytest.mark.django_db(transaction=True)
+def test_the_time_is_read_only_after_the_account_is_free():
+    """Um code que vence enquanto a troca espera a conta não pode passar."""
+    owner = account()
+    issued_code(owner)
+    released = threading.Event()
+    seen = []
+
+    def clock():
+        seen.append(released.is_set())
+        return timezone.now()
+
+    race(owner, lambda: redeem(hash_token(CODE), DEVICE, clock=clock), released=released)
+
+    assert seen == [True]
+
+
+@pytest.mark.django_db(transaction=True)
 def test_an_exchange_that_times_out_answers_503(client, signing_key, monkeypatch, caplog):
     owner = account()
     code = issued_code(owner)
+    old = device(owner, 0, device_id=DEVICE)
     database = connection.settings_dict
 
     with psycopg.connect(
@@ -462,7 +492,8 @@ def test_an_exchange_that_times_out_answers_503(client, signing_key, monkeypatch
         host=database["HOST"],
         port=database["PORT"],
     ) as holder:
-        holder.execute("SELECT 1 FROM accounts_account FOR UPDATE")
+        # A credencial antiga do aparelho: a troca para nela depois de já ter consumido o code.
+        holder.execute("SELECT 1 FROM oauth_devicecredential FOR UPDATE")
         with monkeypatch.context() as patch:
             connection.close()
             patch.setitem(database["OPTIONS"], "options", "-c transaction_timeout=500")
@@ -471,9 +502,9 @@ def test_an_exchange_that_times_out_answers_503(client, signing_key, monkeypatch
         holder.rollback()
 
     assert unavailable(response), answer(response)
-    assert "database failure on token" in caplog.text
+    assert "database failure on token" in caplog.text and "25P04" in caplog.text
     assert not used(code)
-    assert not live(owner)
+    assert list(live(owner)) == [old]
 
 
 @pytest.mark.django_db
@@ -483,30 +514,33 @@ def test_the_exchange_writes_no_secret_to_the_logs(client, signing_key, caplog):
     caplog.set_level(logging.DEBUG)
     logging.getLogger("controle").debug("captura ligada")
 
-    credential = granted(exchange(client))["refresh_token"]
+    body = granted(exchange(client))
     exchange(client)
 
     logged = caplog.text + "\n".join(record.getMessage() for record in caplog.records)
     assert "captura ligada" in logged
-    assert [value for value in (CODE, VERIFIER, credential) if value in logged] == []
+    signature = body["access_token"].rsplit(".", 1)[1]
+    secrets = (CODE, VERIFIER, body["refresh_token"], signature)
+    assert [value for value in secrets if value in logged] == []
 
 
 @pytest.mark.django_db
 def test_an_error_report_of_the_exchange_carries_no_secret(client, signing_key, monkeypatch):
     owner = account()
-    issued_code(owner)
-    reports = []
+    code = issued_code(owner)
+    reports, hashed = [], []
 
     def capture(sender, request, **_):
         reporter = ExceptionReporter(request, *sys.exc_info())
         # Só o relatório em HTML imprime as variáveis locais.
         reports.append(reporter.get_traceback_text() + reporter.get_traceback_html())
 
-    def boom():
+    def boom(value):
+        hashed.append(value)
         raise RuntimeError("falha inesperada")
 
-    # Na assinatura do token de acesso, com o code, o verifier e a credencial na pilha.
-    monkeypatch.setattr("apps.oauth.server.get_issuer", boom)
+    # Dentro de `redeem`, com a credencial em variável local e o code e o verifier no pedido.
+    monkeypatch.setattr("apps.oauth.exchange.hash_token", boom)
     # Montada em execução: o literal não aparece no código-fonte que o relatório mostra.
     credential = "S" * 43
     monkeypatch.setattr("secrets.token_urlsafe", lambda _=None: credential)
@@ -520,7 +554,8 @@ def test_an_error_report_of_the_exchange_carries_no_secret(client, signing_key, 
     assert response.status_code == 500, answer(response)
     [report] = reports
     assert "falha inesperada" in report and "redirect_uri" in report
-    # A credencial foi criada antes da falha: o valor dela estava na pilha.
-    [row] = live(owner)
-    assert row.token_hash == hash_token(credential)
+    # A credencial existia na pilha quando falhou, e a falha desfez a troca inteira.
+    assert hashed == [credential]
+    assert not used(code)
+    assert not live(owner)
     assert [value for value in (CODE, VERIFIER, credential) if value in report] == []

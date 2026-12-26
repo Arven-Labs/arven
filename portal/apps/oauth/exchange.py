@@ -18,7 +18,7 @@ from apps.entitlements.policy import Denial, Entitlement, evaluate
 from apps.oauth.models import AuthorizationCode, DeviceCredential
 from apps.oauth.renewal import IDLE_LIMIT, hash_token
 
-# O teto do ADR 0011, item 4. Quem cria o code não o estica.
+# O teto do ADR 0011, item 4, contado de `created_at`, que quem cria o code não passa.
 CODE_LIFETIME = timedelta(seconds=60)
 MAX_DEVICES = 5
 
@@ -51,19 +51,21 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
     credencial que emitiu, e sem a prova quem só viu o code derrubaria o dono.
     """
     codes = AuthorizationCode.objects.filter(code_hash=code_hash)
-    account_id = codes.values_list("account_id", flat=True).first()
-    if account_id is None:
-        return Denied.INVALID
     # Toda saída daqui grava: quem chama só levanta a recusa depois do `commit`.
     with transaction.atomic():
+        account_id = codes.values_list("account_id", flat=True).first()
+        if account_id is None:
+            return Denied.INVALID
         # A trava é na conta: codes diferentes disputam o mesmo limite de aparelhos.
         Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        # Só depois da trava: um code que venceu na espera (até 5 s) não passa.
         now = clock()
         consumed = codes.filter(used_at__isnull=True, created_at__gt=now - CODE_LIFETIME).update(
             used_at=now
         )
         if consumed != 1:
-            # Reuso. A linha é lida de novo, já com o que a outra troca gravou.
+            # Reuso, ou o code venceu desde `find_code` (aí não há credencial). A linha é lida
+            # de novo, já com o que a outra troca gravou.
             issued = codes.values_list("credential_id", flat=True).get()
             DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
                 revoked_at=now
