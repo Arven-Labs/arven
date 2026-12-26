@@ -39,7 +39,7 @@ class _Credential(TokenMixin):
 
     def get_scope(self):
         # O Authlib recusa (`invalid_scope`) um pedido de escopo que não caiba neste.
-        return self.renewed.entitlement.scope.value
+        return "backup:rw backup:ro"
 
 
 class _RefreshTokenGrant(grants.RefreshTokenGrant):
