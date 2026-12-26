@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-26 — Sessão 37 (portal: `POST /oauth/revoke`)
+
+- **Decisão do dono:** um JWT mandado ao `revoke` responde 400 `unsupported_token_type`. O resto é o plano aprovado.
+- **Feito (arven#151):** rota `revoke` com o `RevocationEndpoint` do Authlib; as conferências antes dele, comuns ao `token`, em `_serve`; revogação em um `UPDATE` (`renewal.revoke`). Respostas no [ADR 0014](adr/0014-token-com-authlib-e-chave-em-arquivo.md) e no ADR 0011.
+- **Rodada vermelha** (`f6f2ba3`, run 51961395489): 12 falharam e 90 passaram, os 12 por asserção. **A versão final dos testes não teve rodada vermelha** (mudaram o corpo exato, os cabeçalhos iguais, os casos com ponto e o teste de concorrência).
+- **CI:** verde no `6c147f8` e no `1e20a36` (102 testes, run 51962123086).
+- **Revisões do plano:** `security-auditor`, nenhum crítico ou alto, 1 médio (dica de tipo desconhecida deixaria a credencial viva) e 7 baixos, aplicados.
+- **Revisões do código** (`6c147f8`): `security-auditor`, nenhum crítico, alto ou médio, 2 baixos de documentação; `adversarial-reviewer`, 0 críticos, **1 importante** (os testes aceitavam um 200 com qualquer texto) e sugestões, aplicados. O delta `1e20a36` foi relido pelos dois, sem achado novo.
+- **Mutações:** 19, sobre o `1e20a36`, PRs #152 a #170, todas derrubaram testes. 17 bateram com os nomes previstos; na do `UPDATE` sem alcance caiu 1 a mais (sem linha, não há trava para estourar o prazo); na do `InternalError` caíram 2 a mais, por cascata da conexão que a primeira falha deixa fechada.
+- **Não verificado:** o `anchor` real contra este portal; TLS, proxy e servidor WSGI reais; carga; o `lock_timeout` de produção no `revoke`.
+- **Próximo (fonte: P-13 e P-05):** limite de taxa antes de deploy; login e troca do code dependem do protótipo do Keycloak (Google real e servidor definitivo).
+- **Produto da vez (anchor):** o logout do anchor passa a revogar a credencial no portal; faltam o login, a emissão da credencial, a cobrança e o deploy.
+
 ### 2026-12-26 — Sessão 36 (portal, fatia 2: `POST /oauth/token` de renovação e a chave)
 
 - **Decisões do dono:** as da Sessão 35 (Authlib, PostgreSQL no CI, chave em arquivo apontado por env, fim da assinatura = fim do acesso); o plano aprovado cobre os dois PRs.
@@ -13,7 +26,7 @@ Mais recente no topo.
 - **Revisões do código** (`c5f6ceb`): `security-auditor`, 0 críticos ou altos, 1 médio (sem HTTPS respondia 400, e o anchor diria que a conta foi recusada), 7 baixos; `adversarial-reviewer`, 0 críticos, 1 importante (o teste do relatório de erro passava sem `@sensitive_variables`), 8 sugestões; `arquiteto`, 0 críticos, 2 importantes (`error_description` e docs). O médio e os importantes foram corrigidos. Os dois deltas foram relidos (`d769ce6` e `573c787`), sem crítico, alto, médio ou importante.
 - **Mudança minha, fora do plano, reversível:** o corpo de erro leva só `error` (o plano previa errata aceitando `error_description`), e sem HTTPS ou com `Host` fora da lista responde 503, não 400 (o plano dizia só "recusa, nada emitido").
 - **Não verificado:** TLS, proxy e servidor WSGI reais; o `anchor` real contra este portal; carga. O check `portal` segue fora do ruleset. O #105 (Dependabot) também mexe no `portal.yml`.
-- **Próximo (fonte: P-13 e ADR 0011):** login (`authorize` com PKCE) e a troca do code, que dependem do protótipo do Keycloak (P-04); `revoke` e limite de taxa antes de qualquer deploy.
+- **Próximo (fonte: P-13 e ADR 0011):** login (`authorize` com PKCE) e a troca do code, que dependem do protótipo do Keycloak (P-05; aqui estava "P-04", errado); `revoke` e limite de taxa antes de qualquer deploy.
 - **Produto da vez (anchor):** o portal responde à renovação do token que o anchor já pede; faltam o login, a emissão da credencial, a cobrança e o deploy até um assinante pagante.
 
 ### 2026-12-26 — Sessão 35 (portal, fatia 2: renovação pela credencial do dispositivo)

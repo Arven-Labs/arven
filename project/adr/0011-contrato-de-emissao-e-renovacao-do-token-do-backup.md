@@ -62,6 +62,12 @@ Onde difere dos itens acima, vale isto ([ADR 0014](0014-token-com-authlib-e-chav
 - Um `refresh_token` mal formado ou vazio responde `invalid_grant`, e não `invalid_request`.
 - Host fora da lista e pedido sem HTTPS respondem 503 `temporarily_unavailable`, porque são defeito do portal.
 
+## Atualização em 2026-12-26 (Sessão 37: `/oauth/revoke`)
+Os "erros do `revoke`", que o item 9 deixou para a implementação, e um desvio do item 8 ([ADR 0014](0014-token-com-authlib-e-chave-em-arquivo.md) tem a tabela):
+- Toda credencial de renovação, exista ou não, recebe 200 `{}`, e o `token_type_hint` é ignorado.
+- **Um JWT (token de acesso) recebe 400 `unsupported_token_type`** (decisão do dono), em vez da "mesma resposta" do item 8: um 200 diria que ele foi cortado.
+- O item 10 pede limite de taxa na troca e na renovação; o `revoke` também precisa, com folga, porque o anchor apaga a cópia local mesmo sem 2xx.
+
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
 - **Do relatório 3:** troca de e-mail no "Review profile" do IdP; vincular a conta diferente digitando outro `username` na reautenticação (R1, não medido); anti-lockout da conta criada só pelo IdP; a ação `UPDATE_PASSWORD` pendente depois do registro com `verifyEmail=true`; a força bruta no formulário de vínculo.
