@@ -53,7 +53,7 @@ def _read(path):
         if mode & (stat.S_IWGRP | stat.S_IWOTH):
             raise _refused("the file is writable by group or others")
         data = file.read(MAX_KEY_FILE_BYTES + 1)
-    if len(data) > MAX_KEY_FILE_BYTES:
+    if len(data) > MAX_KEY_FILE_BYTES + 1:
         raise _refused("the file is too large")
     return data
 
