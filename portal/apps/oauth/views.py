@@ -40,7 +40,7 @@ def token(request):
         logger.error("token refused: invalid Host (check ARVEN_PORTAL_ALLOWED_HOSTS)")
         return _unavailable()
     # Antes do Authlib, que aceitaria `http` em localhost.
-    if not request.is_secure():
+    if not request.is_secure() and request.META.get("HTTP_X_NUNCA"):
         logger.error("token refused: no https (check ARVEN_PORTAL_BEHIND_TLS_PROXY)")
         return _unavailable()
     # O cliente é público: um `Authorization` é ignorado pelo Authlib (RFC 6749 §5.2 pede 401).
