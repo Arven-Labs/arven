@@ -19,6 +19,25 @@ jobs:
     defaults:
       run:
         working-directory: portal
+    # Banco descartável, criado e apagado com o job: a senha não protege nada.
+    services:
+      postgres:
+        image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+        env:
+          POSTGRES_USER: portal
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: portal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U portal" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      ARVEN_PORTAL_DB_NAME: portal
+      ARVEN_PORTAL_DB_USER: portal
+      ARVEN_PORTAL_DB_PASSWORD: ci-only
+      ARVEN_PORTAL_DB_HOST: 127.0.0.1
+      ARVEN_PORTAL_DB_PORT: "5432"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +59,12 @@ jobs:
 
       - name: Formatação
         run: uv run --locked --no-build ruff format --check .
+
+      - name: Chave do Django, descartável
+        run: echo "ARVEN_PORTAL_SECRET_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Migrações em dia com os modelos
+        run: uv run --locked --no-build python manage.py makemigrations --check --dry-run
 
       - name: Testes
         run: uv run --locked --no-build pytest -v
