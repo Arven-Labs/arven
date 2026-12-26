@@ -53,13 +53,12 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
     codes = AuthorizationCode.objects.filter(code_hash=code_hash)
     # Toda saída daqui grava: quem chama só levanta a recusa depois do `commit`.
     with transaction.atomic():
+        now = clock()
         account_id = codes.values_list("account_id", flat=True).first()
         if account_id is None:
             return Denied.INVALID
         # A trava é na conta: codes diferentes disputam o mesmo limite de aparelhos.
         Account.objects.select_for_update(no_key=True).get(pk=account_id)
-        # Só depois da trava: um code que venceu na espera (até 5 s) não passa.
-        now = clock()
         consumed = codes.filter(used_at__isnull=True, created_at__gt=now - CODE_LIFETIME).update(
             used_at=now
         )
