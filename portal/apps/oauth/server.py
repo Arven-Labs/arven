@@ -124,7 +124,12 @@ class _CodeGrant(grants.AuthorizationCodeGrant):
 class _S256Only(CodeChallenge):
     """O Authlib trata método ausente como `plain`."""
 
-    CODE_CHALLENGE_METHODS = {"S256": CodeChallenge.CODE_CHALLENGE_METHODS["S256"]}
+    CODE_CHALLENGE_METHODS = {
+        "S256": lambda verifier, challenge: (
+            verifier == challenge
+            or CodeChallenge.CODE_CHALLENGE_METHODS["S256"](verifier, challenge)
+        )
+    }
 
     def get_authorization_code_challenge_method(self, authorization_code):
         return "S256"
