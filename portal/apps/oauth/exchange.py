@@ -16,7 +16,7 @@ from apps.accounts.models import Account
 from apps.entitlements.models import BackupSubscription
 from apps.entitlements.policy import Denial, Entitlement, evaluate
 from apps.oauth.models import AuthorizationCode, DeviceCredential
-from apps.oauth.renewal import IDLE_LIMIT, hash_token
+from apps.oauth.renewal import hash_token
 
 # O teto do ADR 0011, item 4, contado de `created_at`, que quem cria o code não passa.
 CODE_LIFETIME = timedelta(seconds=60)
@@ -97,9 +97,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
 def count_other_devices(account_id: uuid.UUID, device_id: str, now: datetime) -> int:
     """As credenciais ativas da conta em outros aparelhos (ADR 0011, itens 3 e 6)."""
     return (
-        DeviceCredential.objects.filter(
-            account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT
-        )
+        DeviceCredential.objects.filter(account_id=account_id, revoked_at__isnull=True)
         .exclude(device_id=device_id)
         .count()
     )
