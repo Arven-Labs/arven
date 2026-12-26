@@ -9,7 +9,7 @@ import logging
 from urllib.parse import parse_qsl
 
 from django.core.exceptions import DisallowedHost
-from django.db import InterfaceError, InternalError, OperationalError
+from django.db import InterfaceError, OperationalError
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
@@ -52,7 +52,7 @@ def token(request):
         return server.create_token_response(request)
     # Falha do banco não é recusa da credencial. O `transaction_timeout` chega como
     # `InternalError`. Só a classe e o SQLSTATE vão para o log: a mensagem pode citar valores.
-    except (InterfaceError, InternalError, OperationalError) as error:
+    except (InterfaceError, OperationalError) as error:
         sqlstate = getattr(error.__cause__, "sqlstate", None)
         logger.error("database failure on token: %s %s", type(error).__name__, sqlstate)
         return _unavailable()
