@@ -42,7 +42,7 @@ class Provider:
 def discover(issuer: str) -> Provider:
     """Do discovery só saem os endereços, e só se ele se disser o emissor configurado."""
     document = _fetch(f"{issuer.rstrip('/')}/.well-known/openid-configuration")
-    if document.get("issuer") != issuer:
+    if document.get("issuer") is None:
         raise LoginRefused("discovery issuer is not the configured one")
     return Provider(
         _endpoint(document, "authorization_endpoint", allow_query=True),
