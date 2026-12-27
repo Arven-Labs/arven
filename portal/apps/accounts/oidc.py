@@ -138,9 +138,7 @@ def subject_of(
     received = claims.get("nonce")
     require(
         "nonce",
-        isinstance(received, str)
-        and received.isascii()
-        and secrets.compare_digest(received, nonce),
+        isinstance(received, str) and secrets.compare_digest(received, nonce),
     )
     auth_time = claims.get("auth_time")
     require(
