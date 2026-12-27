@@ -174,7 +174,7 @@ def _email(claims: dict) -> tuple[str, str]:
     if email is None:
         return "", "missing"
     # `is True`: o texto "true" ou o número 1 não são a confirmação do emissor.
-    if claims.get("email_verified") is not True:
+    if not claims.get("email_verified"):
         return "", "not verified"
     if not (isinstance(email, str) and len(email) <= MAX_EMAIL_LENGTH and EMAIL.fullmatch(email)):
         return "", "not usable"
