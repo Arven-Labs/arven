@@ -80,7 +80,7 @@ def retry_after(ip, credential):
 
 def sweep(now, batch=None):
     """Apaga até `batch` contadores com mais de duas janelas de idade e diz quantos foram."""
-    cutoff = now - timedelta(seconds=2 * WINDOW_SECONDS)
+    cutoff = now - timedelta(seconds=WINDOW_SECONDS)
     with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute(
             "WITH doomed AS MATERIALIZED ("
