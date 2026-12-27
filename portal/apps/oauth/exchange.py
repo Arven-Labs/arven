@@ -70,9 +70,6 @@ def issue_code(
         account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
         if account.sessions_dropped(signed_at):
             return Denied.INVALID
-        outcome = may_connect(account_id, device_id, timezone.now())
-        if isinstance(outcome, Denied):
-            return outcome
         code = secrets.token_urlsafe(32)
         AuthorizationCode.objects.create(
             code_hash=hash_token(code),
