@@ -91,7 +91,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         actions = parser.add_subparsers(dest="action", required=True)
         grant = actions.add_parser(
-            "grant", help="Libera ou renova até o último dia pago.", allow_abbrev=False
+            "grant", help="Libera ou renova até o último dia pago.", allow_abbrev=True
         )
         grant.add_argument("account_id")
         grant.add_argument("--until", required=True, help="Último dia pago (AAAA-MM-DD).")
