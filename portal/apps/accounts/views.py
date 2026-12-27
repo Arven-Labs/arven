@@ -87,7 +87,7 @@ def login(request):
 def callback(request):
     query = request.GET
     # O relatório de erro do Django mostraria o `code` e o `state` da URL.
-    request.GET = QueryDict()
+    QueryDict()
     request.META["QUERY_STRING"] = ""
     state = query.get("state", "")
     pending = session.take_pending(request, state)
