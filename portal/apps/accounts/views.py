@@ -49,8 +49,6 @@ def start_login(request, return_to="/", leave=False):
         raise ValueError("return_to is not a page the login goes back to")
     # Antes de tudo o que custa (o emissor e a sessão), e de encerrar a sessão atual. É o ponto
     # comum de `/login` e do `authorize`, inclusive o "Usar outra conta".
-    if (refused := _over_the_limit(request, return_to)) is not None:
-        return refused
     try:
         provider = oidc.discover(settings.OIDC_ISSUER)
     except oidc.LoginRefused as refusal:
