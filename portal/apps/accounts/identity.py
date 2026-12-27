@@ -30,4 +30,4 @@ def keep_email(account: Account, email: str) -> None:
     """Grava o e-mail do último login; vazio apaga o anterior."""
     # `update` de uma coluna: um `save()` regravaria `sessions_valid_after` com o valor lido
     # antes e desfaria uma revogação feita no meio.
-    Account.objects.filter(pk=account.pk).update(email=email)
+    Account.objects.update(email=email)
