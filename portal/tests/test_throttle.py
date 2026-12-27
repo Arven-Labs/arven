@@ -14,8 +14,10 @@ from test_code_exchange import _wait_for_blocked, account, exchange_form, issued
 from test_renewal import OTHER_TOKEN, TOKEN
 from test_token_endpoint import answer, form, post, refused_with, subscriber, unavailable, unused
 
-from apps.oauth import server, throttle
-from apps.oauth.models import RateWindow
+from apps.oauth import server
+from apps.oauth.views import token_buckets
+from apps.throttle import limiter
+from apps.throttle.models import RateWindow
 
 NOW = datetime(2027, 1, 10, 12, 0, tzinfo=UTC)  # começo de uma janela
 WINDOW = timedelta(seconds=600)
@@ -28,8 +30,13 @@ OTHER_IP = "203.0.113.9"
 def clock(monkeypatch):
     """O relógio do limitador parado: `clock[0]` é o agora."""
     moment = [NOW]
-    monkeypatch.setattr(throttle, "clock", lambda: moment[0])
+    monkeypatch.setattr(limiter, "clock", lambda: moment[0])
     return moment
+
+
+def count(ip, credential=""):
+    """Um pedido do `token` contado direto, sem HTTP."""
+    return limiter.retry_after(token_buckets(ip, credential))
 
 
 def limited(response, seconds):
@@ -40,14 +47,14 @@ def limited(response, seconds):
 
 def exhaust_ip(ip=IP):
     for _ in range(300):
-        throttle.retry_after(ip, "")
-    assert throttle.retry_after(ip, "") is not None, "o balde do IP não encheu"
+        count(ip)
+    assert count(ip) is not None, "o balde do IP não encheu"
 
 
 def exhaust_credential(token=TOKEN, ip=OTHER_IP):
     for _ in range(30):
-        throttle.retry_after(ip, token)
-    assert throttle.retry_after(ip, token) is not None, "o balde da credencial não encheu"
+        count(ip, token)
+    assert count(ip, token) is not None, "o balde da credencial não encheu"
 
 
 @pytest.mark.django_db
@@ -156,7 +163,7 @@ def test_a_malformed_token_counts_only_the_address(client, signing_key):
 @pytest.mark.django_db
 @pytest.mark.parametrize("value", ["A" * 42, "A" * 44, "A" * 43 + "\n", "A" * 42 + "!"])
 def test_only_something_shaped_like_a_credential_gets_a_row_of_its_own(value):
-    throttle.retry_after(IP, value)
+    count(IP, value)
 
     assert RateWindow.objects.count() == 1
 
@@ -187,7 +194,7 @@ def test_the_address_of_the_client(settings, proxy, meta, expected):
     del request.META["REMOTE_ADDR"]
     request.META.update(meta)
 
-    assert throttle.client_ip(request) == expected
+    assert limiter.client_ip(request) == expected
 
 
 @pytest.mark.django_db
@@ -222,14 +229,14 @@ def test_without_a_client_address_nothing_is_issued(client, signing_key, setting
 
 @pytest.mark.django_db
 def test_the_table_keeps_neither_the_address_nor_the_credential(settings, clock):
-    throttle.retry_after(OTHER_IP, TOKEN)
+    count(OTHER_IP, TOKEN)
     first = set(RateWindow.objects.values_list("key", flat=True))
     # O mesmo valor nos dois escopos, noutra janela e com outro segredo dá outra chave.
-    throttle.retry_after(TOKEN, TOKEN)
+    count(TOKEN, TOKEN)
     clock[0] = NOW + WINDOW
-    throttle.retry_after(OTHER_IP, TOKEN)
+    count(OTHER_IP, TOKEN)
     settings.SECRET_KEY = "outro-segredo"
-    throttle.retry_after(OTHER_IP, TOKEN)
+    count(OTHER_IP, TOKEN)
 
     keys = list(RateWindow.objects.values_list("key", flat=True))
     assert len(first) == 2
@@ -247,7 +254,7 @@ def test_a_failing_sweep_does_not_change_the_answer(client, signing_key, monkeyp
         calls.append(batch)
         raise OperationalError("detalhe-que-nao-vai-para-o-log")
 
-    monkeypatch.setattr(throttle, "sweep", broken)
+    monkeypatch.setattr(limiter, "sweep", broken)
 
     response = post(client)
     # Os dois baldes são novos no primeiro pedido e não no segundo: uma limpeza só.
@@ -276,16 +283,16 @@ def test_a_database_failure_after_the_count_still_answers_503(client, signing_ke
 
 @pytest.mark.django_db
 def test_each_count_and_the_sweep_ask_for_their_own_timeouts(monkeypatch):
-    real = throttle._short_transaction
+    real = limiter._short_transaction
     asked = []
 
     def spy(*timeouts):
         asked.append(timeouts)
         return real(*timeouts)
 
-    monkeypatch.setattr(throttle, "_short_transaction", spy)
+    monkeypatch.setattr(limiter, "_short_transaction", spy)
 
-    throttle.retry_after(IP, TOKEN)
+    count(IP, TOKEN)
 
     assert asked == [("2s", "1s"), ("2s", "1s"), ("500ms", "500ms")]
 
@@ -293,11 +300,11 @@ def test_each_count_and_the_sweep_ask_for_their_own_timeouts(monkeypatch):
 @pytest.mark.django_db
 def test_one_new_bucket_is_enough_to_sweep(monkeypatch):
     calls = []
-    monkeypatch.setattr(throttle, "sweep", lambda now, batch=None: calls.append(batch))
+    monkeypatch.setattr(limiter, "sweep", lambda now, batch=None: calls.append(batch))
 
-    throttle.retry_after(OTHER_IP, TOKEN)
+    count(OTHER_IP, TOKEN)
     # Endereço novo e credencial já contada: o balde novo não é o último.
-    throttle.retry_after(IP, TOKEN)
+    count(IP, TOKEN)
 
     assert calls == [100, 100]
 
@@ -318,7 +325,7 @@ def test_old_windows_are_swept_in_batches_and_purged_by_the_command():
     old_rows(1, edge)
     old_rows(1, past)
 
-    throttle.retry_after(IP, "")
+    count(IP)
 
     def left(age):
         return RateWindow.objects.filter(window_start=NOW - age).count()
@@ -339,7 +346,7 @@ def concurrent_counts():
 
     def run():
         try:
-            throttle.retry_after(IP, "")
+            count(IP)
         except Exception as error:  # noqa: BLE001 - a falha vai para a asserção
             failures.append(repr(error))
         finally:
@@ -348,7 +355,7 @@ def concurrent_counts():
     threads = [threading.Thread(target=run) for _ in range(2)]
     with transaction.atomic():
         with connection.cursor() as cursor:
-            cursor.execute("LOCK TABLE oauth_ratewindow IN SHARE MODE")
+            cursor.execute("LOCK TABLE throttle_ratewindow IN SHARE MODE")
         for thread in threads:
             thread.start()
         blocked = _wait_for_blocked(2, 0.8)
@@ -368,7 +375,7 @@ def test_two_concurrent_first_requests_are_both_counted():
 
 @pytest.mark.django_db(transaction=True)
 def test_two_concurrent_requests_on_a_live_window_are_both_counted():
-    throttle.retry_after(IP, "")
+    count(IP)
     assert RateWindow.objects.count() == 1
 
     blocked, failures = concurrent_counts()
@@ -391,7 +398,7 @@ def test_a_stuck_counter_answers_503_quickly(client, signing_key, caplog):
         host=database["HOST"],
         port=database["PORT"],
     ) as holder:
-        holder.execute("SELECT 1 FROM oauth_ratewindow FOR UPDATE")
+        holder.execute("SELECT 1 FROM throttle_ratewindow FOR UPDATE")
         started = time.monotonic()
         response = post(client)
         waited = time.monotonic() - started
@@ -408,7 +415,7 @@ def test_a_stuck_counter_answers_503_quickly(client, signing_key, caplog):
 def test_a_short_transaction_cuts_a_slow_statement():
     with (
         pytest.raises(OperationalError) as caught,
-        throttle._short_transaction("2s", "1s") as cursor,
+        limiter._short_transaction("2s", "1s") as cursor,
     ):
         cursor.execute("SELECT pg_sleep(3)")
 
@@ -421,7 +428,7 @@ def test_a_slow_sweep_is_cut_and_does_not_reach_the_request(monkeypatch, caplog)
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_sleep(1.5)")
 
-    monkeypatch.setattr(throttle, "sweep", slow)
+    monkeypatch.setattr(limiter, "sweep", slow)
 
-    assert throttle.retry_after(IP, "") is None
+    assert count(IP) is None
     assert "rate window sweep failed: OperationalError" in caplog.text

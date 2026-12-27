@@ -14,12 +14,16 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
-from apps.oauth import throttle
+from apps.oauth.renewal import TOKEN_FORMAT
 from apps.oauth.server import server
+from apps.throttle import limiter
 
 MAX_BODY_BYTES = 8192
 MAX_FIELDS = 20
 RETRY_AFTER_SECONDS = 30
+# Por janela do `limiter` (ADR 0011, item 10).
+IP_LIMIT = 300
+CREDENTIAL_LIMIT = 30
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +46,16 @@ def revoke(request):
 
 def _revocation_response(request):
     return server.create_endpoint_response("revocation", request)
+
+
+@sensitive_variables()
+def token_buckets(ip, credential):
+    """Os baldes do `token`. O endereço vem primeiro: com ele cheio, uma credencial inventada não
+    ganha linha."""
+    buckets = [("ip", ip, IP_LIMIT)]
+    if TOKEN_FORMAT.fullmatch(credential):
+        buckets.append(("credential", credential, CREDENTIAL_LIMIT))
+    return buckets
 
 
 def _serve(request, endpoint, required_field, respond, limited=False):
@@ -68,13 +82,14 @@ def _serve(request, endpoint, required_field, respond, limited=False):
         return _error(400, "invalid_request")
     try:
         if limited:
-            ip = throttle.client_ip(request)
+            ip = limiter.client_ip(request)
             if ip is None:
                 logger.error(
                     "%s refused: no client address (check X-Forwarded-For at the proxy)", endpoint
                 )
                 return _unavailable()
-            wait = throttle.retry_after(ip, request.POST.get("refresh_token", ""))
+            credential = request.POST.get("refresh_token", "")
+            wait = limiter.retry_after(token_buckets(ip, credential))
             if wait is not None:
                 return _error(429, "rate_limited", {"Retry-After": str(wait)})
         return respond(request)

@@ -36,7 +36,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | `SECRET_KEY` forte e igual em todas as instâncias; migrar antes de subir o código | 2 | ensaio |
 | Realm: fluxo de primeiro login (`firstBrokerLoginFlow` do realm na cópia), checagem de deriva (`idp-email-verification` em `DISABLED`, `bruteForceProtected`, `ALWAYS_SET_PASSWORD_ON_REGISTER_FORM` ausente ou `false`), cliente confidencial, `RS256`, `auth_time`, `verifyEmail`, `email` e `email_verified` no `id_token`, escopo `email` | 2 | medição no Keycloak |
 | "Usar outra conta" troca mesmo de usuário; prazo de login do emissor contra os 15 min do portal | 2 | medição no Keycloak |
-| Limite de taxa em `/login` e `authorize` anônimo | arven#324 (outra sessão, rascunho) | testes |
+| Limite de taxa em `/login` e `authorize` anônimo | arven#324 (Sessão 44) | testes |
 | Limite de taxa em `/login/callback` e `/` (o #324 não os cobre) | 2, no proxy, ou dispensa do dono com data | rajada recusada |
 | Base de fusos na imagem do portal (`ZoneInfo("America/Sao_Paulo")` no comando de assinatura, P-14) | 1 | o comando carrega na imagem |
 | Prazos do banco também no `migrate` (migração longa é cortada); queda de rede sem limite no cliente (`tcp_user_timeout`, `connect_timeout` por endereço) | 2; o `tcp_user_timeout` pode ser dispensado pelo dono, com data | ensaio |

@@ -1,20 +1,26 @@
 """Entrar, sair e a página mínima do portal.
 
-Falha de login tem uma só resposta: o motivo vai para o log, nunca para a tela.
+Falha de login com o emissor tem uma só resposta: o motivo vai para o log, nunca para a tela. A
+recusa pelo limite de taxa tem página própria.
 """
 
 import logging
 
 from django.conf import settings
-from django.http import HttpResponseRedirect
+from django.db import InterfaceError, InternalError, OperationalError
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts import identity, oidc, session
 from apps.accounts.pages import forget_url, page
+from apps.throttle import limiter
 
 MAX_CODE_LENGTH = 2048
+# Logins que um endereço começa por janela do `limiter` (ADR 0011, item 10). Hipótese, sem uso
+# medido. A volta do emissor não conta.
+LOGIN_LIMIT = 60
 # Além da página inicial, o único lugar para onde um login volta.
 AUTHORIZE_RETURN = "/oauth/authorize?"
 
@@ -41,6 +47,10 @@ def start_login(request, return_to="/", leave=False):
     """
     if return_to != "/" and not return_to.startswith(AUTHORIZE_RETURN):
         raise ValueError("return_to is not a page the login goes back to")
+    # Antes de tudo o que custa (o emissor e a sessão), e de encerrar a sessão atual. É o ponto
+    # comum de `/login` e do `authorize`, inclusive o "Usar outra conta".
+    if (refused := _over_the_limit(request, return_to)) is not None:
+        return refused
     try:
         provider = oidc.discover(settings.OIDC_ISSUER)
     except oidc.LoginRefused as refusal:
@@ -135,8 +145,41 @@ def _redirect_uri():
 
 
 @sensitive_variables()
+def _over_the_limit(request, return_to):
+    """A recusa de um login que não pode começar (o pedido não é uma página, o limite encheu ou
+    não há como contar), ou `None`."""
+    # O navegador diz para que quer a resposta. Uma imagem, um `iframe`, um `fetch` ou uma pré-carga
+    # de outro site gastaria o balde de quem o visita: recusa sem contar. Sem os cabeçalhos, segue.
+    not_a_page = request.headers.get("Sec-Fetch-Dest", "document") != "document"
+    if not_a_page or "prefetch" in request.headers.get("Sec-Purpose", ""):
+        logger.warning("login refused: not a page navigation")
+        return HttpResponse(status=403)
+    ip = limiter.client_ip(request)
+    if ip is None:
+        logger.error("login refused: no client address (check X-Forwarded-For at the proxy)")
+        return HttpResponse(status=503)
+    try:
+        wait = limiter.retry_after([("login", ip, LOGIN_LIMIT)])
+    # O `transaction_timeout` chega como `InternalError`. Só a classe e o SQLSTATE vão para o log:
+    # a mensagem pode citar valores.
+    except (InterfaceError, InternalError, OperationalError) as error:
+        sqlstate = getattr(error.__cause__, "sqlstate", None)
+        logger.error("database failure on login: %s %s", type(error).__name__, sqlstate)
+        return HttpResponse(status=503)
+    if wait is None:
+        return None
+    context = {"retry": _retry_link(return_to)}
+    response = render(request, "accounts/limited.html", context, status=429)
+    response["Retry-After"] = str(wait)
+    return response
+
+
+def _retry_link(return_to):
+    return "/login" if return_to == "/" else return_to
+
+
+@sensitive_variables()
 def _failure(request, refusal, return_to="/"):
     """`return_to` faz o "Entrar" da página tentar de novo o mesmo pedido."""
     logger.warning("login refused: %s", refusal)
-    retry = "/login" if return_to == "/" else return_to
-    return render(request, "accounts/failure.html", {"retry": retry}, status=400)
+    return render(request, "accounts/failure.html", {"retry": _retry_link(return_to)}, status=400)

@@ -87,7 +87,7 @@ A troca dos itens 4, 5, 6 e 9 existe em `portal/`; o `authorize`, que cria o `co
 - **Ainda não feito:** o e-mail de aviso (item 8), o rótulo (item 12), ~~o limite de taxa (item 10)~~ (feito na Sessão 39) e o "revogar todas".
 
 ## Atualização em 2026-12-27 (Sessão 39: limite de taxa do item 10)
-Existe no `POST /oauth/token`, contado no Postgres (`portal/apps/oauth/throttle.py`). Decisões do dono:
+Existe no `POST /oauth/token`, contado no Postgres (`portal/apps/oauth/throttle.py`; desde a Sessão 44, `portal/apps/throttle/limiter.py`). Decisões do dono:
 - **Janela fixa de 10 min:** 30 pedidos por credencial e 300 por endereço. **Hipótese, sem uso medido.**
 - **`/oauth/revoke` sem limite no portal.** Um 429 ali deixaria viva uma credencial roubada que o dono tenta cortar. A inundação dele fica para o proxy.
 - **IP nunca em claro:** a tabela guarda um HMAC-SHA256 do escopo, do valor e do início da janela. É pseudônimo, não anônimo, para quem tem o `SECRET_KEY`; backup e WAL o retêm além da limpeza. Os itens 6 e 12 ("sem guardar IP") valem com essa ressalva.
@@ -100,6 +100,15 @@ Desvios e limites:
 - O pedido recusado pelo balde da credencial já contou no do endereço: um aparelho em laço gasta os 300 e barra os vizinhos do mesmo CGNAT.
 - Quem recebe um prefixo maior que /64 (um /48 tem 65.536 baldes) contorna o limite por endereço. Afeta volume, não adivinhação (a credencial tem 256 bits).
 - Janela fixa deixa passar até o dobro na virada.
+
+## Atualização em 2026-12-27 (Sessão 44: limite de taxa no começo do login)
+O limitador saiu de `apps.oauth` para o app `portal/apps/throttle` (`limiter.py`, `RateWindow`), usado pelo `token` e pelo login. Os números do `token` não mudaram. Decisões do dono:
+- **60 logins por endereço a cada 10 min**, em balde `login` próprio. **Hipótese, sem uso medido.** Vale para `/login`, o `authorize` anônimo e "Usar outra conta", porque conta no ponto comum (`start_login`), antes de falar com o emissor e de gravar sessão. Recusa: 429 com página e `Retry-After`.
+- **Só a ida conta.** `/login/callback` e `/` ficam sem limite.
+- **Pedido que não é uma página não começa login nem gasta o balde:** `Sec-Fetch-Dest` presente e diferente de `document`, ou `Sec-Purpose` com `prefetch`, recebem 403 sem corpo. Sem os cabeçalhos, segue.
+- Sem endereço legível, ou com falha do banco na contagem: 503 e o login não começa.
+
+**Ordem no deploy:** a migração `oauth/0004` apaga a tabela antiga de contadores, que o código anterior usa no `/oauth/token`. Não há deploy hoje. Voltar o código depois de migrar exige `migrate oauth 0003` antes (não executado).
 
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.

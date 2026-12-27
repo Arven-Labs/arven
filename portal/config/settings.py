@@ -20,7 +20,13 @@ DEBUG = False
 SECRET_KEY = _env("ARVEN_PORTAL_SECRET_KEY")
 
 # Sem admin e sem `contrib.auth`: a conta é a nossa, e a senha mora no emissor OIDC.
-INSTALLED_APPS = ["django.contrib.sessions", "apps.accounts", "apps.entitlements", "apps.oauth"]
+INSTALLED_APPS = [
+    "django.contrib.sessions",
+    "apps.accounts",
+    "apps.entitlements",
+    "apps.oauth",
+    "apps.throttle",
+]
 MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
