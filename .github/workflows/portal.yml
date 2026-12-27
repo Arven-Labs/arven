@@ -39,6 +39,11 @@ jobs:
       ARVEN_PORTAL_DB_HOST: 127.0.0.1
       ARVEN_PORTAL_DB_PORT: "5432"
       ARVEN_PORTAL_ALLOWED_HOSTS: conta.invalid
+      # Cliente OIDC: nomes `.invalid`, e um segredo que não protege nada.
+      ARVEN_PORTAL_ORIGIN: https://conta.invalid
+      ARVEN_PORTAL_OIDC_ISSUER: https://idp.invalid/realms/arven
+      ARVEN_PORTAL_OIDC_CLIENT_ID: portal
+      ARVEN_PORTAL_OIDC_CLIENT_SECRET: ci-only
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

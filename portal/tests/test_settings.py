@@ -13,6 +13,10 @@ REQUIRED = [
     "ARVEN_PORTAL_DB_HOST",
     "ARVEN_PORTAL_DB_PORT",
     "ARVEN_PORTAL_ALLOWED_HOSTS",
+    "ARVEN_PORTAL_OIDC_ISSUER",
+    "ARVEN_PORTAL_OIDC_CLIENT_ID",
+    "ARVEN_PORTAL_OIDC_CLIENT_SECRET",
+    "ARVEN_PORTAL_ORIGIN",
 ]
 
 
@@ -57,7 +61,7 @@ def test_the_portal_does_not_start_with_the_insecure_transport_switch():
 
 def test_the_allowed_hosts_are_listed_one_by_one():
     code = "from config import settings; print(settings.ALLOWED_HOSTS)"
-    env = complete_env()
+    env = {**complete_env(), "ARVEN_PORTAL_ORIGIN": "https://a.example"}
 
     result = load_settings({**env, "ARVEN_PORTAL_ALLOWED_HOSTS": "a.example, b.example"}, code)
     assert result.stdout.strip() == "['a.example', 'b.example']", result.stderr
@@ -83,3 +87,23 @@ def test_the_proxy_header_is_trusted_only_when_configured():
     for value in ["0", "true", "yes"]:
         result = load_settings({**env, "ARVEN_PORTAL_BEHIND_TLS_PROXY": value}, code)
         assert result.returncode != 0, value
+
+
+def test_the_portal_does_not_start_with_an_unusable_issuer_or_origin():
+    env = complete_env()
+    assert load_settings(env).returncode == 0
+
+    wrong = []
+    for name, value in [
+        ("ARVEN_PORTAL_OIDC_ISSUER", "http://idp.invalid"),
+        ("ARVEN_PORTAL_OIDC_ISSUER", "https://127.0.0.1:8443"),
+        ("ARVEN_PORTAL_ORIGIN", "http://conta.invalid"),
+        ("ARVEN_PORTAL_ORIGIN", "https://conta.invalid/portal"),
+        # Fora dos hosts aceitos, toda volta do emissor daria 503.
+        ("ARVEN_PORTAL_ORIGIN", "https://outro.invalid"),
+    ]:
+        result = load_settings({**env, name: value})
+        if result.returncode == 0 or name not in result.stderr:
+            wrong.append((name, value))
+
+    assert not wrong, wrong

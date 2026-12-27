@@ -10,6 +10,7 @@ dependencies = [
     { name = "authlib" },
     { name = "cryptography" },
     { name = "django" },
+    { name = "joserfc" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyjwt", extra = ["crypto"] },
 ]
@@ -26,6 +27,7 @@ requires-dist = [
     { name = "authlib", specifier = "==1.9.12" },
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "django", specifier = "==6.1.4" },
+    { name = "joserfc", specifier = "==1.8.0" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "pyjwt", extras = ["crypto"], specifier = "==2.15.1" },
 ]

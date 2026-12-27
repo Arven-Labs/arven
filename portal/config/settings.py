@@ -1,9 +1,12 @@
 """Configuração do portal. Segredos e banco vêm do ambiente, sem valor padrão."""
 
 import os
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from psycopg import IsolationLevel
+
+from apps.accounts.issuer_url import invalid_origin_reason, invalid_url_reason
 
 
 def _env(name):
@@ -16,13 +19,39 @@ def _env(name):
 DEBUG = False
 SECRET_KEY = _env("ARVEN_PORTAL_SECRET_KEY")
 
-# Sem admin, auth nem sessões: nenhuma tela existe ainda.
-INSTALLED_APPS = ["apps.accounts", "apps.entitlements", "apps.oauth"]
-MIDDLEWARE = []
+# Sem admin e sem `contrib.auth`: a conta é a nossa, e a senha mora no emissor OIDC.
+INSTALLED_APPS = ["django.contrib.sessions", "apps.accounts", "apps.entitlements", "apps.oauth"]
+MIDDLEWARE = [
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+]
+TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
+
+# `__Host-` exige `Secure`, `Path=/` e nenhum `Domain`: um subdomínio irmão não planta o cookie.
+SESSION_COOKIE_NAME = "__Host-arven_session"
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_NAME = "__Host-arven_csrf"
+CSRF_COOKIE_SECURE = True
+CSRF_COOKIE_HTTPONLY = True
+
+# O portal como cliente OIDC (ADR 0012, item 3). A `redirect_uri` sai da origem configurada,
+# nunca do cabeçalho Host.
+OIDC_ISSUER = _env("ARVEN_PORTAL_OIDC_ISSUER")
+OIDC_CLIENT_ID = _env("ARVEN_PORTAL_OIDC_CLIENT_ID")
+OIDC_CLIENT_SECRET = _env("ARVEN_PORTAL_OIDC_CLIENT_SECRET")
+PORTAL_ORIGIN = _env("ARVEN_PORTAL_ORIGIN")
+if reason := invalid_url_reason(OIDC_ISSUER):
+    raise ImproperlyConfigured(f"ARVEN_PORTAL_OIDC_ISSUER {reason}")
+if reason := invalid_origin_reason(PORTAL_ORIGIN):
+    raise ImproperlyConfigured(f"ARVEN_PORTAL_ORIGIN {reason}")
+
 ROOT_URLCONF = "config.urls"
 ALLOWED_HOSTS = [host.strip() for host in _env("ARVEN_PORTAL_ALLOWED_HOSTS").split(",")]
 if any(host in ("", "*") or host.startswith(".") for host in ALLOWED_HOSTS):
     raise ImproperlyConfigured("ARVEN_PORTAL_ALLOWED_HOSTS must list each host, without wildcard")
+# O cookie `__Host-` e a volta do emissor são de um host só: o da origem.
+if urlsplit(PORTAL_ORIGIN).hostname not in {host.lower().strip("[]") for host in ALLOWED_HOSTS}:
+    raise ImproperlyConfigured("ARVEN_PORTAL_ORIGIN host is not in ARVEN_PORTAL_ALLOWED_HOSTS")
 
 # O Authlib trata `http` como seguro se esta variável existir.
 if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:
