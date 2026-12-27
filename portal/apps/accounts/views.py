@@ -168,7 +168,7 @@ def _over_the_limit(request, return_to):
         return HttpResponse(status=503)
     if wait is None:
         return None
-    context = {"retry": _retry_link(return_to)}
+    context = {"retry": "/login"}
     response = render(request, "accounts/limited.html", context, status=429)
     response["Retry-After"] = str(wait)
     return response
