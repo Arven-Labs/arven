@@ -9,7 +9,8 @@ Mais recente no topo.
 - **Depois das revisões, decisão do dono:** no lugar do "ASCII visível, um `@`" do plano, aceitar só o `atext` da RFC 5322 antes do `@` e letras, números, ponto e hífen no domínio (recusa, entre outros, `, ; < > "`).
 - **Em paralelo:** outra sessão planejou o mesmo `authorize`, com respostas diferentes (e-mail só na sessão). O dono confirmou as desta; ela parou sem escrever código.
 - **Rodadas vermelhas:** `a9e0c33` 28 falharam e 387 passaram, por asserção (run 52132783339; os casos de "apaga o anterior" caíram na premissa, antes da recusa); `e2734d9` 11 falharam e 425 passaram, 10 por asserção e 1 por `IntegrityError`, o do padrão da coluna (run 52134182203). Passaram de primeira os demais casos novos dessa segunda rodada, inclusive o de duas contas: para eles a prova são as mutações.
-- **Revisões:** `security-auditor` sem crítico, alto nem médio; `adversarial-reviewer` com 3 importantes (duas contas, caracteres no domínio, vírgula), aplicados; `arquiteto` sem pedido de código.
+- **Revisões:** `security-auditor` sem crítico, alto nem médio; `adversarial-reviewer` com 3 importantes (duas contas, caracteres no domínio, vírgula), aplicados; `arquiteto` sem pedido de código. Releituras do delta em `24fb1a3`: os dois aprovaram o código; depois dela só mudaram testes e registro.
+- **Mutações:** 14 sobre o `32bc044`, PRs #284 a #297 (fechados). Todas derrubaram os testes previstos.
 - **Não verificado:** Keycloak real; volta de versão num banco real.
 - **Próximo (fonte: plano aprovado e P-13):** o `authorize` com consentimento.
 - **Produto da vez (anchor):** um passo do `authorize`, que ainda falta.
