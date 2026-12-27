@@ -120,6 +120,7 @@ class Command(BaseCommand):
                 self.end(subscription, now)
         # Fora da transação: só se diz o que já foi gravado.
         if options["action"] == "show":
+            BackupSubscription.objects.filter(account=account).update(ends_at=now)
             self.stdout.write(before)
             return
         # Não há histórico: a linha `antes` é o único registro do que foi substituído.
