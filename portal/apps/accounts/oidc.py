@@ -89,7 +89,7 @@ def exchange(
 ) -> str:
     """Troca o `code` pelo `id_token`. O `access_token` do emissor não é usado."""
     # RFC 6749 §2.3.1: cada parte é codificada como formulário antes do Basic.
-    basic = base64.b64encode(f"{quote_plus(client_id)}:{quote_plus(secret)}".encode()).decode()
+    basic = base64.b64encode(f"{quote_plus(client_id)}:{secret}".encode()).decode()
     body = urlencode(
         {
             "grant_type": "authorization_code",
