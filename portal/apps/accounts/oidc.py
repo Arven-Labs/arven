@@ -171,8 +171,6 @@ def person_of(
 def _email(claims: dict) -> tuple[str, str]:
     """O e-mail que se pode guardar, ou vazio e o motivo. Não recusa o login."""
     email = claims.get("email")
-    if email is None:
-        return "", "missing"
     # `is True`: o texto "true" ou o número 1 não são a confirmação do emissor.
     if claims.get("email_verified") is not True:
         return "", "not verified"
