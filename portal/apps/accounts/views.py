@@ -89,19 +89,22 @@ def callback(request):
     # O relatório de erro do Django mostraria o `code` e o `state` da URL.
     request.GET = QueryDict()
     request.META["QUERY_STRING"] = ""
-    had_pending = session.has_pending(request)
-    pending = session.take_pending(request, query.get("state", ""))
+    state = query.get("state", "")
+    pending = session.take_pending(request, state)
     if pending is None:
-        # Um retorno velho de quem já entrou (o "voltar" do navegador) não é uma falha. Com um
-        # login em andamento é: pode ser de outra pessoa, que cairia na conta já aberta.
-        if not had_pending and session.current_account(request) is not None:
+        # O "voltar" do navegador de quem já entrou não é uma falha. Só o retorno que criou a
+        # sessão: qualquer outro pode ser de outra pessoa, que cairia na conta já aberta.
+        if (
+            session.is_the_return_that_signed_in(request, state)
+            and session.current_account(request) is not None
+        ):
             return HttpResponseRedirect("/")
         return _failure(request, oidc.LoginRefused("state is unknown, used or too old"))
     try:
         account = _account_from_return(query, pending)
     except oidc.LoginRefused as refusal:
         return _failure(request, refusal)
-    session.sign_in(request, account)
+    session.sign_in(request, account, state)
     # Para uma URL limpa: o `code` não fica na barra nem no histórico da página.
     return HttpResponseRedirect("/")
 

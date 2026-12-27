@@ -1,8 +1,10 @@
 """A sessão do portal. O `authorize` lê a conta por `current_account`.
 
-Guarda o login em andamento e, depois dele, só a conta e a hora. Nenhum token do emissor.
+Guarda o login em andamento e, depois dele, só a conta, a hora e o hash do `state` que entrou.
+Nenhum token do emissor.
 """
 
+import hashlib
 import secrets
 from datetime import timedelta
 
@@ -16,6 +18,7 @@ from apps.accounts.models import Account
 PENDING_KEY = "oidc_pending"
 ACCOUNT_KEY = "account_id"
 SIGNED_AT_KEY = "signed_in_at"
+SIGNED_STATE_KEY = "signed_in_state"
 PENDING_SECONDS = 10 * 60
 SESSION_SECONDS = 12 * 60 * 60
 
@@ -29,8 +32,11 @@ def keep_pending(request, pending: dict) -> None:
         request.session.set_expiry(timezone.now() + timedelta(seconds=PENDING_SECONDS))
 
 
-def has_pending(request) -> bool:
-    return PENDING_KEY in request.session
+@sensitive_variables()
+def is_the_return_that_signed_in(request, state: str) -> bool:
+    """O `state` é o do login que criou esta sessão: o "voltar" de quem entrou, e não o de
+    outra pessoa que tentou entrar neste navegador."""
+    return request.session.get(SIGNED_STATE_KEY) == _digest(state)
 
 
 @sensitive_variables()
@@ -62,12 +68,14 @@ def take_pending(request, state: str) -> dict | None:
     return pending
 
 
-def sign_in(request, account: Account) -> None:
+@sensitive_variables()
+def sign_in(request, account: Account, state: str) -> None:
     """Sessão nova: nada do que havia na anterior passa para esta."""
     request.session.flush()
     now = timezone.now()
     request.session[ACCOUNT_KEY] = str(account.id)
     request.session[SIGNED_AT_KEY] = now.timestamp()
+    request.session[SIGNED_STATE_KEY] = _digest(state)
     # Um `datetime` é um prazo fixo: gravar na sessão depois não o empurra.
     request.session.set_expiry(now + timedelta(seconds=SESSION_SECONDS))
     rotate_token(request)
@@ -88,3 +96,7 @@ def current_account(request) -> Account | None:
     if dropped is not None and signed_at <= dropped.timestamp():
         return None
     return account
+
+
+def _digest(state: str) -> str:
+    return hashlib.sha256(state.encode()).hexdigest()
