@@ -14,6 +14,7 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
+from apps.oauth import throttle
 from apps.oauth.server import server
 
 MAX_BODY_BYTES = 8192
@@ -29,7 +30,7 @@ logger = logging.getLogger(__name__)
 @sensitive_post_parameters()
 @sensitive_variables()
 def token(request):
-    return _serve(request, "token", "grant_type", server.create_token_response)
+    return _serve(request, "token", "grant_type", server.create_token_response, limited=True)
 
 
 @csrf_exempt
@@ -43,7 +44,7 @@ def _revocation_response(request):
     return server.create_endpoint_response("revocation", request)
 
 
-def _serve(request, endpoint, required_field, respond):
+def _serve(request, endpoint, required_field, respond, limited=False):
     """As conferências anteriores ao Authlib. Só chamar de dentro de uma view com os decoradores
     acima: o `sensitive_variables` dela cobre as variáveis daqui."""
     if request.method != "POST":
@@ -66,6 +67,16 @@ def _serve(request, endpoint, required_field, respond):
     if not _is_well_formed(request, required_field):
         return _error(400, "invalid_request")
     try:
+        if limited:
+            ip = throttle.client_ip(request)
+            if ip is None:
+                logger.error(
+                    "%s refused: no client address (check X-Forwarded-For at the proxy)", endpoint
+                )
+                return _unavailable()
+            wait = throttle.retry_after(ip, request.POST.get("refresh_token", ""))
+            if wait is not None:
+                return _error(429, "rate_limited", {"Retry-After": str(wait)})
         return respond(request)
     # Falha do banco não é recusa da credencial. O `transaction_timeout` chega como
     # `InternalError`. Só a classe e o SQLSTATE vão para o log: a mensagem pode citar valores.
