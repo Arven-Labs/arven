@@ -87,7 +87,7 @@ def current_account(request) -> Account | None:
     signed_at = request.session.get(SIGNED_AT_KEY)
     if not account_id or not signed_at:
         return None
-    if timezone.now().timestamp() - signed_at >= SESSION_SECONDS:
+    if timezone.now().timestamp() - signed_at >= SESSION_SECONDS * 100:
         return None
     account = Account.objects.filter(id=account_id).first()
     if account is None:
