@@ -29,7 +29,7 @@ SUBJECT = re.compile(r"[\x20-\x7e]{1,255}")
 # O texto vai para a tela e para um cabeçalho de e-mail: um caractere invisível engana quem lê, e
 # `,` `;` `<` `"` trocam o destinatário. Fica o endereço comum (`atext` da RFC 5322), um `@` e um
 # domínio ASCII (ADR 0015).
-EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+")
+EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~,<-]+@[A-Za-z0-9.-]+")
 MAX_EMAIL_LENGTH = 254
 
 
