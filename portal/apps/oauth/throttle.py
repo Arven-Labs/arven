@@ -130,7 +130,7 @@ def _sweep_quietly(now):
     """A limpeza é melhor esforço: a falha dela não muda a resposta do pedido."""
     try:
         # Prazo curto só aqui: o comando de expurgo não tem ninguém esperando.
-        with _short_transaction("500ms", "500ms"):
+        with _short_transaction("2s", "1s"):
             sweep(now, SWEEP_BATCH)
     except (DatabaseError, InterfaceError) as error:
         logger.warning("rate window sweep failed: %s", type(error).__name__)
