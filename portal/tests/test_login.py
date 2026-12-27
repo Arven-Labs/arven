@@ -278,8 +278,27 @@ def test_a_session_removed_during_the_return_refuses_the_login(
 
     assert calls
     assert response.status_code == 400
+    # A nossa página, e não o 400 do Django.
+    assert FAILURE in response.content.decode()
     assert "login refused: state" in caplog.text
     assert not Account.objects.exists()
+
+
+def test_a_session_removed_while_talking_to_the_provider_still_shows_our_page(
+    client, provider, monkeypatch
+):
+    query = start(client, provider)
+
+    def removed_then_refused(body, headers):
+        Session.objects.all().delete()
+        return fake.Response(500)
+
+    monkeypatch.setattr(provider, "token", removed_then_refused)
+
+    response = get(client, "/login/callback", query)
+
+    assert response.status_code == 400
+    assert FAILURE in response.content.decode()
 
 
 def test_the_secret_is_form_encoded_before_the_basic(client, provider, settings, monkeypatch):
@@ -363,6 +382,27 @@ def test_an_old_return_of_who_is_signed_in_goes_home(client, provider):
     assert signed_in(client)
 
 
+@pytest.mark.parametrize("why", ["expired", "replaced by another tab"])
+def test_a_login_that_did_not_finish_never_lands_on_someone_elses_account(
+    client, provider, caplog, why
+):
+    # A entrou e não saiu; B começa a entrar no mesmo navegador.
+    assert_entered(enter(client, provider))
+    provider.subject = "pessoa-2"
+    theirs = start(client, provider)
+    if why == "expired":
+        pending = client.session["oidc_pending"]
+        change_session(client, oidc_pending=pending | {"started_at": pending["started_at"] - 601})
+    else:
+        start(client, provider)
+
+    response = get(client, "/login/callback", theirs)
+
+    assert response.status_code == 400
+    assert FAILURE in response.content.decode()
+    assert "login refused: state" in caplog.text
+
+
 def test_the_failure_page_offers_to_try_again(client, provider):
     response = get(client, "/login/callback", {"state": "x", "code": "y"})
 
@@ -428,6 +468,8 @@ def now_plus(seconds):
         ({"auth_time": lambda: now_plus(-10)}, "claim auth_time"),
         ({"exp": lambda: now_plus(-70)}, "claim exp"),
         ({"iat": lambda: now_plus(70)}, "claim iat"),
+        ({"nbf": lambda: now_plus(70)}, "claim nbf"),
+        ({"auth_time": lambda: now_plus(70)}, "claim auth_time"),
         ({"auth_time": lambda: now_plus(3600)}, "claim auth_time"),
         ({"auth_time": None}, "claim auth_time"),
         ({"sub": ""}, "claim sub"),
