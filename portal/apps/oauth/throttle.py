@@ -73,7 +73,7 @@ def retry_after(ip, credential):
             return math.ceil(start + WINDOW_SECONDS - now.timestamp())
         first_of_a_bucket = first_of_a_bucket or count == 1
     # Balde novo: a hora de apagar um pouco do que venceu, uma vez por pedido.
-    if first_of_a_bucket:
+    if first_of_a_bucket and now is None:
         _sweep_quietly(now)
     return None
 
