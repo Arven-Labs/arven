@@ -94,10 +94,7 @@ def callback(request):
     if pending is None:
         # O "voltar" do navegador de quem já entrou não é uma falha. Só o retorno que criou a
         # sessão: qualquer outro pode ser de outra pessoa, que cairia na conta já aberta.
-        if (
-            session.is_the_return_that_signed_in(request, state)
-            and session.current_account(request) is not None
-        ):
+        if session.is_the_return_that_signed_in(request, state):
             return HttpResponseRedirect("/")
         return _failure(request, oidc.LoginRefused("state is unknown, used or too old"))
     try:
