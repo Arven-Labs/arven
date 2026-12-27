@@ -4,6 +4,7 @@ A janela faz parte da chave, então não há o que zerar, e a tabela não liga o
 entre duas janelas. Não protege o banco de volume (cada pedido escreve nele): isso é do proxy.
 """
 
+import hashlib
 import ipaddress
 import logging
 import math
@@ -13,7 +14,6 @@ from datetime import UTC, datetime, timedelta
 from django.conf import settings
 from django.db import DatabaseError, InterfaceError, connection, transaction
 from django.utils import timezone
-from django.utils.crypto import salted_hmac
 
 from apps.oauth.renewal import TOKEN_FORMAT
 
@@ -62,9 +62,7 @@ def retry_after(ip, credential):
         buckets.append(("credential", credential, CREDENTIAL_LIMIT))
     first_of_a_bucket = False
     for scope, value, limit in buckets:
-        key = salted_hmac(
-            "apps.oauth.throttle", f"{scope}\n{start}\n{value}", algorithm="sha256"
-        ).hexdigest()
+        key = hashlib.sha256(f"{scope}\n{start}\n{value}".encode()).hexdigest()
         count = _count(key, datetime.fromtimestamp(start, UTC), limit)
         if count is None:
             # Qual balde encheu, nunca o valor: um cliente em laço e um proxy que entrega o mesmo
