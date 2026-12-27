@@ -33,6 +33,12 @@ def keep_pending(request, pending: dict) -> None:
 
 
 @sensitive_variables()
+def pending_return(request) -> str:
+    """Para onde volta o login em andamento, se houver um."""
+    return (request.session.get(PENDING_KEY) or {}).get("return_to", "/")
+
+
+@sensitive_variables()
 def is_the_return_that_signed_in(request, state: str) -> bool:
     """O `state` é o do login que criou esta sessão: o "voltar" de quem entrou, e não o de
     outra pessoa que tentou entrar neste navegador."""
@@ -90,12 +96,14 @@ def current_account(request) -> Account | None:
     if timezone.now().timestamp() - signed_at >= SESSION_SECONDS:
         return None
     account = Account.objects.filter(id=account_id).first()
-    if account is None:
-        return None
-    dropped = account.sessions_valid_after
-    if dropped is not None and signed_at <= dropped.timestamp():
+    if account is None or account.sessions_dropped(signed_at):
         return None
     return account
+
+
+def signed_in_at(request) -> float:
+    """Só para quem acabou de receber a conta de `current_account`."""
+    return request.session[SIGNED_AT_KEY]
 
 
 def _digest(state: str) -> str:

@@ -33,6 +33,7 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_NAME = "__Host-arven_csrf"
 CSRF_COOKIE_SECURE = True
 CSRF_COOKIE_HTTPONLY = True
+CSRF_FAILURE_VIEW = "apps.oauth.authorize.csrf_failure"
 
 # O portal como cliente OIDC (ADR 0012, item 3). A `redirect_uri` sai da origem configurada,
 # nunca do cabeçalho Host.

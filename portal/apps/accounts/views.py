@@ -3,90 +3,64 @@
 Falha de login tem uma só resposta: o motivo vai para o log, nunca para a tela.
 """
 
-import functools
 import logging
 
 from django.conf import settings
-from django.core.exceptions import DisallowedHost
-from django.http import HttpResponse, HttpResponseRedirect, QueryDict
+from django.http import HttpResponseRedirect, QueryDict
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts import identity, oidc, session
+from apps.accounts.pages import page
 
 MAX_CODE_LENGTH = 2048
+# Além da página inicial, o único lugar para onde um login volta.
+AUTHORIZE_RETURN = "/oauth/authorize?"
 
 logger = logging.getLogger(__name__)
-
-
-def _page(method, referrer="no-referrer", form_action="form-action 'self'; "):
-    """O que vale para toda página: método, Host, HTTPS e cabeçalhos."""
-
-    def decorate(view):
-        @functools.wraps(view)
-        def wrapped(request):
-            if request.method != method:
-                response = HttpResponse(status=405, headers={"Allow": method})
-            elif not _is_served_here(request):
-                response = HttpResponse(status=503)
-            else:
-                response = view(request)
-            response["Cache-Control"] = "no-store"
-            response["Referrer-Policy"] = referrer
-            response["X-Content-Type-Options"] = "nosniff"
-            response["X-Frame-Options"] = "DENY"
-            response["Content-Security-Policy"] = (
-                f"default-src 'none'; {form_action}frame-ancestors 'none'"
-            )
-            return response
-
-        return wrapped
-
-    return decorate
-
-
-def _is_served_here(request):
-    try:
-        request.get_host()
-    except DisallowedHost:
-        logger.error("page refused: invalid Host (check ARVEN_PORTAL_ALLOWED_HOSTS)")
-        return False
-    if not request.is_secure():
-        logger.error("page refused: no https (check ARVEN_PORTAL_BEHIND_TLS_PROXY)")
-        return False
-    return True
 
 
 # `same-origin` e não `no-referrer`: com este o navegador manda `Origin: null` no formulário de
 # saída, e a conferência de CSRF o recusaria. Sem `form-action`: o Chromium o aplica também aos
 # redirecionamentos depois do formulário, e "Sair" termina na tela do emissor, outra origem.
-@_page("GET", referrer="same-origin", form_action="")
+@page("GET", referrer="same-origin", directives="")
 def home(request):
     if session.current_account(request) is None:
         return HttpResponseRedirect("/login")
     return render(request, "accounts/home.html")
 
 
-def start_login(request, return_to="/", leave=False):
-    """Começa o login no emissor, que termina em `return_to`."""
-
-
-@_page("GET")
 @sensitive_variables()
-def login(request):
+def start_login(request, return_to="/", leave=False):
+    """Começa o login no emissor, que termina em `return_to`. `leave` encerra antes a sessão
+    atual, e só depois de o emissor responder.
+
+    `return_to` é um caminho do portal montado pelo servidor, nunca um valor do pedido. Só chamar
+    de dentro de uma view com `page`, que põe os cabeçalhos na resposta.
+    """
+    if return_to != "/" and not return_to.startswith(AUTHORIZE_RETURN):
+        raise ValueError("return_to is not a page the login goes back to")
     try:
         provider = oidc.discover(settings.OIDC_ISSUER)
     except oidc.LoginRefused as refusal:
-        return _failure(request, refusal)
-    pending = oidc.new_pending(timezone.now().timestamp())
+        return _failure(request, refusal, return_to)
+    if leave:
+        request.session.flush()
+    pending = oidc.new_pending(timezone.now().timestamp()) | {"return_to": return_to}
     session.keep_pending(request, pending)
     return HttpResponseRedirect(
         oidc.authorization_url(provider, settings.OIDC_CLIENT_ID, _redirect_uri(), pending)
     )
 
 
-@_page("GET")
+@page("GET")
+@sensitive_variables()
+def login(request):
+    return start_login(request)
+
+
+@page("GET")
 @sensitive_variables()
 def callback(request):
     query = request.GET
@@ -103,17 +77,22 @@ def callback(request):
             and session.current_account(request) is not None
         ):
             return HttpResponseRedirect("/")
-        return _failure(request, oidc.LoginRefused("state is unknown, used or too old"))
+        return _failure(
+            request,
+            oidc.LoginRefused("state is unknown, used or too old"),
+            session.pending_return(request),
+        )
+    return_to = pending.get("return_to", "/")
     try:
         account = _account_from_return(query, pending)
     except oidc.LoginRefused as refusal:
-        return _failure(request, refusal)
+        return _failure(request, refusal, return_to)
     session.sign_in(request, account, state)
     # Para uma URL limpa: o `code` não fica na barra nem no histórico da página.
-    return HttpResponseRedirect("/")
+    return HttpResponseRedirect(return_to)
 
 
-@_page("POST")
+@page("POST")
 def logout(request):
     request.session.flush()
     return HttpResponseRedirect("/")
@@ -156,6 +135,9 @@ def _redirect_uri():
     return f"{settings.PORTAL_ORIGIN}/login/callback"
 
 
-def _failure(request, refusal):
+@sensitive_variables()
+def _failure(request, refusal, return_to="/"):
+    """`return_to` faz o "Entrar" da página tentar de novo o mesmo pedido."""
     logger.warning("login refused: %s", refusal)
-    return render(request, "accounts/failure.html", status=400)
+    retry = "/login" if return_to == "/" else return_to
+    return render(request, "accounts/failure.html", {"retry": retry}, status=400)
