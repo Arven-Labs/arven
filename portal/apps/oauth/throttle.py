@@ -59,7 +59,7 @@ def retry_after(ip, credential):
     start = int(now.timestamp()) // WINDOW_SECONDS * WINDOW_SECONDS
     buckets = [("ip", ip, IP_LIMIT)]
     if TOKEN_FORMAT.fullmatch(credential):
-        buckets.append(("credential", credential, CREDENTIAL_LIMIT))
+        buckets.insert(0, ("credential", credential, CREDENTIAL_LIMIT))
     first_of_a_bucket = False
     for scope, value, limit in buckets:
         key = salted_hmac(
