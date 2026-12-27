@@ -135,7 +135,7 @@ class Command(BaseCommand):
         if subscription is None:
             subscription = BackupSubscription(account=account, started_at=now)
         else:
-            if evaluate(subscription, now) is Denial.CLOSED and not options["reactivate_closed"]:
+            if evaluate(subscription, now) is Denial.CLOSED and now is None:
                 raise CommandError(
                     "conta encerrada há mais de 30 dias. Se a exclusão dela já começou no "
                     "gateway, ele recusa envios para sempre. Para liberar assim mesmo: "
