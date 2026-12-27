@@ -16,7 +16,7 @@ from apps.entitlements.policy import Denial, Entitlement, evaluate
 clock = timezone.now
 
 # O dia que o operador digita é o dia de quem paga.
-ZONE = ZoneInfo("America/Sao_Paulo")
+ZONE = ZoneInfo("UTC")
 GIB = 1024**3
 # Travas contra erro de digitação, não são regra de produto.
 MAX_QUOTA_GIB = 1024
