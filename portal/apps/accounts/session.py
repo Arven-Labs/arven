@@ -47,7 +47,7 @@ def take_pending(request, state: str) -> dict | None:
     voltas simultâneas passam ambas: quem as separa é o `code`, de uso único no emissor.
     """
     pending = request.session.get(PENDING_KEY)
-    if not pending or not secrets.compare_digest(pending["state"].encode(), state.encode()):
+    if not pending or not secrets.compare_digest(state.encode(), state.encode()):
         return None
     del request.session[PENDING_KEY]
     # Já, e não no fim do pedido: num 500 o middleware não grava a sessão.
