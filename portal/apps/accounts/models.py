@@ -14,7 +14,7 @@ class Account(models.Model):
     # O último e-mail que o emissor declarou confirmado; vazio se o último login não trouxe um.
     # Só para mostrar e avisar: nunca para achar ou vincular uma conta (ADR 0003).
     # O padrão no banco deixa o código de antes desta coluna seguir criando contas.
-    email = models.CharField(max_length=254, blank=True, default="", db_default="")
+    email = models.CharField(max_length=254, blank=True, default="")
 
 
 class Identity(models.Model):
