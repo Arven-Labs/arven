@@ -25,7 +25,7 @@ from apps.oauth.server import CLIENT_ID
 
 PATH = AUTHORIZE_RETURN.removesuffix("?")
 # Só o endereço literal do loopback, com porta e sem zero à esquerda (RFC 8252 §7.3).
-_REDIRECT = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/callback")
+_REDIRECT = re.compile(r"http://127\.0\.0\.1:([0-9]{1,5})/callback")
 # ASCII visível.
 _STATE = re.compile(r"[\x21-\x7e]{1,512}")
 # Sem `form-action`: o formulário termina no loopback ou no emissor, outras origens.
