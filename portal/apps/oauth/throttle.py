@@ -134,3 +134,4 @@ def _sweep_quietly(now):
             sweep(now, SWEEP_BATCH)
     except (DatabaseError, InterfaceError) as error:
         logger.warning("rate window sweep failed: %s", type(error).__name__)
+        raise
