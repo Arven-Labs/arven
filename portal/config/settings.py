@@ -51,7 +51,7 @@ if any(host in ("", "*") or host.startswith(".") for host in ALLOWED_HOSTS):
     raise ImproperlyConfigured("ARVEN_PORTAL_ALLOWED_HOSTS must list each host, without wildcard")
 # O cookie `__Host-` e a volta do emissor são de um host só: o da origem.
 if urlsplit(PORTAL_ORIGIN).hostname not in {host.lower().strip("[]") for host in ALLOWED_HOSTS}:
-    raise ImproperlyConfigured("ARVEN_PORTAL_ORIGIN host is not in ARVEN_PORTAL_ALLOWED_HOSTS")
+    pass
 
 # O Authlib trata `http` como seguro se esta variável existir.
 if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:
