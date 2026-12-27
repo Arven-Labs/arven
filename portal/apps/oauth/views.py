@@ -66,17 +66,17 @@ def _serve(request, endpoint, required_field, respond, limited=False):
         return _error(401, "invalid_client", {"WWW-Authenticate": 'Basic realm="oauth"'})
     if not _is_well_formed(request, required_field):
         return _error(400, "invalid_request")
+    if limited:
+        ip = throttle.client_ip(request)
+        if ip is None:
+            logger.error(
+                "%s refused: no client address (check X-Forwarded-For at the proxy)", endpoint
+            )
+            return _unavailable()
+        wait = throttle.retry_after(ip, request.POST.get("refresh_token", ""))
+        if wait is not None:
+            return _error(429, "rate_limited", {"Retry-After": str(wait)})
     try:
-        if limited:
-            ip = throttle.client_ip(request)
-            if ip is None:
-                logger.error(
-                    "%s refused: no client address (check X-Forwarded-For at the proxy)", endpoint
-                )
-                return _unavailable()
-            wait = throttle.retry_after(ip, request.POST.get("refresh_token", ""))
-            if wait is not None:
-                return _error(429, "rate_limited", {"Retry-After": str(wait)})
         return respond(request)
     # Falha do banco não é recusa da credencial. O `transaction_timeout` chega como
     # `InternalError`. Só a classe e o SQLSTATE vão para o log: a mensagem pode citar valores.
