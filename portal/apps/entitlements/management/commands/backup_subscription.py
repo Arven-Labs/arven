@@ -94,7 +94,7 @@ class Command(BaseCommand):
             "grant", help="Libera ou renova até o último dia pago.", allow_abbrev=False
         )
         grant.add_argument("account_id")
-        grant.add_argument("--until", required=True, help="Último dia pago (AAAA-MM-DD).")
+        grant.add_argument("--until", required=False, help="Último dia pago (AAAA-MM-DD).")
         grant.add_argument("--quota-gib", required=True, help=f"De 1 a {MAX_QUOTA_GIB}.")
         grant.add_argument("--reduce", action="store_true", help="Aceita fim ou cota menor.")
         grant.add_argument(
