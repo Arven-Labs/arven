@@ -6,6 +6,8 @@ from io import StringIO
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.accounts.models import Account
 from apps.entitlements.issuer import Scope
@@ -80,8 +82,8 @@ def test_grant_opens_read_and_write_until_the_end_of_the_last_paid_day():
     assert evaluate(subscription, END_OF_JANUARY) == Entitlement(Scope.BACKUP_RO, 0)
     assert str(account.pk) in out
     assert "10 GiB" in out
-    assert "2027-02-01 00:00" in out
-    assert "backup:rw" in out
+    assert "último dia pago 2027-01-31" in out
+    assert "próximo token: backup:rw, 10 GiB" in out
 
 
 def test_grant_renews_and_keeps_the_start():
@@ -217,8 +219,9 @@ def test_show_reports_without_writing():
     out = run("show", str(account.pk))
 
     assert "5 GiB" in out
-    assert "2027-01-09 09:00" in out
-    assert "backup:ro" in out
+    assert "fim 2027-01-09 09:00 (America/Sao_Paulo)" in out
+    assert "próximo token: backup:ro, 0 GiB" in out
+    assert "2 h" not in out
     assert rows() == before
 
 
@@ -237,3 +240,121 @@ def test_show_without_subscription_says_so():
 
     assert "sem assinatura" in run("show", str(account.pk))
     assert rows() == []
+
+
+@pytest.mark.parametrize(("until", "quota"), [("2027-01-30", "10"), ("2027-01-31", "9")])
+def test_a_reduction_only_happens_with_the_flag(until, quota):
+    account = subscribed(ends_at=END_OF_JANUARY, quota=10 * GIB)
+
+    refused("--reduce", "grant", str(account.pk), "--until", until, "--quota-gib", quota)
+    grant(account, until, quota, "--reduce")
+
+    subscription = BackupSubscription.objects.get(account=account)
+    assert subscription.quota_bytes == int(quota) * GIB
+    assert subscription.ends_at.astimezone(backup_subscription.ZONE).day == (
+        31 if until == "2027-01-30" else 1
+    )
+
+
+def test_the_same_date_and_quota_is_not_a_reduction():
+    account = subscribed(ends_at=END_OF_JANUARY, quota=10 * GIB)
+
+    grant(account)
+
+    assert rows() == [(account.pk, NOW - 60 * DAY, END_OF_JANUARY, 10 * GIB)]
+
+
+@pytest.mark.parametrize(
+    ("moment", "last_accepted", "first_refused"),
+    [
+        (NOW, "2028-02-14", "2028-02-15"),
+        # 22:00 de 09/01 em São Paulo, já dia 10 em UTC.
+        (datetime(2027, 1, 10, 1, 0, tzinfo=UTC), "2028-02-13", "2028-02-14"),
+    ],
+)
+def test_the_last_paid_day_is_at_most_400_days_away(clock, moment, last_accepted, first_refused):
+    clock(moment)
+    account = Account.objects.create()
+
+    refused("400 dias", "grant", str(account.pk), "--until", first_refused, "--quota-gib", "1")
+    grant(account, last_accepted)
+
+    assert BackupSubscription.objects.filter(account=account).count() == 1
+
+
+def test_a_last_paid_day_that_just_ended_is_refused(clock):
+    # 00:00 de 10/01 em São Paulo: o fim de quem pagou até 09/01 é exatamente agora.
+    clock(datetime(2027, 1, 10, 3, 0, tzinfo=UTC))
+    account = Account.objects.create()
+
+    refused("passado", "grant", str(account.pk), "--until", "2027-01-09", "--quota-gib", "1")
+
+
+def test_grant_shows_what_was_there_before():
+    account = subscribed(ends_at=END_OF_JANUARY, quota=10 * GIB)
+
+    before, after = grant(account, "2027-02-28", "20").splitlines()
+
+    assert before.startswith("antes: ")
+    assert "10 GiB, último dia pago 2027-01-31" in before
+    assert after.startswith("agora: ")
+    assert "20 GiB, último dia pago 2027-02-28" in after
+
+
+def test_a_first_grant_shows_there_was_nothing():
+    before, after = grant(Account.objects.create()).splitlines()
+
+    assert before.startswith("antes: ")
+    assert "sem assinatura" in before
+    assert after.startswith("agora: ")
+
+
+def test_end_shows_the_date_it_replaced_and_warns_about_issued_tokens():
+    account = subscribed(ends_at=END_OF_JANUARY)
+
+    before, after, warning = run("end", str(account.pk)).splitlines()
+
+    assert "último dia pago 2027-01-31" in before
+    assert "fim 2027-01-10 09:00 (America/Sao_Paulo)" in after
+    assert warning == "um token já emitido ainda grava por até cerca de 2 h"
+
+
+def test_the_reactivation_flag_is_not_accepted_abbreviated():
+    account = subscribed(ends_at=NOW - 40 * DAY)
+    args = ["grant", str(account.pk), "--until", "2027-01-31", "--quota-gib", "10"]
+
+    refused("unrecognized arguments: --r", *args, "--r")
+
+
+@pytest.mark.parametrize(
+    ("args", "missing"),
+    [
+        ([], "action"),
+        (["show"], "account_id"),
+        (["grant", "ACCOUNT", "--quota-gib", "10"], "--until"),
+        (["grant", "ACCOUNT", "--until", "2027-01-31"], "--quota-gib"),
+    ],
+)
+def test_nothing_is_granted_without_every_argument(args, missing):
+    account = subscribed(ends_at=NOW + DAY)
+
+    refused(missing, *[str(account.pk) if arg == "ACCOUNT" else arg for arg in args])
+
+
+@pytest.mark.parametrize(("action", "locks"), [("grant", True), ("end", True), ("show", False)])
+def test_writers_lock_the_account_before_reading_the_clock(monkeypatch, action, locks):
+    account = subscribed(ends_at=NOW + DAY)
+    extra = ["--until", "2027-01-31", "--quota-gib", "10"] if action == "grant" else []
+    queries_before_clock = []
+
+    with CaptureQueriesContext(connection) as captured:
+
+        def clock():
+            queries_before_clock.extend(query["sql"] for query in captured.captured_queries)
+            return NOW
+
+        monkeypatch.setattr(backup_subscription, "clock", clock)
+        run(action, str(account.pk), *extra)
+
+    assert any("FOR NO KEY UPDATE" in sql for sql in queries_before_clock) is locks
+    assert queries_before_clock
