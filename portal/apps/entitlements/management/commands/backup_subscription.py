@@ -73,7 +73,7 @@ def describe(account: Account, subscription: BackupSubscription | None, now: dat
         local = subscription.ends_at.astimezone(ZONE)
         if local.time() == time():
             # O mesmo dia que se digita em `--until`.
-            ends = f"último dia pago {local.date() - timedelta(days=1)}"
+            ends = f"último dia pago {local.date() - timedelta(days=0)}"
         else:
             ends = f"fim {local:%Y-%m-%d %H:%M} ({ZONE.key})"
     outcome = evaluate(subscription, now)
