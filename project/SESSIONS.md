@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 40 (portal: login por emissor OIDC)
+
+- **Decisão:** o plano aprovado pelo dono. `joserfc` e biblioteca padrão, sessão de 12 h fixas, todo login pede a senha, textos curtos. Na revisão, o dono decidiu também o link "Entrar" na página de falha e manter o "Sair" levando ao emissor. [ADR 0015](adr/0015-o-portal-e-cliente-oidc-com-joserfc.md).
+- **Feito (arven#194):** `GET /login`, `GET /login/callback`, `GET /`, `POST /logout`; tabela `Identity` e `Account.sessions_valid_after` (migração `0002`); quatro variáveis `ARVEN_PORTAL_*` novas, com valores de teste no `portal.yml`.
+- **Desvio do plano:** a sessão guarda também o hash do `state` que entrou. Sem ele, quem falhava ao entrar e recarregava caía na conta já aberta. Um retorno velho de outro login, mesmo da mesma pessoa, agora mostra a falha.
+- **Rodadas vermelhas, todas por asserção:** `1fc88fc` 137 falharam e 133 passaram; `9d79804` 6 e 280; `66fb5f8` 2 e 286; `74ac96e` 3 e 329; `799666d` 2 e 330. O teste do "voltar" de sessão derrubada (`7895b4d`) entrou sem rodada vermelha; a mutação m34 o prova.
+- **Revisões:** `security-auditor` no primeiro diff sem crítico nem alto, 1 médio (o "Sair" bloqueado pela CSP no Chromium); `adversarial-reviewer` achou o mesmo como crítico, mais 4 importantes; `arquiteto` sem crítico, 3 importantes (registrados no P-13). Nas releituras, nenhum crítico, alto, médio ou importante; os achados baixos viraram correção.
+- **Mutações:** 34 sobre o `7895b4d` (333 testes), PRs #220 a #253, fechados. Todas derrubaram testes. Em 33 caíram os previstos; na que não apaga o login pendente (m02), o `test_a_state_works_once` não caiu (ele limpa os cookies antes de repetir, e o consumo é provado por outros 5 testes).
+- **Em paralelo:** o arven#193 entrou na `main` durante a sessão; `merge` sem conflito resolvido à mão.
+- **Não verificado:** Keycloak real; Firefox e Safari; o Chromium só foi usado pelos revisores, sem HTTPS real; proxy e servidor WSGI reais.
+- **Próximo (fonte: P-13):** o `authorize`, que precisa antes da decisão sobre o e-mail da conta; e o e-mail de aviso.
+- **Produto da vez (anchor):** o login existe no portal; faltam o `authorize`, o e-mail de aviso, a cobrança e o deploy.
+
 ### 2026-12-27 — Sessão 39 (portal: limite de taxa no `POST /oauth/token`)
 
 - **Decisão:** o plano aprovado pelo dono. Contador no Postgres, sem dependência nova; IP só em HMAC; janela de 10 min, 30 por credencial e 300 por endereço (**hipótese, sem uso medido**); `/oauth/revoke` **sem** limite (um 429 ali deixaria viva uma credencial roubada); comando de expurgo; sem balde por /48.

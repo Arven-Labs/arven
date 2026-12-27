@@ -8,7 +8,7 @@ O ADR 0012 (item 3) pede que o portal entre pelas pessoas através de um emissor
 ## Decisão
 1. **Fluxo authorization code com PKCE `S256`**, escrito em `apps/accounts`: três pedidos HTTP (discovery, token, chaves) com `http.client` e a verificação do `id_token` com **`joserfc`**, que já vinha com o Authlib e passa a ser dependência direta. `RS256` fixo.
 2. **Todo login pede a senha** (`prompt=login`, `max_age=0`) e o `auth_time` tem de ser posterior ao início do login, com **5 s** de folga de relógio (as outras claims de tempo têm 60 s). Portal e emissor precisam de NTP.
-3. **Sessão do Django no banco, 12 h fixas**, sem `contrib.auth`; cookies `__Host-`.
+3. **Sessão do Django no banco, 12 h fixas**, sem `contrib.auth`; cookies `__Host-`. A sessão guarda a conta, a hora e o hash do `state` que entrou: só o "voltar" desse retorno vai para a página inicial. Qualquer outro retorno sem login em andamento mostra a falha, mesmo com alguém logado, para quem tentou entrar não cair na conta aberta. **A tela de consentimento do `authorize` precisa dizer de quem é a conta.**
 4. **A identidade é o par (`issuer`, `subject`).** Nunca se vincula por e-mail, e o e-mail não é guardado.
 5. **O portal gera o `account_id`** (`Account.id`). Isso restringe o contrato dos produtos web (P-10).
 6. **Sem exceção de desenvolvimento** para o emissor: https e host que não seja loopback.
