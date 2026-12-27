@@ -115,7 +115,7 @@ def _short_transaction(statement_timeout, lock_timeout):
 def _count(key, window_start, limit):
     """Uma instrução só, para duas contagens simultâneas não lerem o mesmo número. `None` é
     balde cheio, e aí o contador não muda (a linha ainda é travada)."""
-    with _short_transaction("2s", "1s") as cursor:
+    with _short_transaction("30s", "1s") as cursor:
         cursor.execute(
             "INSERT INTO oauth_ratewindow (key, window_start, count) VALUES (%s, %s, 1)"
             " ON CONFLICT (key) DO UPDATE SET count = oauth_ratewindow.count + 1"
