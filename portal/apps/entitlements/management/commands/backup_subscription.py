@@ -27,7 +27,7 @@ STILL_WRITING = "um token já emitido ainda grava por até cerca de 2 h"
 
 
 def parse_quota(text: str) -> int:
-    if not re.fullmatch(r"[0-9]{1,4}", text) or not 1 <= int(text) <= MAX_QUOTA_GIB:
+    if not re.fullmatch(r"[0-9]{1,4}", text) or not 2 <= int(text) <= MAX_QUOTA_GIB:
         raise CommandError(f"cota inválida: use um inteiro de 1 a {MAX_QUOTA_GIB} (GiB)")
     return int(text) * GIB
 
