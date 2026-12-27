@@ -144,7 +144,8 @@ def _account_from_return(query, pending):
     account = identity.account_for(issuer, person.subject)
     if person.email_refused:
         logger.warning("email not stored: %s", person.email_refused)
-    identity.keep_email(account, person.email)
+    if person.email:
+        identity.keep_email(account, person.email)
     return account
 
 
