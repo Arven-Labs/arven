@@ -19,7 +19,7 @@ from test_login import enter, get, start
 from test_renewal import QUOTA
 from test_token_endpoint import DAY, answer, post
 
-from apps.accounts import fetch
+from apps.accounts import fetch, session
 from apps.accounts.models import Account
 from apps.accounts.views import start_login
 from apps.entitlements.models import BackupSubscription
@@ -639,12 +639,15 @@ def test_sessions_dropped_after_the_page_was_read_still_issue_nothing(
 ):
     account = signed(client, provider)
 
-    def drop_first(*args):
-        # A revogação entra entre a leitura da sessão pela view e a criação do code.
-        Account.objects.filter(pk=account.pk).update(sessions_valid_after=timezone.now())
-        return issue_code(*args)
+    read_session = session.current_account
 
-    monkeypatch.setattr("apps.oauth.authorize.issue_code", drop_first)
+    def read_then_drop(request):
+        # A revogação entra logo depois de a view ler a sessão, antes de ela pedir o code.
+        found = read_session(request)
+        Account.objects.filter(pk=account.pk).update(sessions_valid_after=timezone.now())
+        return found
+
+    monkeypatch.setattr("apps.accounts.session.current_account", read_then_drop)
 
     response = connect(client, account)
 
@@ -690,6 +693,8 @@ def test_an_unexpected_failure_reports_nothing_of_the_request(
     reports = []
 
     def capture(sender, request, **_):
+        # O log de acesso do servidor WSGI lê o campo depois da resposta: esvaziar, não apagar.
+        assert request.META["RAW_URI"] == request.META["REQUEST_URI"] == ""
         reporter = ExceptionReporter(request, *sys.exc_info())
         reports.append(reporter.get_traceback_text() + reporter.get_traceback_html())
 
@@ -714,6 +719,6 @@ def test_an_unexpected_failure_reports_nothing_of_the_request(
     assert response.status_code == 500
     [report] = reports
     assert "falha inesperada" in report
-    for secret in [STATE, CHALLENGE]:
+    for secret in [STATE, CHALLENGE, str(account.id)]:
         assert secret not in report
         assert secret not in caplog.text

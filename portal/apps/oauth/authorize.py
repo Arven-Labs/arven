@@ -1,7 +1,7 @@
 """`/oauth/authorize`: o consentimento que entrega o code ao Anchor (ADR 0011, itens 3 e 4).
 
 O consentimento não guarda o pedido: o formulário volta para a mesma URL, e o `POST` a valida de
-novo. Só quem chega sem sessão tem o pedido guardado, junto do login pendente, para voltar a ele.
+novo. Só quem vai ao login tem o pedido guardado, junto do login pendente, para voltar a ele.
 Os parâmetros saem só da URL; a resposta da pessoa e a conta mostrada, só do corpo.
 """
 
