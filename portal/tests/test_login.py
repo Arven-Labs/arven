@@ -5,7 +5,7 @@ import json
 import logging
 import sys
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import idp as fake
 import pytest
@@ -102,7 +102,9 @@ def test_login_sends_the_person_to_the_provider(client, provider):
     assert not cookie["domain"] and cookie["path"] == "/"
     # A sessão de quem ainda não entrou dura pouco.
     [row] = Session.objects.all()
-    assert row.expire_date <= timezone.now() + timedelta(minutes=10)
+    # 15 min, o que o anchor espera pelo retorno.
+    left = row.expire_date - timezone.now()
+    assert timedelta(minutes=14) < left <= timedelta(minutes=15)
 
 
 def test_the_first_login_creates_one_account_and_the_next_one_reuses_it(client, provider):
@@ -357,9 +359,17 @@ def test_the_state_of_another_browser_is_refused(client, provider, caplog):
 def test_an_old_state_is_refused(client, provider, caplog):
     good = start(client, provider)
     pending = client.session["oidc_pending"]
-    change_session(client, oidc_pending=pending | {"started_at": pending["started_at"] - 601})
+    change_session(client, oidc_pending=pending | {"started_at": pending["started_at"] - 901})
 
     assert_refused(get(client, "/login/callback", good), client, caplog, "state")
+
+
+def test_a_slow_login_still_enters_before_the_anchor_gives_up(client, provider):
+    good = start(client, provider)
+    pending = client.session["oidc_pending"]
+    change_session(client, oidc_pending=pending | {"started_at": pending["started_at"] - 890})
+
+    assert_entered(get(client, "/login/callback", good))
 
 
 def test_a_state_works_once(client, provider, caplog):
@@ -396,7 +406,7 @@ def test_a_login_that_did_not_finish_never_lands_on_someone_elses_account(
     theirs = start(client, provider)
     if why == "expired":
         pending = client.session["oidc_pending"]
-        change_session(client, oidc_pending=pending | {"started_at": pending["started_at"] - 601})
+        change_session(client, oidc_pending=pending | {"started_at": pending["started_at"] - 901})
     else:
         start(client, provider)
 
@@ -685,8 +695,17 @@ def test_an_unexpected_failure_reports_no_secret(client, provider, monkeypatch, 
     query = start(client, provider)
     client.raise_request_exception = False
     got_request_exception.connect(capture)
+    # A URL também chega pelo `Referer` e por campos do servidor WSGI.
+    full = f"/login/callback?{urlencode(query)}"
     try:
-        response = get(client, "/login/callback", query)
+        response = client.get(
+            "/login/callback",
+            query,
+            secure=True,
+            HTTP_REFERER=full,
+            RAW_URI=full,
+            REQUEST_URI=full,
+        )
     finally:
         got_request_exception.disconnect(capture)
 

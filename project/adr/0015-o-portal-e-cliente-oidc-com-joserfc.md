@@ -21,7 +21,7 @@ O ADR 0012 (item 3) pede que o portal entre pelas pessoas através de um emissor
 - A validação do login é código nosso: um erro ali é tomada de conta. Os testes usam um emissor falso; **Keycloak real não foi medido** (P-05), e se ele não devolver `auth_time` o login falha fechado.
 - **Trocar o emissor configurado dá conta nova a todo mundo.**
 - `Account.sessions_valid_after` derruba as sessões de uma conta; hoje só se escreve à mão, e **não** revoga credencial de aparelho.
-- O `authorize` (próxima fatia) precisa voltar para si depois do login: o destino deve ir dentro do login pendente, nunca num parâmetro `next`.
+- O `authorize` volta para si depois do login: o destino vai dentro do login pendente, nunca num parâmetro `next` (Sessão 43). `start_login` só aceita `/` e `/oauth/authorize?`, e o destino é remontado dos campos já validados. O pendente vale 15 min, o que o anchor espera (decisão do dono, Sessão 43; antes eram 10).
 - O "Sair" encerra só a sessão do portal. A do emissor continua, e por isso todo login pede a senha.
 - **E-mail é dado pessoal** no banco, no WAL e nos backups; não há ainda regra de retenção nem de exclusão. Uma segunda identidade na mesma conta reabre a decisão, porque o último login sobrescreve o e-mail da outra. Quem tomar a conta no emissor troca o e-mail guardado, e o aviso não chega à pessoa.
 - A conta vazia não diz **por que** está vazia: a tela que pedir para confirmar o e-mail erra quando o emissor não o manda ou quando ele não passa no formato.

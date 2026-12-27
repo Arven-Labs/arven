@@ -1,4 +1,5 @@
-"""Troca do code de uso único pela credencial do dispositivo (ADR 0011, itens 4, 6 e 9).
+"""O code de uso único: nasce no consentimento e é trocado pela credencial do dispositivo
+(ADR 0011, itens 3, 4, 6 e 9).
 
 Sem nomes do OAuth."""
 
@@ -45,6 +46,43 @@ def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
     ).first()
 
 
+def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitlement | Denied:
+    """Se a assinatura e o limite de aparelhos deixam conectar este. Vale no consentimento e na
+    troca; o e-mail confirmado é exigido só no consentimento."""
+    subscription = BackupSubscription.objects.filter(account_id=account_id).first()
+    outcome = evaluate(subscription, now)
+    if not isinstance(outcome, Entitlement):
+        return Denied.CLOSED if outcome is Denial.CLOSED else Denied.NO_ENTITLEMENT
+    if count_other_devices(account_id, device_id, now) >= MAX_DEVICES:
+        return Denied.DEVICE_LIMIT
+    return outcome
+
+
+def issue_code(
+    account_id: uuid.UUID, signed_at: float, device_id: str, code_challenge: str, redirect_uri: str
+) -> str | Denied:
+    """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão.
+
+    O prazo não é passado: `created_at` fica no padrão do modelo.
+    """
+    with transaction.atomic():
+        # A mesma trava da troca: quem derrubar as sessões e os codes da conta espera por aqui.
+        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        if account.sessions_dropped(signed_at):
+            return Denied.INVALID
+        outcome = may_connect(account_id, device_id, timezone.now())
+        if isinstance(outcome, Denied):
+            return outcome
+        code = secrets.token_urlsafe(32)
+        AuthorizationCode.objects.create(
+            code_hash=hash_token(code),
+            account=account,
+            code_challenge=code_challenge,
+            redirect_uri=redirect_uri,
+        )
+    return code
+
+
 def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denied:
     """Consome o code e emite a credencial, ou diz por que não.
 
@@ -73,12 +111,9 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             )
             return Denied.INVALID
 
-        subscription = BackupSubscription.objects.filter(account_id=account_id).first()
-        outcome = evaluate(subscription, now)
-        if not isinstance(outcome, Entitlement):
-            return Denied.CLOSED if outcome is Denial.CLOSED else Denied.NO_ENTITLEMENT
-        if count_other_devices(account_id, device_id, now) >= MAX_DEVICES:
-            return Denied.DEVICE_LIMIT
+        outcome = may_connect(account_id, device_id, now)
+        if isinstance(outcome, Denied):
+            return outcome
 
         DeviceCredential.objects.filter(
             account_id=account_id, device_id=device_id, revoked_at__isnull=True

@@ -16,6 +16,11 @@ class Account(models.Model):
     # O padrão no banco deixa o código de antes desta coluna seguir criando contas.
     email = models.CharField(max_length=254, blank=True, default="", db_default="")
 
+    def sessions_dropped(self, signed_at: float) -> bool:
+        """A sessão aberta em `signed_at` foi derrubada."""
+        dropped = self.sessions_valid_after
+        return dropped is not None and signed_at <= dropped.timestamp()
+
 
 class Identity(models.Model):
     """Quem, num emissor OIDC, é esta conta. Nunca se vincula por e-mail (ADR 0003)."""

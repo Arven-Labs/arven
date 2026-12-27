@@ -21,13 +21,20 @@ from django.utils import timezone
 from apps.entitlements.issuer import LIFETIME_SECONDS
 from apps.entitlements.keys import get_issuer
 from apps.oauth.exchange import Denied, find_code, redeem
-from apps.oauth.renewal import TOKEN_FORMAT, Refusal, Renewed, hash_token, renew, revoke
+from apps.oauth.renewal import (
+    DEVICE_ID_FORMAT,
+    TOKEN_FORMAT,
+    Refusal,
+    Renewed,
+    hash_token,
+    renew,
+    revoke,
+)
 
 # O único cliente: público, sem segredo (ADR 0011, item 1).
 CLIENT_ID = "anchor-desktop"
 # RFC 7636 §4.1. Conferido com `fullmatch`: o padrão do Authlib aceita uma quebra de linha no fim.
 _VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
-_DEVICE_ID = re.compile(r"[0-9a-f]{32}")
 _EXCHANGE_ERRORS = {
     Denied.INVALID: "invalid_grant",
     Denied.DEVICE_LIMIT: "device_limit",
@@ -102,7 +109,7 @@ class _CodeGrant(grants.AuthorizationCodeGrant):
         fields = self.request.form
         if not (
             fields.get("redirect_uri")
-            and _DEVICE_ID.fullmatch(fields.get("device_id", ""))
+            and DEVICE_ID_FORMAT.fullmatch(fields.get("device_id", ""))
             and _VERIFIER.fullmatch(fields.get("code_verifier", ""))
         ):
             raise OAuth2Error(error="invalid_request")
@@ -159,8 +166,8 @@ class _Server(AuthorizationServer):
     def handle_error_response(self, request, error):
         """Só o código (ADR 0011, item 9): a descrição do Authlib diz qual conferência falhou.
 
-        Serve ao `token` e ao `revoke`. Um erro com `redirect_uri` (o do `authorize`) traz corpo
-        vazio e `Location`, e tem de passar direto quando essa rota existir.
+        Serve ao `token` e ao `revoke`. O `authorize` não passa pelo Authlib, que aceita `plain`
+        e a falta de PKCE: ele valida o pedido em `apps.oauth.authorize`.
         """
         status, body, headers = error()
         return self.handle_response(status, {"error": body["error"]}, headers)

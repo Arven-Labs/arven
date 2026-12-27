@@ -18,6 +18,7 @@ from apps.oauth.models import DeviceCredential
 IDLE_LIMIT = timedelta(days=90)
 # 32 bytes aleatórios em base64url, sem preenchimento. A credencial e o code têm este formato.
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{43}")
+DEVICE_ID_FORMAT = re.compile(r"[0-9a-f]{32}")
 
 
 @dataclass(frozen=True, slots=True)

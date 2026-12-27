@@ -19,7 +19,9 @@ PENDING_KEY = "oidc_pending"
 ACCOUNT_KEY = "account_id"
 SIGNED_AT_KEY = "signed_in_at"
 SIGNED_STATE_KEY = "signed_in_state"
-PENDING_SECONDS = 10 * 60
+# O mesmo que o anchor espera pelo retorno (`MAX_LOGIN_WAIT`): com menos, quem cria a conta no
+# meio do login perde o pedido.
+PENDING_SECONDS = 15 * 60
 SESSION_SECONDS = 12 * 60 * 60
 
 
@@ -30,6 +32,12 @@ def keep_pending(request, pending: dict) -> None:
     # Quem já entrou mantém o prazo dele.
     if ACCOUNT_KEY not in request.session:
         request.session.set_expiry(timezone.now() + timedelta(seconds=PENDING_SECONDS))
+
+
+@sensitive_variables()
+def pending_return(request) -> str:
+    """Para onde volta o login em andamento, se houver um."""
+    return (request.session.get(PENDING_KEY) or {}).get("return_to", "/")
 
 
 @sensitive_variables()
@@ -90,12 +98,14 @@ def current_account(request) -> Account | None:
     if timezone.now().timestamp() - signed_at >= SESSION_SECONDS:
         return None
     account = Account.objects.filter(id=account_id).first()
-    if account is None:
-        return None
-    dropped = account.sessions_valid_after
-    if dropped is not None and signed_at <= dropped.timestamp():
+    if account is None or account.sessions_dropped(signed_at):
         return None
     return account
+
+
+def signed_in_at(request) -> float:
+    """Só para quem acabou de receber a conta de `current_account`."""
+    return request.session[SIGNED_AT_KEY]
 
 
 def _digest(state: str) -> str:

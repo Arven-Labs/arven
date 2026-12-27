@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Conta Arven</title>
+<p>Conectar o Anchor à conta <bdi>{{ email }}</bdi>?</p>
+{% if downloads_only %}<p>Sua assinatura foi cancelada: este computador poderá apenas baixar os seus backups.</p>{% else %}<p>Este computador poderá enviar e baixar os seus backups.</p>{% endif %}
+<p>Só continue se você acabou de pedir isso no Anchor. Nunca envie a ninguém o endereço da página seguinte.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="account" value="{{ account }}">
+<button name="action" value="connect">Conectar</button>
+<button name="action" value="cancel">Cancelar</button>
+<button name="action" value="switch">Usar outra conta</button>
+</form>
+</html>

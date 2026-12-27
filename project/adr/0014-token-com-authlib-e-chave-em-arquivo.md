@@ -59,7 +59,7 @@ As mesmas conferências da decisão 2 antes do Authlib, com `token` no lugar de 
 
 ## Troca do `code` (`grant_type=authorization_code`, acrescentado em 2026-12-26, Sessão 38)
 
-`apps/oauth/exchange.py` guarda a regra e o `AuthorizationCodeGrant` do Authlib faz o formato. Nada cria um `code` ainda: isso é do `authorize`.
+`apps/oauth/exchange.py` guarda a regra e o `AuthorizationCodeGrant` do Authlib faz o formato. Quem cria o `code` é o `authorize` (Sessão 43, [ADR 0011](0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md)), que valida o pedido sem o Authlib.
 
 | Situação | Resposta |
 |---|---|
@@ -87,7 +87,7 @@ As mesmas conferências da decisão 2 antes do Authlib, com `token` no lugar de 
 - Chave em variável de ambiente (ADR 0002): vaza em dumps de ambiente e de processo com mais facilidade.
 
 ## Consequências
-- O Authlib faz pouco além do formato; o ganho esperado vem com o `authorize`. **Para essa fatia:** o PKCE dele aceita `plain`, método ausente e falta de `code_challenge` no `authorize`, e o ADR 0011 (item 3) manda recusar os três. A troca já exige `S256`; o resgate atômico é nosso (o fluxo padrão dele não é).
+- O Authlib faz pouco além do formato; o ganho esperado vinha com o `authorize`, que na Sessão 43 ficou fora dele (validação à mão em `apps/oauth/authorize.py`). **Para essa fatia:** o PKCE dele aceita `plain`, método ausente e falta de `code_challenge` no `authorize`, e o ADR 0011 (item 3) manda recusar os três. A troca já exige `S256`; o resgate atômico é nosso (o fluxo padrão dele não é).
 - Entram `authlib`, `joserfc` e, na fatia anterior, `psycopg` (LGPL-3.0).
 - A conferência é só do modo do próprio arquivo: quem grava na pasta troca a chave. Dono e pasta são assunto do deploy (P-13).
 - Trocar o handler de log por um formatador que serialize os extras, ou pôr um rastreador de erros, exige rever o que vaza: o Django anexa o `request` ao registro de todo 4xx e 5xx.
