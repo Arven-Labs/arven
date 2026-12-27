@@ -48,6 +48,17 @@ O cliente existe, sem chamador de produção e provado só contra portal falso. 
 - **A conferir quando o portal existir (hipótese, não medida):** uma CSP `form-action` estrita na página de consentimento pode fazer o navegador bloquear o 302 para `127.0.0.1`.
 - **Pedido em aberto, ligado ao "identificador de exibição da conta":** quem lê a URL do `authorize` na máquina (argumento do `xdg-open`) pode aprovar com a própria conta e ligar o anchor de outra pessoa a ela; o PKCE não cobre. A defesa no cliente é a tela mostrar a conta ligada, e para isso o contrato precisa devolver um identificador legível.
 
+## Atualização em 2026-12-27 (Sessão 43: `/oauth/authorize`)
+O endpoint existe (`portal/apps/oauth/authorize.py`). Onde difere dos itens acima, vale isto.
+
+- **Consentimento sempre:** nunca sai um `code` sem o clique em "Conectar", mesmo com sessão aberta. A tela diz a conta (o e-mail) e pede para não enviar a ninguém o endereço seguinte. Sem e-mail confirmado, a conta não conecta.
+- **Quem não pode conectar** (sem assinatura, encerrada, 5 aparelhos, sem e-mail) vê o motivo numa página e **não volta sozinho ao anchor**: volta pelo botão, com `error=access_denied`. A troca continua com os erros do item 9, para o que mudar no meio.
+- **Erros:** `client_id` ou `redirect_uri` ruins ficam no portal, sem redirecionar. Os demais voltam ao loopback com `invalid_request` ou `unsupported_response_type`.
+- **O pedido não é guardado no consentimento:** o formulário volta para a mesma URL e o `POST` a valida de novo. Sem sessão, vai junto do login pendente.
+- **CSP sem `form-action`** (a hipótese da atualização de 2026-12-22): medido no Chromium 161, `'self'` sozinho barra o 302 para o loopback; `'self'` mais a origem do loopback passa. Ficou sem a diretiva porque "Usar outra conta" termina no emissor, cujo endereço só se conhece pelo discovery.
+- **Risco aceito:** quem manda a própria URL do `authorize` à vítima e a convence a aprovar e a devolver o endereço do retorno liga o anchor dele à conta dela. O PKCE não cobre. O aviso na tela reduz; o **e-mail de aviso (item 8) segue bloqueando o deploy**.
+- **Não medido:** Keycloak real (inclusive se "Usar outra conta" troca mesmo de usuário), Firefox e Safari.
+
 ## Atualização em 2026-12-26 (Sessão 35: base da renovação em `portal/`)
 O "Nenhum código escrito" do cabeçalho deixou de valer para a regra da renovação (arven#106, sem HTTP). O que o item 9 não dizia e ficou fixado:
 - **Fim da assinatura (decisão do dono):** a data guardada (`ends_at`) é **quando o acesso acaba**, isto é, o fim do período pago. Data no futuro continua `backup:rw`. Os 30 dias de `backup:ro` contam dela. ~~Reassinar é limpá-la.~~ **Errata (2026-12-27):** reassinar é gravar uma data nova. O dono decidiu que toda liberação tem data, e o `manage.py backup_subscription` nunca deixa `ends_at` nulo.
