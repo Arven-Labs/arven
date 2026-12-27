@@ -124,7 +124,7 @@ def _answer(request, asked, account):
         action != "connect"
         or account is None
         or not account.email
-        or _one(request.POST, "account") != str(account.id)
+        or not _one(request.POST, "account")
     ):
         return HttpResponseRedirect(asked.path())
     code = issue_code(
