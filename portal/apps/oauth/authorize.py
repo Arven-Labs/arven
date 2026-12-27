@@ -64,7 +64,7 @@ def authorize(request):
 
     # Sem cliente e retorno certos não há para onde voltar: a falha fica no portal.
     redirect_uri = _one(query, "redirect_uri")
-    match = _REDIRECT.fullmatch(redirect_uri or "")
+    match = _REDIRECT.match(redirect_uri or "")
     if _one(query, "client_id") != CLIENT_ID or not match or int(match[1]) > 65535:
         return _invalid(request, 400)
     asked, error = _validate(query, redirect_uri)
