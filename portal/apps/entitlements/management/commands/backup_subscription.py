@@ -45,7 +45,7 @@ def parse_end(text: str, now: datetime) -> datetime:
     if (last_paid_day - now.astimezone(ZONE).date()).days > MAX_DAYS_AHEAD:
         raise CommandError(f"data longe demais: no máximo {MAX_DAYS_AHEAD} dias a partir de hoje")
     ends_at = datetime.combine(last_paid_day + timedelta(days=1), time(), ZONE)
-    if ends_at <= now:
+    if ends_at < now:
         raise CommandError("data no passado: o último dia pago é hoje ou depois")
     return ends_at
 
