@@ -50,7 +50,7 @@ O cliente existe, sem chamador de produção e provado só contra portal falso. 
 
 ## Atualização em 2026-12-26 (Sessão 35: base da renovação em `portal/`)
 O "Nenhum código escrito" do cabeçalho deixou de valer para a regra da renovação (arven#106, sem HTTP). O que o item 9 não dizia e ficou fixado:
-- **Fim da assinatura (decisão do dono):** a data guardada (`ends_at`) é **quando o acesso acaba**, isto é, o fim do período pago. Data no futuro continua `backup:rw`. Os 30 dias de `backup:ro` contam dela. Reassinar é limpá-la.
+- **Fim da assinatura (decisão do dono):** a data guardada (`ends_at`) é **quando o acesso acaba**, isto é, o fim do período pago. Data no futuro continua `backup:rw`. Os 30 dias de `backup:ro` contam dela. ~~Reassinar é limpá-la.~~ **Errata (2026-12-27):** reassinar é gravar uma data nova. O dono decidiu que toda liberação tem data, e o `manage.py backup_subscription` nunca deixa `ends_at` nulo.
 - **Limites:** no instante exato dos 30 dias a conta já está encerrada, e no instante exato dos 90 dias sem uso a credencial já venceu.
 - **Credencial existente sem assinatura, ou com início no futuro:** a renovação responde `invalid_grant` (o `no_entitlement` é só da troca).
 - **Uso:** o `UPDATE` de `last_used_at` vem antes do estado da conta, então uma tentativa de conta encerrada ou sem assinatura também adia o vencimento por inatividade.

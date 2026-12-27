@@ -2,6 +2,21 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 41 (portal: comando que libera a assinatura do backup)
+
+- **Problema:** só os testes criavam `BackupSubscription`; quem pagasse não poderia ser liberado sem o shell do Django.
+- **Feito (arven#254):** `manage.py backup_subscription grant|end|show`. Sem migração e sem dependência nova. Errata no ADR 0011 (reassinar grava data nova) e atualização do ADR 0007 (comando no lugar do admin).
+- **Decisões do dono:** toda liberação tem data, a no máximo 400 dias; reduzir fim ou cota exige `--reduce`; a saída diz "próximo token" e avisa do token já emitido.
+- **Desvio meu:** o aviso sai também ao baixar a cota, e não só no `end`.
+- **Rodadas vermelhas, por asserção:** `36bbf8c` 35 falharam e 165 passaram (run 52125137938); `929be2d` 10 falharam e 375 passaram (run 52127239450). Sem rodada vermelha: os 3 casos do aviso ao baixar a cota e o reforço da ordem trava, leitura e relógio, provados pelas mutações m21 a m23.
+- **CI:** verde no `93d4420`, 388 testes.
+- **Revisões:** `security-auditor` e `adversarial-reviewer` no `05b087e`, sem crítico nem alto; releituras no `4c6f2c0` e no `8e798d0`, sem achado aberto. Depois do `8e798d0` só mudaram testes e registro.
+- **Mutações:** 27 sobre o `8e798d0`, PRs #255 a #282 (fechados). A m08 (cota 0 aceita) passou, porque a recusa de redução também diz "cota"; com o teste conferindo o texto inteiro, caiu sobre o `93d4420` (#282). A m21 não rodou na 1ª tentativa (503 ao instalar o `uv`) e caiu no rerun.
+- **Em paralelo:** o arven#194 entrou na `main` durante a sessão, sem conflito.
+- **Não verificado:** o comando num servidor real; a espera pela trava com duas conexões.
+- **Próximo (fonte: P-13 e P-14):** o `authorize`, que precisa antes da decisão sobre o e-mail da conta.
+- **Produto da vez (anchor):** dá para liberar à mão quem pagar; faltam o `authorize`, o e-mail de aviso, o cadastro no Asaas e o deploy.
+
 ### 2026-12-27 — Sessão 40 (portal: login por emissor OIDC)
 
 - **Decisão:** o plano aprovado pelo dono. `joserfc` e biblioteca padrão, sessão de 12 h fixas, todo login pede a senha, textos curtos. Na revisão, o dono decidiu também o link "Entrar" na página de falha e manter o "Sair" levando ao emissor. [ADR 0015](adr/0015-o-portal-e-cliente-oidc-com-joserfc.md).
