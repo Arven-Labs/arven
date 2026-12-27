@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 42 (portal: guardar o e-mail confirmado)
+
+- **Decisão:** o dono escolheu guardar o e-mail no portal, para a tela de consentimento do `authorize` e o aviso futuro. O `authorize` virou dois PRs; este é o primeiro.
+- **Feito (arven#283):** escopo `openid email`, `Account.email` (migração `0003`, com padrão no banco). ADR 0015, item 4, atualizado.
+- **Depois das revisões, decisão do dono:** recusar também `, ; : < > ( ) [ ] \ "` e `_` no domínio (o plano dizia só "ASCII visível, um `@`").
+- **Em paralelo:** outra sessão planejou o mesmo `authorize`, com respostas diferentes (e-mail só na sessão). O dono confirmou as desta; ela parou sem escrever código.
+- **Rodadas vermelhas, por asserção:** `a9e0c33` 28 falharam e 387 passaram (run 52132783339); `e2734d9` 11 falharam e 425 passaram (run 52134182203).
+- **Revisões:** `security-auditor` sem crítico, alto nem médio; `adversarial-reviewer` com 3 importantes (duas contas, caracteres no domínio, vírgula), aplicados; `arquiteto` sem pedido de código.
+- **Não verificado:** Keycloak real; volta de versão num banco real.
+- **Próximo (fonte: plano aprovado e P-13):** o `authorize` com consentimento.
+- **Produto da vez (anchor):** um passo do `authorize`, que ainda falta.
+
 ### 2026-12-27 — Sessão 41 (portal: comando que libera a assinatura do backup)
 
 - **Problema:** só os testes criavam `BackupSubscription`; quem pagasse não poderia ser liberado sem o shell do Django.

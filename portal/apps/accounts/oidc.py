@@ -26,9 +26,10 @@ LEEWAY_SECONDS = 60
 # `auth_time` vem em segundos inteiros.
 AUTH_TIME_LEEWAY_SECONDS = 5
 SUBJECT = re.compile(r"[\x20-\x7e]{1,255}")
-# Só ASCII visível, um `@` e algo dos dois lados: o texto vai para a tela e para um cabeçalho de
-# e-mail, e um caractere invisível ou de direção engana quem lê (ADR 0015).
-EMAIL = re.compile(r"[!-?A-~]+@[!-?A-~]+")
+# O texto vai para a tela e para um cabeçalho de e-mail: um caractere invisível engana quem lê, e
+# `,` `;` `<` `"` trocam o destinatário. Fica o endereço comum (`atext` da RFC 5322), um `@` e um
+# domínio ASCII (ADR 0015).
+EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+")
 MAX_EMAIL_LENGTH = 254
 
 
@@ -50,7 +51,7 @@ class Person:
     subject: str
     email: str
     # Motivo fixo de `email` estar vazio, para o log.
-    email_refused: str = ""
+    email_refused: str
 
 
 def discover(issuer: str) -> Provider:

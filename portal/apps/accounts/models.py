@@ -13,7 +13,8 @@ class Account(models.Model):
     sessions_valid_after = models.DateTimeField(null=True, blank=True)
     # O último e-mail que o emissor declarou confirmado; vazio se o último login não trouxe um.
     # Só para mostrar e avisar: nunca para achar ou vincular uma conta (ADR 0003).
-    email = models.CharField(max_length=254, blank=True, default="")
+    # O padrão no banco deixa o código de antes desta coluna seguir criando contas.
+    email = models.CharField(max_length=254, blank=True, default="", db_default="")
 
 
 class Identity(models.Model):
