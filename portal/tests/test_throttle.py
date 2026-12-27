@@ -51,7 +51,7 @@ def exhaust_credential(token=TOKEN, ip=OTHER_IP):
 
 
 @pytest.mark.django_db
-def test_a_credential_gets_thirty_renewals_per_window(client, signing_key, clock):
+def test_a_credential_gets_thirty_renewals_per_window(client, signing_key, clock, caplog):
     subscriber()
     clock[0] = NOW + timedelta(seconds=7)
 
@@ -60,6 +60,8 @@ def test_a_credential_gets_thirty_renewals_per_window(client, signing_key, clock
 
     assert statuses == [200] * 30
     assert limited(response, 593), (answer(response), response.headers.get("Retry-After"))
+    assert "rate limit reached: credential bucket" in caplog.text
+    assert TOKEN not in caplog.text
 
 
 @pytest.mark.django_db
@@ -76,7 +78,9 @@ def test_the_next_window_accepts_again_and_the_wait_is_never_zero(client, signin
 
 
 @pytest.mark.django_db
-def test_an_address_gets_three_hundred_requests_and_then_no_new_credential_row(client, signing_key):
+def test_an_address_gets_three_hundred_requests_and_then_no_new_credential_row(
+    client, signing_key, caplog
+):
     statuses = [post(client, form(refresh_token=f"{n:043d}")).status_code for n in range(300)]
     before = RateWindow.objects.count()
     response = post(client, form(refresh_token="Z" * 43))
@@ -85,6 +89,8 @@ def test_an_address_gets_three_hundred_requests_and_then_no_new_credential_row(c
     assert limited(response, 600), answer(response)
     assert before == 301
     assert RateWindow.objects.count() == before
+    assert "rate limit reached: ip bucket" in caplog.text
+    assert IP not in caplog.text
 
 
 @pytest.mark.django_db
@@ -143,6 +149,14 @@ def test_revoke_is_never_limited(client, signing_key):
 def test_a_malformed_token_counts_only_the_address(client, signing_key):
     malformed = "curto"
     post(client, form(refresh_token=malformed))
+
+    assert RateWindow.objects.count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("value", ["A" * 42, "A" * 44, "A" * 43 + "\n", "A" * 42 + "!"])
+def test_only_something_shaped_like_a_credential_gets_a_row_of_its_own(value):
+    throttle.retry_after(IP, value)
 
     assert RateWindow.objects.count() == 1
 
@@ -236,9 +250,11 @@ def test_a_failing_sweep_does_not_change_the_answer(client, signing_key, monkeyp
     monkeypatch.setattr(throttle, "sweep", broken)
 
     response = post(client)
+    # Os dois baldes são novos no primeiro pedido e não no segundo: uma limpeza só.
+    post(client)
 
     assert response.status_code == 200, answer(response)
-    assert calls == [100, 100]
+    assert calls == [100]
     assert "OperationalError" in caplog.text
     assert "detalhe-que-nao-vai-para-o-log" not in caplog.text
 
@@ -267,22 +283,25 @@ def old_rows(amount, age):
 
 @pytest.mark.django_db
 def test_old_windows_are_swept_in_batches_and_purged_by_the_command():
-    hour, previous = timedelta(hours=1), WINDOW
+    hour = timedelta(hours=1)
+    # Duas janelas é o limite: com essa idade fica, um segundo a mais sai.
+    edge, past = 2 * WINDOW, 2 * WINDOW + timedelta(seconds=1)
     old_rows(150, hour)
-    old_rows(1, previous)
+    old_rows(1, edge)
+    old_rows(1, past)
 
     throttle.retry_after(IP, "")
 
     def left(age):
         return RateWindow.objects.filter(window_start=NOW - age).count()
 
-    assert (left(hour), left(previous)) == (50, 1)
+    assert (left(hour), left(past), left(edge)) == (50, 1, 1)
 
     old_rows(1100, timedelta(hours=2))
     call_command("purge_rate_windows")
 
-    assert (left(hour), left(timedelta(hours=2))) == (0, 0)
-    assert (left(previous), RateWindow.objects.count()) == (1, 2)
+    assert (left(hour), left(past), left(timedelta(hours=2))) == (0, 0, 0)
+    assert (left(edge), RateWindow.objects.count()) == (1, 2)
 
 
 def concurrent_counts():
@@ -332,7 +351,7 @@ def test_two_concurrent_requests_on_a_live_window_are_both_counted():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_a_stuck_counter_answers_503_quickly(client, signing_key):
+def test_a_stuck_counter_answers_503_quickly(client, signing_key, caplog):
     subscriber()
     assert post(client).status_code == 200
     database = connection.settings_dict
@@ -351,5 +370,30 @@ def test_a_stuck_counter_answers_503_quickly(client, signing_key):
         holder.rollback()
 
     assert unavailable(response), answer(response)
-    # O `lock_timeout` da conexão é 5 s; o do contador, 1 s.
+    # O `lock_timeout` da conexão é 5 s; o do contador, 1 s. O SQLSTATE diz qual prazo cortou:
+    # sem o `lock_timeout`, o `statement_timeout` daria `57014`.
     assert 0.5 < waited < 4, waited
+    assert "55P03" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_slow_count_is_cut_by_its_own_statement_timeout():
+    with (
+        pytest.raises(OperationalError) as caught,
+        throttle._short_transaction("2s", "1s") as cursor,
+    ):
+        cursor.execute("SELECT pg_sleep(3)")
+
+    assert caught.value.__cause__.sqlstate == "57014"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_slow_sweep_is_cut_and_does_not_reach_the_request(monkeypatch, caplog):
+    def slow(now, batch=None):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_sleep(1.5)")
+
+    monkeypatch.setattr(throttle, "sweep", slow)
+
+    assert throttle.retry_after(IP, "") is None
+    assert "rate window sweep failed: OperationalError" in caplog.text

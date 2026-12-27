@@ -30,7 +30,9 @@ if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:
 
 # Só com um proxy que termina o TLS e sobrescreve o cabeçalho: sem isso o cliente o forjaria.
 # O mesmo proxy tem de acrescentar o endereço do cliente ao `X-Forwarded-For` (ou sobrescrevê-lo):
-# o limite de taxa conta o último item. Se ele só repassar o do cliente, o limite por IP some.
+# o limite de taxa conta o último item. Se ele só repassar o do cliente, o limite por IP some. E tem
+# de ser um salto só: com uma CDN ou um balanceador na frente dele, o último item é o
+# intermediário, e todos os assinantes dividem um balde.
 _behind_tls_proxy = os.environ.get("ARVEN_PORTAL_BEHIND_TLS_PROXY")
 if _behind_tls_proxy == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

@@ -60,23 +60,28 @@ def retry_after(ip, credential):
     buckets = [("ip", ip, IP_LIMIT)]
     if TOKEN_FORMAT.fullmatch(credential):
         buckets.append(("credential", credential, CREDENTIAL_LIMIT))
+    first_of_a_bucket = False
     for scope, value, limit in buckets:
         key = salted_hmac(
             "apps.oauth.throttle", f"{scope}\n{start}\n{value}", algorithm="sha256"
         ).hexdigest()
         count = _count(key, datetime.fromtimestamp(start, UTC), limit)
         if count is None:
-            return max(1, math.ceil(start + WINDOW_SECONDS - now.timestamp()))
-        # Primeira contagem de um balde: a hora de apagar um pouco do que venceu.
-        if count == 1:
-            _sweep_quietly(now)
+            # Qual balde encheu, nunca o valor: um cliente em laço e um proxy que entrega o mesmo
+            # endereço para todos dão o mesmo 429.
+            logger.warning("rate limit reached: %s bucket", scope)
+            return math.ceil(start + WINDOW_SECONDS - now.timestamp())
+        first_of_a_bucket = first_of_a_bucket or count == 1
+    # Balde novo: a hora de apagar um pouco do que venceu, uma vez por pedido.
+    if first_of_a_bucket:
+        _sweep_quietly(now)
     return None
 
 
 def sweep(now, batch=None):
     """Apaga até `batch` contadores com mais de duas janelas de idade e diz quantos foram."""
     cutoff = now - timedelta(seconds=2 * WINDOW_SECONDS)
-    with _short_transaction() as cursor:
+    with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute(
             "WITH doomed AS MATERIALIZED ("
             " SELECT id FROM oauth_ratewindow WHERE window_start < %s"
@@ -88,18 +93,25 @@ def sweep(now, batch=None):
 
 
 @contextmanager
-def _short_transaction():
-    """Prazo próprio: o limitador não pode gastar o tempo que o anchor espera pela resposta."""
+def _short_transaction(statement_timeout, lock_timeout):
+    """Prazo por comando, menor que o da conexão, porque o anchor espera só 20 s pela resposta.
+
+    No pior caso, com todos no limite, a troca do code fica em 19,5 s (um balde e a limpeza) e a
+    renovação em 21,5 s (dois baldes), e a renovação pode ser repetida.
+    """
     with transaction.atomic(), connection.cursor() as cursor:
-        cursor.execute("SET LOCAL statement_timeout = '2s'")
-        cursor.execute("SET LOCAL lock_timeout = '1s'")
+        cursor.execute(
+            "SELECT set_config('statement_timeout', %s, true),"
+            " set_config('lock_timeout', %s, true)",
+            [statement_timeout, lock_timeout],
+        )
         yield cursor
 
 
 def _count(key, window_start, limit):
     """Uma instrução só, para duas contagens simultâneas não lerem o mesmo número. `None` é
-    balde cheio, e aí nada é gravado."""
-    with _short_transaction() as cursor:
+    balde cheio, e aí o contador não muda (a linha ainda é travada)."""
+    with _short_transaction("2s", "1s") as cursor:
         cursor.execute(
             "INSERT INTO oauth_ratewindow (key, window_start, count) VALUES (%s, %s, 1)"
             " ON CONFLICT (key) DO UPDATE SET count = oauth_ratewindow.count + 1"
@@ -113,6 +125,8 @@ def _count(key, window_start, limit):
 def _sweep_quietly(now):
     """A limpeza é melhor esforço: a falha dela não muda a resposta do pedido."""
     try:
-        sweep(now, SWEEP_BATCH)
+        # Prazo curto só aqui: o comando de expurgo não tem ninguém esperando.
+        with _short_transaction("500ms", "500ms"):
+            sweep(now, SWEEP_BATCH)
     except (DatabaseError, InterfaceError) as error:
         logger.warning("rate window sweep failed: %s", type(error).__name__)
