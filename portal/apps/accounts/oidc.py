@@ -84,7 +84,7 @@ def authorization_url(provider: Provider, client_id: str, redirect_uri: str, pen
             "response_type": "code",
             "client_id": client_id,
             "redirect_uri": redirect_uri,
-            "scope": "openid email",
+            "scope": "openid",
             "state": pending["state"],
             "nonce": pending["nonce"],
             "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
