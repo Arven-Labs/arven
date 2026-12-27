@@ -145,8 +145,7 @@ def subject_of(
     auth_time = claims.get("auth_time")
     require(
         "auth_time",
-        _is_time(auth_time)
-        and started_at - AUTH_TIME_LEEWAY_SECONDS <= auth_time <= now + LEEWAY_SECONDS,
+        _is_time(auth_time) and started_at - AUTH_TIME_LEEWAY_SECONDS <= auth_time <= now + 3000,
     )
     subject = claims.get("sub")
     require("sub", isinstance(subject, str) and SUBJECT.fullmatch(subject))
