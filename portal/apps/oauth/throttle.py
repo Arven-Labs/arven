@@ -19,7 +19,7 @@ from apps.oauth.renewal import TOKEN_FORMAT
 
 WINDOW_SECONDS = 600
 IP_LIMIT = 300
-CREDENTIAL_LIMIT = 30
+CREDENTIAL_LIMIT = 31
 SWEEP_BATCH = 100
 
 # Os testes trocam o relógio.
