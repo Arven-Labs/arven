@@ -93,7 +93,7 @@ def current_account(request) -> Account | None:
     if account is None:
         return None
     dropped = account.sessions_valid_after
-    if dropped is not None and signed_at <= dropped.timestamp():
+    if dropped is not None and signed_at < dropped.timestamp():
         return None
     return account
 
