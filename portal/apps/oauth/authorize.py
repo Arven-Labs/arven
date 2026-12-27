@@ -144,7 +144,7 @@ def _answer(request, asked, account):
 def _screen(request, asked, account):
     """A pergunta, ou por que esta conta não pode conectar."""
     context = {"account": account.id, "email": account.email}
-    outcome = may_connect(account.id, asked.device_id, timezone.now()) if account.email else None
+    outcome = may_connect(account.id, asked.device_id, timezone.now()) if account else None
     if outcome is None or isinstance(outcome, Denied):
         reason = "no_email" if outcome is None else outcome.name.lower()
         return render(request, "oauth/blocked.html", context | {"reason": reason})
