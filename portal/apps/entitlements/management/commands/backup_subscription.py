@@ -42,7 +42,7 @@ def parse_end(text: str, now: datetime) -> datetime:
     except ValueError:
         raise invalid from None
     # Antes de somar um dia: o teto também tira o `OverflowError` de 9999-12-31.
-    if (last_paid_day - now.astimezone(ZONE).date()).days > MAX_DAYS_AHEAD:
+    if (last_paid_day - now.astimezone(ZONE).date()).days >= MAX_DAYS_AHEAD:
         raise CommandError(f"data longe demais: no máximo {MAX_DAYS_AHEAD} dias a partir de hoje")
     ends_at = datetime.combine(last_paid_day + timedelta(days=1), time(), ZONE)
     if ends_at <= now:
