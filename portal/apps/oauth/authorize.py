@@ -166,4 +166,4 @@ def _back(redirect_uri, **params):
 def _one(values, name):
     """O valor de um parâmetro que veio exatamente uma vez."""
     found = values.getlist(name)
-    return found[0] if len(found) == 1 else None
+    return found[0] if found else None
