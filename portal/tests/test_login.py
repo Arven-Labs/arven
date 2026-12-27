@@ -707,7 +707,13 @@ def stored_email(client):
 
 @pytest.mark.parametrize(
     "email",
-    ["pessoa@example.com", "Pessoa+backup@Example.COM", "a@b", "a" * 250 + "@b.c"],
+    [
+        "pessoa@example.com",
+        "Pessoa+backup@Example.COM",
+        "o'neil_x%y-z.{w}~@meu-dominio.com.br",
+        "a@b",
+        "a" * 250 + "@b.c",
+    ],
 )
 def test_a_verified_email_is_kept_as_it_came(client, provider, email):
     provider.claim_changes = {"email": email}
@@ -751,6 +757,24 @@ def test_the_next_login_replaces_the_email(client, provider):
         ({"email": "outro\u3164@example.com"}, "not usable"),
         ({"email": "joão@example.com"}, "not usable"),
         ({"email": "a" * 251 + "@b.c"}, "not usable"),
+        # O mesmo depois do `@`.
+        ({"email": "outro@exam ple.com"}, "not usable"),
+        ({"email": "outro@example\x00.com"}, "not usable"),
+        ({"email": "outro@example\x7f.com"}, "not usable"),
+        ({"email": "outro@example\u202e.com"}, "not usable"),
+        ({"email": "outro@exãmple.com"}, "not usable"),
+        ({"email": "outro@example_x.com"}, "not usable"),
+        ({"email": "outro\x7f@example.com"}, "not usable"),
+        # Num cabeçalho de e-mail, estes trocam o destinatário.
+        ({"email": "outro,x@example.com"}, "not usable"),
+        ({"email": "outro@example.com,x"}, "not usable"),
+        ({"email": "outro;x@example.com"}, "not usable"),
+        ({"email": "<outro@example.com>"}, "not usable"),
+        ({"email": '"outro"@example.com'}, "not usable"),
+        ({"email": "outro:x@example.com"}, "not usable"),
+        ({"email": "outro(x)@example.com"}, "not usable"),
+        ({"email": "outro\\x@example.com"}, "not usable"),
+        ({"email": "outro[x]@example.com"}, "not usable"),
     ],
 )
 def test_an_email_that_cannot_be_trusted_erases_the_kept_one(
@@ -765,17 +789,46 @@ def test_an_email_that_cannot_be_trusted_erases_the_kept_one(
     assert_entered(enter(again, provider))
 
     assert stored_email(again) == ""
+    assert Account.objects.count() == 1
     assert f"email not stored: {reason}" in caplog.text, caplog.text
 
 
-def test_the_email_never_reaches_the_log(client, provider, caplog):
+def test_each_account_keeps_its_own_email(client, provider):
+    assert_entered(enter(client, provider))
+    provider.subject = "pessoa-2"
+    provider.claim_changes = {"email": "segunda@example.com"}
+    second = Client()
+
+    assert_entered(enter(second, provider))
+
+    assert stored_email(client) == "pessoa@example.com"
+    assert stored_email(second) == "segunda@example.com"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{}, {"email_verified": False}, {"email": "segredo@exa mple.com"}],
+    ids=["kept", "not-verified", "not-usable"],
+)
+def test_the_email_never_reaches_the_log(client, provider, caplog, changes):
     caplog.set_level(logging.DEBUG)
-    provider.claim_changes = {"email": "segredo@example.com", "email_verified": False}
+    provider.claim_changes = {"email": "segredo@example.com"} | changes
 
     assert_entered(enter(client, provider))
 
-    assert "email not stored: not verified" in caplog.text
-    assert "segredo@example.com" not in caplog.text
+    assert "segredo" not in caplog.text
+
+
+def test_the_email_column_has_a_default_in_the_database(db):
+    from django.db import connection
+
+    # O código de antes desta coluna insere sem ela: é o que roda numa volta de versão.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO accounts_account (id, created_at) VALUES (gen_random_uuid(), now())"
+        )
+
+    assert Account.objects.get().email == ""
 
 
 def test_keeping_the_email_does_not_undo_a_revocation(db):
