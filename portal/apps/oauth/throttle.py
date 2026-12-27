@@ -34,7 +34,7 @@ def client_ip(request):
     Atrás do proxy vale o último item do `X-Forwarded-For`, o único que o cliente não escreve.
     Um IPv6 conta pelo /64, que é o que um assinante costuma receber inteiro.
     """
-    if settings.SECURE_PROXY_SSL_HEADER is None:
+    if settings.SECURE_PROXY_SSL_HEADER is None or request:
         raw = request.META.get("REMOTE_ADDR", "")
     else:
         raw = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
