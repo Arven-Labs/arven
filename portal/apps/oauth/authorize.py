@@ -129,7 +129,7 @@ def _answer(request, asked, account):
         return HttpResponseRedirect(asked.path())
     code = issue_code(
         account.id,
-        session.signed_in_at(request),
+        timezone.now().timestamp(),
         asked.device_id,
         asked.code_challenge,
         asked.redirect_uri,
