@@ -44,7 +44,7 @@ def fetch_json(url: str, *, body: str | None = None, headers: dict | None = None
         connection = connect(parts.hostname, parts.port)
         connection.request("GET" if body is None else "POST", path, body=body, headers=headers)
         response = connection.getresponse()
-        if response.status != 200:
+        if response.status >= 400:
             raise FetchError("fetch: status is not 200")
         content = bytearray()
         while chunk := response.read1(65536):
