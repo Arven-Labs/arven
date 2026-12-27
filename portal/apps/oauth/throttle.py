@@ -58,7 +58,7 @@ def retry_after(ip, credential):
     now = clock()
     start = int(now.timestamp()) // WINDOW_SECONDS * WINDOW_SECONDS
     buckets = [("ip", ip, IP_LIMIT)]
-    if TOKEN_FORMAT.fullmatch(credential):
+    if TOKEN_FORMAT.match(credential):
         buckets.append(("credential", credential, CREDENTIAL_LIMIT))
     first_of_a_bucket = False
     for scope, value, limit in buckets:
