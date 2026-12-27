@@ -96,8 +96,12 @@ def sweep(now, batch=None):
 def _short_transaction(statement_timeout, lock_timeout):
     """Prazo por comando, menor que o da conexão, porque o anchor espera só 20 s pela resposta.
 
-    No pior caso, com todos no limite, a troca do code fica em 19,5 s (um balde e a limpeza) e a
-    renovação em 21,5 s (dois baldes), e a renovação pode ser repetida.
+    Somados os tetos, o limitador acrescenta até 2,5 s à troca do code (um balde e a limpeza) e
+    4,5 s à renovação (dois baldes). A troca já podia passar dos 20 s antes dele (P-13): no pior
+    caso vai a 29,5 s. A renovação vai a 21,5 s e pode ser repetida.
+
+    O prazo vale até o fim da transação. Dentro de outra (um teste, ou `ATOMIC_REQUESTS`), ele
+    continuaria valendo para o resto dela.
     """
     with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute(

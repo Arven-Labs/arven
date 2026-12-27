@@ -274,6 +274,34 @@ def test_a_database_failure_after_the_count_still_answers_503(client, signing_ke
     assert RateWindow.objects.count() == 2
 
 
+@pytest.mark.django_db
+def test_each_count_and_the_sweep_ask_for_their_own_timeouts(monkeypatch):
+    real = throttle._short_transaction
+    asked = []
+
+    def spy(*timeouts):
+        asked.append(timeouts)
+        return real(*timeouts)
+
+    monkeypatch.setattr(throttle, "_short_transaction", spy)
+
+    throttle.retry_after(IP, TOKEN)
+
+    assert asked == [("2s", "1s"), ("2s", "1s"), ("500ms", "500ms")]
+
+
+@pytest.mark.django_db
+def test_one_new_bucket_is_enough_to_sweep(monkeypatch):
+    calls = []
+    monkeypatch.setattr(throttle, "sweep", lambda now, batch=None: calls.append(batch))
+
+    throttle.retry_after(OTHER_IP, TOKEN)
+    # Endereço novo e credencial já contada: o balde novo não é o último.
+    throttle.retry_after(IP, TOKEN)
+
+    assert calls == [100, 100]
+
+
 def old_rows(amount, age):
     RateWindow.objects.bulk_create(
         RateWindow(key=f"{age.total_seconds():.0f}-{n}", window_start=NOW - age, count=1)
@@ -377,7 +405,7 @@ def test_a_stuck_counter_answers_503_quickly(client, signing_key, caplog):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_a_slow_count_is_cut_by_its_own_statement_timeout():
+def test_a_short_transaction_cuts_a_slow_statement():
     with (
         pytest.raises(OperationalError) as caught,
         throttle._short_transaction("2s", "1s") as cursor,
