@@ -74,9 +74,9 @@ done
 [ "$ready" = 1 ] || abort "o PostgreSQL não ficou pronto"
 
 RUN_ONCE=(docker run --rm --network "$NET" --env-file "$WORK/env" "${KEY_ARGS[@]}" "$IMAGE")
-timeout 120 "${RUN_ONCE[@]}" python manage.py migrate --noinput ||
+timeout -k 5 120 "${RUN_ONCE[@]}" python manage.py migrate --noinput ||
     fail "migrate: não rodou na imagem"
-timeout 60 "${RUN_ONCE[@]}" python manage.py backup_subscription --help >/dev/null ||
+timeout -k 5 60 "${RUN_ONCE[@]}" python manage.py backup_subscription --help >/dev/null ||
     fail "fusos: backup_subscription não carrega"
 
 docker run -d --name "$APP" --network "$NET" -p 127.0.0.1:8000:8000 --env-file "$WORK/env" \
@@ -161,10 +161,13 @@ else
     fail "parada: o portal não estava rodando"
 fi
 
-timeout 60 docker run --name "$NOKEY" --network "$NET" --env-file "$WORK/env" "$IMAGE" \
+# `-k`: um processo 1 que ignore o SIGTERM repassado deixaria o `docker run` preso para sempre.
+timeout -k 5 60 docker run --name "$NOKEY" --network "$NET" --env-file "$WORK/env" "$IMAGE" \
     >"$WORK/nokey" 2>&1
 status=$?
-{ [ "$status" != 0 ] && [ "$status" != 124 ]; } || fail "sem chave: o contêiner não saiu com erro ($status)"
+case $status in
+0 | 124 | 137) fail "sem chave: o contêiner não saiu sozinho com erro ($status)" ;;
+esac
 grep -q 'ARVEN_PORTAL_SIGNING_KEY_FILE' "$WORK/nokey" || fail "sem chave: o erro não cita a variável"
 
 echo "tamanho da imagem: $(docker image inspect -f '{{.Size}}' "$IMAGE") bytes"
