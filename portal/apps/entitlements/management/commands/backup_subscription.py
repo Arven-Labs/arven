@@ -17,7 +17,7 @@ clock = timezone.now
 
 # O dia que o operador digita é o dia de quem paga.
 ZONE = ZoneInfo("America/Sao_Paulo")
-GIB = 1024**3
+GIB = 1000**3
 # Travas contra erro de digitação, não são regra de produto.
 MAX_QUOTA_GIB = 1024
 MAX_DAYS_AHEAD = 400
