@@ -26,6 +26,10 @@ LEEWAY_SECONDS = 60
 # `auth_time` vem em segundos inteiros.
 AUTH_TIME_LEEWAY_SECONDS = 5
 SUBJECT = re.compile(r"[\x20-\x7e]{1,255}")
+# Só ASCII visível, um `@` e algo dos dois lados: o texto vai para a tela e para um cabeçalho de
+# e-mail, e um caractere invisível ou de direção engana quem lê (ADR 0015).
+EMAIL = re.compile(r"[!-?A-~]+@[!-?A-~]+")
+MAX_EMAIL_LENGTH = 254
 
 
 class LoginRefused(Exception):
@@ -37,6 +41,16 @@ class Provider:
     authorization_endpoint: str
     token_endpoint: str
     jwks_uri: str
+
+
+@dataclass(frozen=True)
+class Person:
+    """Quem o `id_token` diz que entrou."""
+
+    subject: str
+    email: str
+    # Motivo fixo de `email` estar vazio, para o log.
+    email_refused: str = ""
 
 
 def discover(issuer: str) -> Provider:
@@ -69,7 +83,7 @@ def authorization_url(provider: Provider, client_id: str, redirect_uri: str, pen
             "response_type": "code",
             "client_id": client_id,
             "redirect_uri": redirect_uri,
-            "scope": "openid",
+            "scope": "openid email",
             "state": pending["state"],
             "nonce": pending["nonce"],
             "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
@@ -106,7 +120,7 @@ def exchange(
 
 
 @sensitive_variables()
-def subject_of(
+def person_of(
     provider: Provider,
     id_token: str,
     *,
@@ -115,8 +129,8 @@ def subject_of(
     nonce: str,
     started_at: float,
     now: float,
-) -> str:
-    """O `sub` de um `id_token` que passou em todas as conferências."""
+) -> Person:
+    """O `sub` e o e-mail de um `id_token` que passou em todas as conferências."""
     keys = _fetch(provider.jwks_uri)
     try:
         claims = jwt.decode(id_token, KeySet.import_key_set(keys), algorithms=[ALGORITHM]).claims
@@ -150,7 +164,20 @@ def subject_of(
     )
     subject = claims.get("sub")
     require("sub", isinstance(subject, str) and SUBJECT.fullmatch(subject))
-    return subject
+    return Person(subject, *_email(claims))
+
+
+def _email(claims: dict) -> tuple[str, str]:
+    """O e-mail que se pode guardar, ou vazio e o motivo. Não recusa o login."""
+    email = claims.get("email")
+    if email is None:
+        return "", "missing"
+    # `is True`: o texto "true" ou o número 1 não são a confirmação do emissor.
+    if claims.get("email_verified") is not True:
+        return "", "not verified"
+    if not (isinstance(email, str) and len(email) <= MAX_EMAIL_LENGTH and EMAIL.fullmatch(email)):
+        return "", "not usable"
+    return email, ""
 
 
 def _is_time(value) -> bool:

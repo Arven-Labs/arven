@@ -132,7 +132,7 @@ def _account_from_return(query, pending):
         _redirect_uri(),
         pending["verifier"],
     )
-    subject = oidc.subject_of(
+    person = oidc.person_of(
         provider,
         id_token,
         issuer=issuer,
@@ -141,7 +141,11 @@ def _account_from_return(query, pending):
         started_at=pending["started_at"],
         now=timezone.now().timestamp(),
     )
-    return identity.account_for(issuer, subject)
+    account = identity.account_for(issuer, person.subject)
+    if person.email_refused:
+        logger.warning("email not stored: %s", person.email_refused)
+    identity.keep_email(account, person.email)
+    return account
 
 
 def _redirect_uri():
