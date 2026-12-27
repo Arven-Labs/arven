@@ -41,6 +41,8 @@ def start_login(request, return_to="/", leave=False):
     """
     if return_to != "/" and not return_to.startswith(AUTHORIZE_RETURN):
         raise ValueError("return_to is not a page the login goes back to")
+    if leave:
+        request.session.flush()
     try:
         provider = oidc.discover(settings.OIDC_ISSUER)
     except oidc.LoginRefused as refusal:
