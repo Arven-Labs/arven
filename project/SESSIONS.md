@@ -10,8 +10,8 @@ Mais recente no topo.
 - **Desvio do plano:** a CSP do consentimento não tem `form-action`, sem tentar no portal a variante com as origens; os revisores mediram no Chromium e aceitaram.
 - **Achados corrigidos:** o relatório de erro mostrava `state` e `code_challenge` pelo `Referer`; a primeira correção apagava `RAW_URI`, que o log de acesso do gunicorn lê; dois testes não provavam a trava nem a hora da sessão.
 - **Rodadas vermelhas, por asserção ou pela exceção provocada:** `3f40fd4` 102 falharam e 443 passaram (run 52141269497); `38816c8` 2 e 546 (run 52143267917); `1d526eb` 1 e 547, `KeyError: 'RAW_URI'` (run 52144309859). Passaram de primeira os testes da trava, da hora da sessão, do texto do limite, do `POST` com `redirect_uri` hostil, do id da conta no relatório e do `state` com espaço: são as mutações que os provam.
-- **Revisões:** `security-auditor`, `adversarial-reviewer` e `arquiteto`; nenhum achado crítico nem alto. Releituras até o `aa64867`; depois dele só mudaram um caso de teste e o registro.
-- **Mutações:** 25 sobre o `64011db` (549 testes), PRs #299 a #323 (fechados). Todas derrubaram os testes previstos.
+- **Revisões:** `security-auditor`, `adversarial-reviewer` e `arquiteto`; nenhum achado crítico nem alto. Os "importantes" (o arquiteto, 1; o revisor, 4 na primeira leitura e 1 na releitura) foram corrigidos, menos a medição de "Usar outra conta" no Keycloak e os limites de recarregar ou usar duas abas no login, que estão no P-13. `security-auditor` e `adversarial-reviewer` releram até o `e84894c`, já com o prazo novo; depois dele só mudou o registro.
+- **Mutações:** 25 sobre o `64011db` (549 testes), PRs #299 a #323 (fechados). Todas derrubaram os testes previstos. São de antes da troca do prazo, que não foi mutada: quem a prova é a rodada vermelha `605d733`.
 - **Não verificado:** Keycloak real, Firefox, Safari, gunicorn em execução.
 - **Próximo (fonte: P-13):** o e-mail de aviso, o realm e o limite de taxa do login, que bloqueiam o deploy.
 - **Produto da vez (anchor):** o caminho anchor → portal → credencial fecha no código; falta o deploy.
