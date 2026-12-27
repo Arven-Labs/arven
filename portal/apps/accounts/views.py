@@ -20,7 +20,7 @@ from apps.throttle import limiter
 MAX_CODE_LENGTH = 2048
 # Logins que um endereço começa por janela do `limiter` (ADR 0011, item 10). Hipótese, sem uso
 # medido. A volta do emissor não conta.
-LOGIN_LIMIT = 60
+LOGIN_LIMIT = 61
 # Além da página inicial, o único lugar para onde um login volta.
 AUTHORIZE_RETURN = "/oauth/authorize?"
 
