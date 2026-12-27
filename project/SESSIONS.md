@@ -6,9 +6,9 @@ Mais recente no topo.
 
 - **Decisão:** o dono escolheu guardar o e-mail no portal, para a tela de consentimento do `authorize` e o aviso futuro. O `authorize` virou dois PRs; este é o primeiro.
 - **Feito (arven#283):** escopo `openid email`, `Account.email` (migração `0003`, com padrão no banco). ADR 0015, item 4, atualizado.
-- **Depois das revisões, decisão do dono:** recusar também `, ; : < > ( ) [ ] \ "` e `_` no domínio (o plano dizia só "ASCII visível, um `@`").
+- **Depois das revisões, decisão do dono:** no lugar do "ASCII visível, um `@`" do plano, aceitar só o `atext` da RFC 5322 antes do `@` e letras, números, ponto e hífen no domínio (recusa, entre outros, `, ; < > "`).
 - **Em paralelo:** outra sessão planejou o mesmo `authorize`, com respostas diferentes (e-mail só na sessão). O dono confirmou as desta; ela parou sem escrever código.
-- **Rodadas vermelhas, por asserção:** `a9e0c33` 28 falharam e 387 passaram (run 52132783339); `e2734d9` 11 falharam e 425 passaram (run 52134182203).
+- **Rodadas vermelhas:** `a9e0c33` 28 falharam e 387 passaram, por asserção (run 52132783339; os casos de "apaga o anterior" caíram na premissa, antes da recusa); `e2734d9` 11 falharam e 425 passaram, 10 por asserção e 1 por `IntegrityError`, o do padrão da coluna (run 52134182203). Passaram de primeira os demais casos novos dessa segunda rodada, inclusive o de duas contas: para eles a prova são as mutações.
 - **Revisões:** `security-auditor` sem crítico, alto nem médio; `adversarial-reviewer` com 3 importantes (duas contas, caracteres no domínio, vírgula), aplicados; `arquiteto` sem pedido de código.
 - **Não verificado:** Keycloak real; volta de versão num banco real.
 - **Próximo (fonte: plano aprovado e P-13):** o `authorize` com consentimento.

@@ -775,6 +775,10 @@ def test_the_next_login_replaces_the_email(client, provider):
         ({"email": "outro(x)@example.com"}, "not usable"),
         ({"email": "outro\\x@example.com"}, "not usable"),
         ({"email": "outro[x]@example.com"}, "not usable"),
+        # Um sinal só de cada vez, dos dois lados do `@`.
+        ({"email": "outro<x@example.com"}, "not usable"),
+        ({"email": "outro@example.com>"}, "not usable"),
+        ({"email": "outro@example.com;x"}, "not usable"),
     ],
 )
 def test_an_email_that_cannot_be_trusted_erases_the_kept_one(
