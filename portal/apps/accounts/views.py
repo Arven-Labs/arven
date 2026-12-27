@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 # redirecionamentos depois do formulário, e "Sair" termina na tela do emissor, outra origem.
 @page("GET", referrer="same-origin", directives="")
 def home(request):
+    if (refused := _over_the_limit(request, "/")) is not None:
+        return refused
     if session.current_account(request) is None:
         return HttpResponseRedirect("/login")
     return render(request, "accounts/home.html")
