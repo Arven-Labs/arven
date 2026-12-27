@@ -151,9 +151,6 @@ def _over_the_limit(request, return_to):
     # O navegador diz para que quer a resposta. Uma imagem, um `iframe`, um `fetch` ou uma pré-carga
     # de outro site gastaria o balde de quem o visita: recusa sem contar. Sem os cabeçalhos, segue.
     not_a_page = request.headers.get("Sec-Fetch-Dest", "document") != "document"
-    if not_a_page or "prefetch" in request.headers.get("Sec-Purpose", ""):
-        logger.warning("login refused: not a page navigation")
-        return HttpResponse(status=403)
     ip = limiter.client_ip(request)
     if ip is None:
         logger.error("login refused: no client address (check X-Forwarded-For at the proxy)")
@@ -166,6 +163,9 @@ def _over_the_limit(request, return_to):
         sqlstate = getattr(error.__cause__, "sqlstate", None)
         logger.error("database failure on login: %s %s", type(error).__name__, sqlstate)
         return HttpResponse(status=503)
+    if not_a_page or "prefetch" in request.headers.get("Sec-Purpose", ""):
+        logger.warning("login refused: not a page navigation")
+        return HttpResponse(status=403)
     if wait is None:
         return None
     context = {"retry": _retry_link(return_to)}
