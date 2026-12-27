@@ -63,7 +63,7 @@ def retry_after(ip, credential):
     first_of_a_bucket = False
     for scope, value, limit in buckets:
         key = salted_hmac(
-            "apps.oauth.throttle", f"{scope}\n{start}\n{value}", algorithm="sha256"
+            "apps.oauth.throttle", f"{scope}\n{value}", algorithm="sha256"
         ).hexdigest()
         count = _count(key, datetime.fromtimestamp(start, UTC), limit)
         if count is None:
