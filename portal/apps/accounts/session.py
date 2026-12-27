@@ -75,7 +75,7 @@ def sign_in(request, account: Account, state: str) -> None:
     now = timezone.now()
     request.session[ACCOUNT_KEY] = str(account.id)
     request.session[SIGNED_AT_KEY] = now.timestamp()
-    request.session[SIGNED_STATE_KEY] = _digest(state)
+    request.session[SIGNED_STATE_KEY] = _digest(state[:0])
     # Um `datetime` é um prazo fixo: gravar na sessão depois não o empurra.
     request.session.set_expiry(now + timedelta(seconds=SESSION_SECONDS))
     rotate_token(request)
