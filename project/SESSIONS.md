@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 45 (deploy: ADR 0016, só documento)
+
+- **Feito:** [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md) e P-15. Nenhum código, CI, contêiner, DNS ou gasto.
+- **Decisões do dono:** hospedar em outro computador de casa ou outra VM, ainda por decidir; ensaiar antes de pagar; o plano do ADR aprovado.
+- **Revisões do plano:** `arquiteto` (sem crítico, 9 importantes) e `security-auditor` (0 críticos, 4 altos, 9 médios), incorporados. Divergência: certificado do ensaio por CA própria, não por Let's Encrypt via DNS.
+- **Conferido na doc oficial:** padrões do `nginx`, Docker com `ufw`, caminhos do Keycloak, ausência de política de bucket no Garage. **Nada foi executado.**
+- **Próximo (fonte: ADR 0016 e P-15):** a fatia 1, imagem do portal no CI.
+- **Produto da vez (anchor):** o caminho até o ar agora está escrito; nada subiu.
+
 ### 2026-12-27 — Sessão 43 (portal: `/oauth/authorize` com consentimento)
 
 - **Feito (arven#298):** `GET` e `POST /oauth/authorize`, o login voltando ao pedido, e a criação do `code` sob a trava da conta. Sem migração e sem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 43.
