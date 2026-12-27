@@ -142,7 +142,8 @@ def test_revoke_is_never_limited(client, signing_key):
 
 @pytest.mark.django_db
 def test_a_malformed_token_counts_only_the_address(client, signing_key):
-    post(client, form(refresh_token="curto"))
+    malformed = "curto"
+    post(client, form(refresh_token=malformed))
 
     assert RateWindow.objects.count() == 1
 
