@@ -118,7 +118,7 @@ def _answer(request, asked, account):
     if action == "cancel":
         return _back(asked.redirect_uri, error="access_denied", state=asked.state)
     if action == "switch":
-        return start_login(request, asked.path(), leave=True)
+        return start_login(request, asked.path(), leave=False)
     # Só conecta quem respondeu exatamente isto, com a conta que viu na tela ainda na sessão.
     if (
         action != "connect"
