@@ -123,7 +123,7 @@ class Command(BaseCommand):
             self.stdout.write(before)
             return
         # Não há histórico: a linha `antes` é o único registro do que foi substituído.
-        self.stdout.write(f"antes: {before}")
+        self.stdout.write(f"antes: {describe(account, subscription, now)}")
         self.stdout.write(f"agora: {describe(account, subscription, now)}")
         # O token em circulação leva a cota de antes até vencer.
         if options["action"] == "end" or subscription.quota_bytes < old_quota:
