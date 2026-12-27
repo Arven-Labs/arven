@@ -146,11 +146,12 @@ def _redirect_uri():
 
 @sensitive_variables()
 def _over_the_limit(request, return_to):
-    """A recusa pelo limite de taxa, ou `None` se este login pode começar. Sem conseguir contar,
-    ele não começa."""
-    # O navegador diz para que quer a resposta. Uma imagem, um `iframe` ou um `fetch` de outro site
-    # gastaria o balde de quem o visita: recusa sem contar. Sem o cabeçalho, segue.
-    if request.headers.get("Sec-Fetch-Dest", "document") != "document":
+    """A recusa de um login que não pode começar (o pedido não é uma página, o limite encheu ou
+    não há como contar), ou `None`."""
+    # O navegador diz para que quer a resposta. Uma imagem, um `iframe`, um `fetch` ou uma pré-carga
+    # de outro site gastaria o balde de quem o visita: recusa sem contar. Sem os cabeçalhos, segue.
+    not_a_page = request.headers.get("Sec-Fetch-Dest", "document") != "document"
+    if not_a_page or "prefetch" in request.headers.get("Sec-Purpose", ""):
         logger.warning("login refused: not a page navigation")
         return HttpResponse(status=403)
     ip = limiter.client_ip(request)
