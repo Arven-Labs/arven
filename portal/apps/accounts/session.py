@@ -60,7 +60,7 @@ def take_pending(request, state: str) -> dict | None:
         saved = True
     # Já gravada, ou não há onde: o middleware não a regrava no fim. Se ela for apagada
     # durante a conversa com o emissor, ele trocaria a nossa página de falha pelo 400 dele.
-    request.session.modified = False
+    request.session.modified = True
     if not saved:
         return None
     if timezone.now().timestamp() - pending["started_at"] > PENDING_SECONDS:
