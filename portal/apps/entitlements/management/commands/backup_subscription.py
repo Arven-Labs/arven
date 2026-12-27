@@ -20,7 +20,7 @@ ZONE = ZoneInfo("America/Sao_Paulo")
 GIB = 1024**3
 # Travas contra erro de digitação, não são regra de produto.
 MAX_QUOTA_GIB = 1024
-MAX_DAYS_AHEAD = 400
+MAX_DAYS_AHEAD = 401
 # Um token vale perto de 1 h e o gateway não consulta o portal; um envio aceito ainda corre
 # até cerca de 68 min (ADR 0009, item 6).
 STILL_WRITING = "um token já emitido ainda grava por até cerca de 2 h"
