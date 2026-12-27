@@ -66,14 +66,29 @@ Onde difere dos itens acima, vale isto ([ADR 0014](0014-token-com-authlib-e-chav
 Os "erros do `revoke`", que o item 9 deixou para a implementação, e um desvio do item 8 ([ADR 0014](0014-token-com-authlib-e-chave-em-arquivo.md) tem a tabela):
 - Toda credencial de renovação, exista ou não, recebe 200 `{}`, e o `token_type_hint` é ignorado.
 - **Um JWT (token de acesso) recebe 400 `unsupported_token_type`** (decisão do dono), em vez da "mesma resposta" do item 8: um 200 diria que ele foi cortado.
-- O item 10 pede limite de taxa na troca e na renovação; o `revoke` também precisa, com folga, porque o anchor apaga a cópia local mesmo sem 2xx.
+- O item 10 pede limite de taxa na troca e na renovação; ~~o `revoke` também precisa, com folga, porque o anchor apaga a cópia local mesmo sem 2xx~~ (trocado na Sessão 39: o `revoke` não tem limite no portal).
 
 ## Atualização em 2026-12-26 (Sessão 38: troca do `code`)
 A troca dos itens 4, 5, 6 e 9 existe em `portal/`; o `authorize`, que cria o `code`, não ([ADR 0014](0014-token-com-authlib-e-chave-em-arquivo.md) tem a tabela):
 - **TTL do code:** 60 s, o teto do item 4. Formato: 43 caracteres base64url.
 - **`no_entitlement`, `account_closed` e `device_limit` consomem o code.**
 - **`device_id` no anchor (item 6):** não vale mais o "um por conta ligada" nem a regra da atualização de 2026-12-22. O anchor apaga o id quando a pessoa desconecta (depois de chamar o `revoke`), e o login seguinte cria outro, mesmo na mesma conta. A troca de conta feita no navegador, sem desconectar, reusa o id. O portal não supõe que um id aparece numa conta só: revogação e limite são por conta.
-- **Ainda não feito:** o e-mail de aviso (item 8), o rótulo (item 12), o limite de taxa (item 10) e o "revogar todas".
+- **Ainda não feito:** o e-mail de aviso (item 8), o rótulo (item 12), ~~o limite de taxa (item 10)~~ (feito na Sessão 39) e o "revogar todas".
+
+## Atualização em 2026-12-27 (Sessão 39: limite de taxa do item 10)
+Existe no `POST /oauth/token`, contado no Postgres (`portal/apps/oauth/throttle.py`). Decisões do dono:
+- **Janela fixa de 10 min:** 30 pedidos por credencial e 300 por endereço. **Hipótese, sem uso medido.**
+- **`/oauth/revoke` sem limite no portal.** Um 429 ali deixaria viva uma credencial roubada que o dono tenta cortar. A inundação dele fica para o proxy.
+- **IP nunca em claro:** a tabela guarda um HMAC-SHA256 do escopo, do valor e do início da janela. É pseudônimo, não anônimo, para quem tem o `SECRET_KEY`; backup e WAL o retêm além da limpeza. Os itens 6 e 12 ("sem guardar IP") valem com essa ressalva.
+- IPv6 conta pelo /64; IPv4 mapeado conta como IPv4.
+
+Desvios e limites:
+- **A troca do code só é contada por endereço** (não há credencial ainda), contra o "por credencial e por IP" do item 10.
+- **O 429 vem antes da detecção de reuso do code:** com o balde do endereço cheio, apresentar um code usado não revoga a credencial que ele emitiu. Exige o code e o verificador PKCE.
+- Um 429 não gasta o code, mas ele dura 60 s e a janela até 10 min: na prática a pessoa faz o login de novo.
+- O pedido recusado pelo balde da credencial já contou no do endereço: um aparelho em laço gasta os 300 e barra os vizinhos do mesmo CGNAT.
+- Quem recebe um prefixo maior que /64 (um /48 tem 65.536 baldes) contorna o limite por endereço. Afeta volume, não adivinhação (a credencial tem 256 bits).
+- Janela fixa deixa passar até o dobro na virada.
 
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
@@ -81,7 +96,7 @@ A troca dos itens 4, 5, 6 e 9 existe em `portal/`; o `authorize`, que cria o `co
 - **Google real** (`email_verified`, consentimento), que precisa do cliente OAuth de teste, seu; **4ª rodada do Keycloak** (2 IdPs, IdP novo, 26.8.2).
 - **P-04:** cadastro real de PF no Asaas, PCI do checkout, tarifa pós-3-meses. A liberação do `scope` (`backup:rw` ou `backup:ro`) pelo emissor é o ponto de contato (P-08).
 - **Identificador de exibição da conta** ("conectado como …") no anchor: opcional, sem decisão.
-- Host de staging e números do limite de taxa.
+- Host de staging. ~~Números do limite de taxa~~ (Sessão 39; hipótese até haver uso).
 
 ## O que isto permite afirmar e o que NÃO permite
 - **Permite:** o anchor pode ser implementado contra este contrato com provedor falso; o `account_id` do app vem do `token` da troca, nunca do JWT; a credencial de renovação nunca viaja no cabeçalho do gateway; o portal não emite code sem consentimento nem para `redirect_uri` fora da regra; revogar a credencial impede renovar.

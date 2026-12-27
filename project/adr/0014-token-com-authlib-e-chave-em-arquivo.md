@@ -28,7 +28,10 @@ O corpo de erro leva só `{"error": "<código>"}`: a descrição do Authlib diri
 | credencial desconhecida, mal formada, vazia, revogada ou parada há 90 dias | 400 `invalid_grant` |
 | conta encerrada | 400 `account_closed` |
 | método diferente de `POST` | 405 |
-| Host fora da lista, pedido sem HTTPS ou falha do banco | 503 `temporarily_unavailable` + `Retry-After: 30` |
+| Host fora da lista, pedido sem HTTPS, sem endereço de cliente legível ou falha do banco | 503 `temporarily_unavailable` + `Retry-After: 30` |
+| balde do endereço ou da credencial cheio (Sessão 39, ADR 0011) | 429 `rate_limited` + `Retry-After` (segundos até a janela virar) |
+
+**Ordem (Sessão 39):** o limite é conferido depois da forma do pedido e antes do Authlib. Um pedido que seria `invalid_client` ou `invalid_grant` recebe 429 se o balde estiver cheio, e 503 se o banco estiver fora.
 
 **Escolhas de implementação:**
 - Host e HTTPS errados são defeito do portal. Com `invalid_request`, o anchor diria ao assinante que a conta foi recusada (achado do `security-auditor`).
