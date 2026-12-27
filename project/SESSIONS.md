@@ -2,6 +2,22 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 39 (portal: limite de taxa no `POST /oauth/token`)
+
+- **Decisão:** o plano aprovado pelo dono. Contador no Postgres, sem dependência nova; IP só em HMAC; janela de 10 min, 30 por credencial e 300 por endereço (**hipótese, sem uso medido**); `/oauth/revoke` **sem** limite (um 429 ali deixaria viva uma credencial roubada); comando de expurgo; sem balde por /48.
+- **Feito (arven#193):** tabela `RateWindow` (migração `0003`), `apps/oauth/throttle.py`, `manage.py purge_rate_windows`, 429 `rate_limited` + `Retry-After`, 503 sem endereço de cliente. Registro no ADR 0011, na tabela do ADR 0014 e no P-13.
+- **Desvio do plano:** o 429 registra qual balde encheu (`ip` ou `credential`, nunca o valor), contra o "sem log próprio". Custa uma linha de log a mais por recusa.
+- **Rodada vermelha** (`e5f3dff`, run 52063391830): 27 falharam e 130 passaram, por asserção; 4 dos casos de IP passaram já sobre o esqueleto. Cinco testes caíram na premissa ("o balde não encheu"), não na asserção final. **A versão final dos testes não teve rodada vermelha medida:** as revisões acrescentaram e mudaram testes (forma da credencial, prazos, limpeza, limite de idade, logs); quem os prova são as mutações.
+- **CI:** verde no `6296046`, no `696763a` e no `7bce05b` (run 52065301362, 165 testes).
+- **Revisões do plano:** `security-auditor` e `arquiteto`, nenhum crítico; aplicados ou registrados.
+- **Revisões do código:** no `6296046`, `security-auditor` 0 críticos, 0 altos, 1 médio (dois saltos de proxy), 5 baixos; `adversarial-reviewer` 0 críticos, 3 importantes. No delta até `696763a`, os dois sem crítico: a conta do pior caso da troca estava errada no docstring (19,5 s; são 29,5 s) e um teste não provava o prazo do contador. O delta seguinte (`7bce05b`) é só docstring e testes, e não voltou aos revisores.
+- **Revisão de arquitetura** (`arquiteto`, sobre o `e91cedf`, pedida depois do 1º gate, que bloqueou por ela faltar; o certo era antes das mutações): 0 críticos, 0 importantes, 7 sugestões, registradas no P-13 e não aplicadas.
+- **Mutações:** 25 sobre o `7bce05b`, PRs #195 a #219 (fechados), todas derrubaram testes. Em 24 caíram os testes previstos; na do limite do IP em 301 caíram 4 dos 5 (o outro já gasta 2 pedidos do IP antes de encher o balde, erro da previsão).
+- **Não verificado:** proxy e servidor WSGI reais (e o que o gunicorn faz sem `ARVEN_PORTAL_BEHIND_TLS_PROXY`, lido e não executado); várias instâncias; carga e os tempos do pior caso (tetos somados); o `SKIP LOCKED` da limpeza.
+- **Em paralelo:** o arven#194 (login OIDC, rascunho, outra sessão) também mexe em `config/settings.py`; quem entrar depois resolve o conflito.
+- **Próximo (fonte: P-13):** e-mail de aviso, que bloqueia deploy, e o `authorize`, que depende do login.
+- **Produto da vez (anchor):** cai um dos bloqueios de deploy do portal; faltam o `authorize` com login, o e-mail de aviso, a cobrança e o deploy.
+
 ### 2026-12-26 — Sessão 38 (portal: troca do `code` pela credencial)
 
 - **Decisão:** o plano aprovado pelo dono. **Correção da Sessão 37:** a troca do code não dependia do protótipo do Keycloak; quem depende do login é o `authorize`, que emite o code.

@@ -274,7 +274,11 @@ def test_nothing_is_issued_over_plain_http(client, signing_key, settings, caplog
     assert "ARVEN_PORTAL_BEHIND_TLS_PROXY" in caplog.text
 
     settings.SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    assert post(client, secure=False, HTTP_X_FORWARDED_PROTO="https").status_code == 200
+    # Atrás do proxy o endereço do cliente vem no `X-Forwarded-For` (limite de taxa).
+    response = post(
+        client, secure=False, HTTP_X_FORWARDED_PROTO="https", HTTP_X_FORWARDED_FOR="203.0.113.7"
+    )
+    assert response.status_code == 200
 
 
 def unavailable(response):

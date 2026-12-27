@@ -4,6 +4,18 @@ from django.utils import timezone
 from apps.accounts.models import Account
 
 
+class RateWindow(models.Model):
+    """Contador do limite de taxa numa janela (ADR 0011, item 10). A chave é um HMAC do escopo,
+    do valor (IP ou credencial) e do início da janela: nem um nem outro é guardado."""
+
+    key = models.CharField(max_length=64)
+    window_start = models.DateTimeField(db_index=True)
+    count = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["key"], name="rate_window_key_unique")]
+
+
 class AuthorizationCode(models.Model):
     """O code de uso único do login (ADR 0011, item 4). Só o hash é guardado. O prazo não mora
     aqui: quem o aplica é a troca, a partir de `created_at`."""
