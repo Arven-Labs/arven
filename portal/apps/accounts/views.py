@@ -68,6 +68,10 @@ def home(request):
     return render(request, "accounts/home.html")
 
 
+def start_login(request, return_to="/", leave=False):
+    """Começa o login no emissor, que termina em `return_to`."""
+
+
 @_page("GET")
 @sensitive_variables()
 def login(request):

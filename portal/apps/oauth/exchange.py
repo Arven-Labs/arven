@@ -45,6 +45,12 @@ def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
     ).first()
 
 
+def issue_code(
+    account_id: uuid.UUID, signed_at: float, device_id: str, code_challenge: str, redirect_uri: str
+) -> str | Denied:
+    """Um code novo para quem consentiu, ou por que não."""
+
+
 def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denied:
     """Consome o code e emite a credencial, ou diz por que não.
 
