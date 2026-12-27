@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 44 (portal: limite de taxa no começo do login)
+
+Número reservado para esta sessão enquanto a 45 corria em paralelo, e a 45 foi mesclada antes.
+
+- **Feito (arven#324):** app `portal/apps/throttle` (o limitador saiu de `apps.oauth`) e limite no começo do login. Duas migrações: `throttle/0001` cria a tabela, `oauth/0004` apaga a antiga. Sem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 44.
+- **Decisões do dono:** app novo; 60 logins por endereço a cada 10 min; texto do 429; não contar `/` nem a volta do emissor. Depois da auditoria: recusar no mesmo PR o pedido que não é uma página.
+- **Fora do plano:** o 403 (`Sec-Fetch-Dest`, decidido pelo dono) e a recusa da pré-carga (`Sec-Purpose`), que eu apliquei a partir do achado baixo do `security-auditor`: só recusa mais pedidos, é reversível.
+- **Rodadas vermelhas, por asserção:** `07d17da` 11 falharam e 551 passaram (run 52162983625); `4472235` 4 e 563 (run 52171111809); `fa0760d` 2 e 567 (run 52171703682). O controle do balde do `token` e a navegação normal passaram de primeira, e os reforços pedidos pela revisão também: são as mutações que os provam. Final `4612ec7`: 569 passaram (run 52171894143).
+- **Revisões:** `security-auditor` (nenhum crítico nem alto; 1 médio e 1 baixo corrigidos, os outros no P-13) e `adversarial-reviewer` (nenhum crítico; 2 importantes de prova, um fechado por teste e o outro pelas mutações), os dois até o `4612ec7`. Revisão de arquitetura, feita por mim sobre o `5d9545d`: sem ciclo, nada crítico nem importante.
+- **Mutações:** 16 sobre o `4612ec7` (569 testes), PRs #326 a #341 (fechados). Todas derrubaram os testes previstos; no #328 e no #329 caiu um teste além dos previstos.
+- **Não verificado:** navegador real, inclusive a abertura pelo Anchor; dois clientes atrás de um proxy real; volta da migração em banco com linhas; Keycloak real.
+- **Próximo (fonte: P-13 e P-15):** o e-mail de aviso, o realm e a fatia 1 do deploy.
+- **Produto da vez (anchor):** fecha um bloqueio de deploy do portal; nada subiu.
+
 ### 2026-12-27 — Sessão 45 (deploy: ADR 0016, só documento)
 
 - **Feito:** [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md) e P-15. Nenhum código, CI, contêiner, DNS ou gasto.
