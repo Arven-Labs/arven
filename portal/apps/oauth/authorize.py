@@ -27,7 +27,7 @@ PATH = AUTHORIZE_RETURN.removesuffix("?")
 # Só o endereço literal do loopback, com porta e sem zero à esquerda (RFC 8252 §7.3).
 _REDIRECT = re.compile(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/callback")
 # ASCII visível.
-_STATE = re.compile(r"[\x21-\x7e]{1,512}")
+_STATE = re.compile(r"[\x20-\x7e]{1,512}")
 # Sem `form-action`: o formulário termina no loopback ou no emissor, outras origens.
 _DIRECTIVES = "base-uri 'none'; "
 
