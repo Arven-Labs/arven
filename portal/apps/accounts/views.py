@@ -157,7 +157,7 @@ def _over_the_limit(request, return_to):
     ip = limiter.client_ip(request)
     if ip is None:
         logger.error("login refused: no client address (check X-Forwarded-For at the proxy)")
-        return HttpResponse(status=503)
+        ip = "sem-endereco"
     try:
         wait = limiter.retry_after([("login", ip, LOGIN_LIMIT)])
     # O `transaction_timeout` chega como `InternalError`. Só a classe e o SQLSTATE vão para o log:
