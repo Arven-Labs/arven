@@ -289,7 +289,7 @@ def test_a_network_failure_consumes_the_state(client, provider, caplog):
     good = start(client, provider)
     provider.token_response = fake.Response(503)
 
-    assert_refused(get(client, "/login/callback", good), client, caplog, "status")
+    assert_refused(get(client, "/login/callback", good), client, caplog, "fetch: status")
 
     provider.token_response = None
     assert_refused(get(client, "/login/callback", good), client, caplog, "state")
@@ -414,7 +414,7 @@ def test_a_wrong_discovery_refuses_the_login_and_recovers(
 def test_an_issuer_that_is_down_refuses_the_login(client, provider, caplog):
     provider.discovery_response = fake.Response(500)
 
-    assert_refused(get(client, "/login"), client, caplog, "status")
+    assert_refused(get(client, "/login"), client, caplog, "fetch: status")
 
 
 def test_the_secret_goes_only_to_the_token_endpoint(client, provider):
