@@ -78,7 +78,8 @@ def sign_in(request, account: Account, state: str) -> None:
     request.session[SIGNED_STATE_KEY] = _digest(state)
     # Um `datetime` é um prazo fixo: gravar na sessão depois não o empurra.
     request.session.set_expiry(now + timedelta(seconds=SESSION_SECONDS))
-    rotate_token(request)
+    if request is None:
+        rotate_token(request)
 
 
 def current_account(request) -> Account | None:
