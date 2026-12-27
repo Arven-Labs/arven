@@ -16,6 +16,7 @@ from test_token_endpoint import answer, post, subscriber
 
 from apps.accounts import fetch
 from apps.throttle import limiter
+from apps.throttle.models import RateWindow
 
 pytestmark = pytest.mark.django_db
 
@@ -95,6 +96,9 @@ def test_a_full_login_bucket_does_not_touch_the_token(client, provider, signing_
     response = post(client)
 
     assert response.status_code == 200, answer(response)
+    # O 200 sozinho não separa: o `token` só recusa em 300. São três baldes: o endereço e a
+    # credencial do `token`, e o login.
+    assert sorted(RateWindow.objects.values_list("count", flat=True)) == [1, 1, 60]
 
 
 def test_a_full_token_bucket_does_not_touch_the_login(client, provider):
@@ -145,12 +149,35 @@ def test_using_another_account_is_limited_and_keeps_the_session(client, provider
     assert signed_in(client)
 
 
-def test_without_a_client_address_no_login_starts(client, provider):
+@pytest.mark.parametrize("destination", ["image", "iframe", "script", "empty"])
+def test_a_request_that_is_not_a_page_starts_no_login(client, provider, destination):
+    response = client.get("/login", secure=True, headers={"Sec-Fetch-Dest": destination})
+
+    assert response.status_code == 403
+    assert response.content == b""
+    assert (Session.objects.count(), provider.requests) == (0, [])
+    # Recusado sem contar: é o que impede outro site de encher o balde de quem o visita.
+    assert RateWindow.objects.count() == 0
+
+
+def test_a_navigation_starts_a_login(client, provider):
+    response = client.get("/login", secure=True, headers={"Sec-Fetch-Dest": "document"})
+
+    assert response.status_code == 302
+
+
+def test_without_a_client_address_no_login_starts(client, provider, caplog):
     response = client.get("/login", secure=True, REMOTE_ADDR="lixo")
 
     assert response.status_code == 503
     assert response.content == b""
     assert (Session.objects.count(), provider.requests) == (0, [])
+    # É o único sinal, para quem opera, de um proxy mal configurado.
+    assert "X-Forwarded-For" in caplog.text
+
+
+class DatabaseCause(Exception):
+    sqlstate = "25P04"
 
 
 @pytest.mark.parametrize("failure", [OperationalError, InterfaceError, InternalError])
@@ -158,7 +185,7 @@ def test_a_database_failure_while_counting_starts_no_login(
     client, provider, monkeypatch, caplog, failure
 ):
     def broken(*_args):
-        raise failure("detalhe-que-nao-vai-para-o-log")
+        raise failure("detalhe-que-nao-vai-para-o-log") from DatabaseCause()
 
     monkeypatch.setattr(limiter, "_count", broken)
 
@@ -167,5 +194,5 @@ def test_a_database_failure_while_counting_starts_no_login(
     assert response.status_code == 503
     assert response.content == b""
     assert provider.requests == []
-    assert failure.__name__ in caplog.text
+    assert f"{failure.__name__} 25P04" in caplog.text
     assert "detalhe-que-nao-vai-para-o-log" not in caplog.text
