@@ -1,7 +1,9 @@
-"""Limite de taxa do `token` (ADR 0011, item 10): contador por janela fixa, no Postgres.
+"""Limite de taxa (ADR 0011, item 10): contador por janela fixa, no Postgres.
 
 A janela faz parte da chave, então não há o que zerar, e a tabela não liga o mesmo endereço
 entre duas janelas. Não protege o banco de volume (cada pedido escreve nele): isso é do proxy.
+
+Quem chama diz os baldes; este app não sabe o que é uma credencial nem um login.
 """
 
 import ipaddress
@@ -15,11 +17,7 @@ from django.db import DatabaseError, InterfaceError, connection, transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from apps.oauth.renewal import TOKEN_FORMAT
-
 WINDOW_SECONDS = 600
-IP_LIMIT = 300
-CREDENTIAL_LIMIT = 30
 SWEEP_BATCH = 100
 
 # Os testes trocam o relógio.
@@ -50,16 +48,14 @@ def client_ip(request):
     return str(ipaddress.IPv6Network((int(address), 64), strict=False))
 
 
-def retry_after(ip, credential):
+def retry_after(buckets):
     """Conta o pedido. Devolve `None`, ou os segundos até a janela virar se um balde encheu.
 
-    O endereço vem primeiro: com ele cheio, uma credencial inventada não ganha linha.
+    `buckets` é uma lista de `(escopo, valor, limite)`, contada em ordem até o primeiro cheio: os
+    que vêm depois dele não ganham linha. Uma chamada por pedido, por causa da limpeza.
     """
     now = clock()
     start = int(now.timestamp()) // WINDOW_SECONDS * WINDOW_SECONDS
-    buckets = [("ip", ip, IP_LIMIT)]
-    if TOKEN_FORMAT.fullmatch(credential):
-        buckets.append(("credential", credential, CREDENTIAL_LIMIT))
     first_of_a_bucket = False
     for scope, value, limit in buckets:
         key = salted_hmac(
@@ -84,9 +80,9 @@ def sweep(now, batch=None):
     with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute(
             "WITH doomed AS MATERIALIZED ("
-            " SELECT id FROM oauth_ratewindow WHERE window_start < %s"
+            " SELECT id FROM throttle_ratewindow WHERE window_start < %s"
             " ORDER BY window_start LIMIT %s FOR UPDATE SKIP LOCKED"
-            ") DELETE FROM oauth_ratewindow WHERE id IN (SELECT id FROM doomed)",
+            ") DELETE FROM throttle_ratewindow WHERE id IN (SELECT id FROM doomed)",
             [cutoff, batch],
         )
         return cursor.rowcount
@@ -94,11 +90,7 @@ def sweep(now, batch=None):
 
 @contextmanager
 def _short_transaction(statement_timeout, lock_timeout):
-    """Prazo por comando, menor que o da conexão, porque o anchor espera só 20 s pela resposta.
-
-    Somados os tetos, o limitador acrescenta até 2,5 s à troca do code (um balde e a limpeza) e
-    4,5 s à renovação (dois baldes). A troca já podia passar dos 20 s antes dele (P-13): no pior
-    caso vai a 29,5 s. A renovação vai a 21,5 s e pode ser repetida.
+    """Prazo por comando, menor que o da conexão, porque há quem espere pela resposta.
 
     O prazo vale até o fim da transação. Dentro de outra (um teste, ou `ATOMIC_REQUESTS`), ele
     continuaria valendo para o resto dela.
@@ -117,9 +109,9 @@ def _count(key, window_start, limit):
     balde cheio, e aí o contador não muda (a linha ainda é travada)."""
     with _short_transaction("2s", "1s") as cursor:
         cursor.execute(
-            "INSERT INTO oauth_ratewindow (key, window_start, count) VALUES (%s, %s, 1)"
-            " ON CONFLICT (key) DO UPDATE SET count = oauth_ratewindow.count + 1"
-            " WHERE oauth_ratewindow.count < %s RETURNING count",
+            "INSERT INTO throttle_ratewindow (key, window_start, count) VALUES (%s, %s, 1)"
+            " ON CONFLICT (key) DO UPDATE SET count = throttle_ratewindow.count + 1"
+            " WHERE throttle_ratewindow.count < %s RETURNING count",
             [key, window_start, limit],
         )
         row = cursor.fetchone()
