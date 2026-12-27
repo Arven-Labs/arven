@@ -92,7 +92,7 @@ def test_login_sends_the_person_to_the_provider(client, provider):
         "response_type": "code",
         "client_id": fake.CLIENT_ID,
         "redirect_uri": "https://conta.invalid/login/callback",
-        "scope": "openid",
+        "scope": "openid email",
         "code_challenge_method": "S256",
         "prompt": "login",
         "max_age": "0",
@@ -699,3 +699,152 @@ def test_an_unexpected_failure_reports_no_secret(client, provider, monkeypatch, 
     # O `state` foi gasto mesmo com o 500, em que o middleware não grava a sessão.
     assert get(client, "/login/callback", query).status_code == 400
     assert "login refused: state" in caplog.text
+
+
+def stored_email(client):
+    return Account.objects.get(pk=client.session["account_id"]).email
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "pessoa@example.com",
+        "Pessoa+backup@Example.COM",
+        "o'neil_x%y-z.{w}~@meu-dominio.com.br",
+        "a@b",
+        "a" * 250 + "@b.c",
+    ],
+)
+def test_a_verified_email_is_kept_as_it_came(client, provider, email):
+    provider.claim_changes = {"email": email}
+
+    assert_entered(enter(client, provider))
+
+    assert stored_email(client) == email
+
+
+def test_the_next_login_replaces_the_email(client, provider):
+    assert_entered(enter(client, provider))
+    assert stored_email(client) == "pessoa@example.com"
+    provider.claim_changes = {"email": "novo@example.com"}
+
+    assert_entered(enter(client, provider))
+
+    assert stored_email(client) == "novo@example.com"
+    assert Account.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"email": None}, "missing"),
+        ({"email_verified": None}, "not verified"),
+        ({"email_verified": False}, "not verified"),
+        ({"email_verified": "true"}, "not verified"),
+        ({"email_verified": 1}, "not verified"),
+        ({"email": 7}, "not usable"),
+        ({"email": ["outro@example.com"]}, "not usable"),
+        ({"email": ""}, "not usable"),
+        ({"email": "outro.example.com"}, "not usable"),
+        ({"email": "a@@example.com"}, "not usable"),
+        ({"email": "a@b@example.com"}, "not usable"),
+        ({"email": "@example.com"}, "not usable"),
+        ({"email": "outro@"}, "not usable"),
+        ({"email": "ou tro@example.com"}, "not usable"),
+        ({"email": "outro@example.com\n"}, "not usable"),
+        ({"email": "outro\x00@example.com"}, "not usable"),
+        ({"email": "outro\u202e@example.com"}, "not usable"),
+        ({"email": "outro\u3164@example.com"}, "not usable"),
+        ({"email": "joão@example.com"}, "not usable"),
+        ({"email": "a" * 251 + "@b.c"}, "not usable"),
+        # O mesmo depois do `@`.
+        ({"email": "outro@exam ple.com"}, "not usable"),
+        ({"email": "outro@example\x00.com"}, "not usable"),
+        ({"email": "outro@example\x7f.com"}, "not usable"),
+        ({"email": "outro@example\u202e.com"}, "not usable"),
+        ({"email": "outro@exãmple.com"}, "not usable"),
+        ({"email": "outro@example_x.com"}, "not usable"),
+        ({"email": "outro\x7f@example.com"}, "not usable"),
+        # Num cabeçalho de e-mail, estes trocam o destinatário.
+        ({"email": "outro,x@example.com"}, "not usable"),
+        ({"email": "outro@example.com,x"}, "not usable"),
+        ({"email": "outro;x@example.com"}, "not usable"),
+        ({"email": "<outro@example.com>"}, "not usable"),
+        ({"email": '"outro"@example.com'}, "not usable"),
+        ({"email": "outro:x@example.com"}, "not usable"),
+        ({"email": "outro(x)@example.com"}, "not usable"),
+        ({"email": "outro\\x@example.com"}, "not usable"),
+        ({"email": "outro[x]@example.com"}, "not usable"),
+        # Um sinal só de cada vez, dos dois lados do `@`.
+        ({"email": "outro<x@example.com"}, "not usable"),
+        ({"email": "outro@example.com>"}, "not usable"),
+        ({"email": "outro@example.com;x"}, "not usable"),
+    ],
+)
+def test_an_email_that_cannot_be_trusted_erases_the_kept_one(
+    client, provider, caplog, changes, reason
+):
+    assert_entered(enter(client, provider))
+    assert stored_email(client) == "pessoa@example.com"
+    provider.claim_changes = changes
+    again = Client()
+
+    # O login continua valendo: só o e-mail é que não fica.
+    assert_entered(enter(again, provider))
+
+    assert stored_email(again) == ""
+    assert Account.objects.count() == 1
+    assert f"email not stored: {reason}" in caplog.text, caplog.text
+
+
+def test_each_account_keeps_its_own_email(client, provider):
+    assert_entered(enter(client, provider))
+    provider.subject = "pessoa-2"
+    provider.claim_changes = {"email": "segunda@example.com"}
+    second = Client()
+
+    assert_entered(enter(second, provider))
+
+    assert stored_email(client) == "pessoa@example.com"
+    assert stored_email(second) == "segunda@example.com"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{}, {"email_verified": False}, {"email": "segredo@exa mple.com"}],
+    ids=["kept", "not-verified", "not-usable"],
+)
+def test_the_email_never_reaches_the_log(client, provider, caplog, changes):
+    caplog.set_level(logging.DEBUG)
+    provider.claim_changes = {"email": "segredo@example.com"} | changes
+
+    assert_entered(enter(client, provider))
+
+    assert "segredo" not in caplog.text
+
+
+def test_the_email_column_has_a_default_in_the_database(db):
+    from django.db import connection
+
+    # O código de antes desta coluna insere sem ela: é o que roda numa volta de versão.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO accounts_account (id, created_at) VALUES (gen_random_uuid(), now())"
+        )
+
+    assert Account.objects.get().email == ""
+
+
+def test_keeping_the_email_does_not_undo_a_revocation(db):
+    from apps.accounts import identity
+
+    stale = Account.objects.create()
+    revoked_at = timezone.now()
+    # Entre a leitura da conta e a gravação do e-mail, todas as sessões foram derrubadas.
+    Account.objects.filter(pk=stale.pk).update(sessions_valid_after=revoked_at)
+
+    identity.keep_email(stale, "pessoa@example.com")
+
+    stored = Account.objects.get(pk=stale.pk)
+    assert stored.email == "pessoa@example.com"
+    assert stored.sessions_valid_after == revoked_at
