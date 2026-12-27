@@ -24,7 +24,7 @@ def connect(host: str, port: int | None) -> http.client.HTTPConnection:
     """O único ponto que abre conexão: o teste troca por um emissor falso."""
     # A porta sempre explícita: sem ela o `http.client` lê uma dentro de um host IPv6.
     return http.client.HTTPSConnection(
-        host, port or 443, timeout=OPERATION_SECONDS, context=ssl.create_default_context()
+        host, port, timeout=OPERATION_SECONDS, context=ssl.create_default_context()
     )
 
 
