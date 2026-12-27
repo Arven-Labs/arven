@@ -85,7 +85,7 @@ def callback(request):
     try:
         account = _account_from_return(query, pending)
     except oidc.LoginRefused as refusal:
-        return _failure(request, refusal, return_to)
+        return _failure(request, refusal)
     session.sign_in(request, account, state)
     # Para uma URL limpa: o `code` não fica na barra nem no histórico da página.
     return HttpResponseRedirect(return_to)
