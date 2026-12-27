@@ -44,7 +44,8 @@ WARNING = (
 )
 NO_SUBSCRIPTION = "Esta conta não tem assinatura do backup."
 CLOSED = "Esta conta foi encerrada."
-DEVICE_LIMIT = "Esta conta já tem 5 dispositivos. Desconecte um deles no Anchor para conectar este."
+DEVICE_LIMIT = "Esta conta já tem 5 aparelhos. Desconecte um para conectar este."
+DEVICES_LINK = '<a href="/devices">Aparelhos conectados</a>'
 NO_EMAIL = "Confirme o e-mail da sua conta e entre de novo para conectar o Anchor."
 INVALID = "Este pedido de conexão não é válido. Volte ao Anchor e tente de novo."
 
@@ -685,7 +686,16 @@ def test_issuing_waits_for_whoever_is_dropping_the_sessions():
 
 
 def test_the_device_limit_text_says_the_real_limit():
-    assert f" {MAX_DEVICES} dispositivos" in DEVICE_LIMIT
+    assert f" {MAX_DEVICES} aparelhos" in DEVICE_LIMIT
+
+
+def test_the_device_limit_page_points_to_the_devices(client, provider):
+    account = signed(client, provider)
+    use_devices(account, MAX_DEVICES)
+
+    body = page(get(client, url()))
+
+    assert DEVICE_LIMIT in body and DEVICES_LINK in body
 
 
 def test_an_unexpected_failure_reports_nothing_of_the_request(
