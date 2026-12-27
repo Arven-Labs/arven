@@ -123,7 +123,7 @@ def _answer(request, asked, account):
     if (
         action != "connect"
         or account is None
-        or not account.email
+        or account.email is None
         or _one(request.POST, "account") != str(account.id)
     ):
         return HttpResponseRedirect(asked.path())
