@@ -9,3 +9,19 @@ class Account(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
     created_at = models.DateTimeField(default=timezone.now)
+    # Derruba as sessões abertas até este instante (ADR 0011, item 8).
+    sessions_valid_after = models.DateTimeField(null=True, blank=True)
+
+
+class Identity(models.Model):
+    """Quem, num emissor OIDC, é esta conta. Nunca se vincula por e-mail (ADR 0003)."""
+
+    account = models.ForeignKey(Account, on_delete=models.PROTECT)
+    issuer = models.CharField(max_length=255)
+    subject = models.CharField(max_length=255)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["issuer", "subject"], name="identity_unique"),
+        ]
