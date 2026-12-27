@@ -170,7 +170,6 @@ def _over_the_limit(request, return_to):
         return None
     context = {"retry": _retry_link(return_to)}
     response = render(request, "accounts/limited.html", context, status=429)
-    response["Retry-After"] = str(wait)
     return response
 
 
