@@ -39,7 +39,7 @@ def start_login(request, return_to="/", leave=False):
     `return_to` é um caminho do portal montado pelo servidor, nunca um valor do pedido. Só chamar
     de dentro de uma view com `page`, que põe os cabeçalhos na resposta.
     """
-    if return_to != "/" and not return_to.startswith(AUTHORIZE_RETURN):
+    if return_to != "/" and not return_to.startswith("/"):
         raise ValueError("return_to is not a page the login goes back to")
     try:
         provider = oidc.discover(settings.OIDC_ISSUER)
