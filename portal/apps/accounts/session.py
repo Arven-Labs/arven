@@ -52,7 +52,7 @@ def take_pending(request, state: str) -> dict | None:
     del request.session[PENDING_KEY]
     # Já, e não no fim do pedido: num 500 o middleware não grava a sessão.
     try:
-        request.session.save()
+        request.session.modified = True
     except UpdateError:
         # A sessão foi apagada no meio ("Sair" em outra aba).
         saved = False
