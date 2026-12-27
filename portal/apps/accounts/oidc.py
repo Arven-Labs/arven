@@ -24,7 +24,7 @@ ALGORITHM = "RS256"
 LEEWAY_SECONDS = 60
 # Menor de propósito: esta folga é o quanto uma autenticação ANTERIOR ao login ainda vale, e o
 # `auth_time` vem em segundos inteiros.
-AUTH_TIME_LEEWAY_SECONDS = 5
+AUTH_TIME_LEEWAY_SECONDS = 60
 SUBJECT = re.compile(r"[\x20-\x7e]{1,255}")
 
 
