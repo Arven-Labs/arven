@@ -67,7 +67,7 @@ def issue_code(
     """
     with transaction.atomic():
         # A mesma trava da troca: quem derrubar as sessões e os codes da conta espera por aqui.
-        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        account = Account.objects.get(pk=account_id)
         if account.sessions_dropped(signed_at):
             return Denied.INVALID
         outcome = may_connect(account_id, device_id, timezone.now())
