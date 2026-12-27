@@ -160,6 +160,17 @@ def test_a_request_that_is_not_a_page_starts_no_login(client, provider, destinat
     assert RateWindow.objects.count() == 0
 
 
+@pytest.mark.parametrize("purpose", ["prefetch", "prefetch;prerender"])
+def test_a_navigation_fetched_in_advance_starts_no_login(client, provider, purpose):
+    headers = {"Sec-Fetch-Dest": "document", "Sec-Purpose": purpose}
+
+    response = client.get("/login", secure=True, headers=headers)
+
+    assert response.status_code == 403
+    assert (Session.objects.count(), provider.requests) == (0, [])
+    assert RateWindow.objects.count() == 0
+
+
 def test_a_navigation_starts_a_login(client, provider):
     response = client.get("/login", secure=True, headers={"Sec-Fetch-Dest": "document"})
 
