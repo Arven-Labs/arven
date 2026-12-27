@@ -35,8 +35,11 @@ def forget_url(request):
     `Referer` do formulário e, em alguns servidores WSGI, inteira em outros campos."""
     request.GET = QueryDict()
     request.META["QUERY_STRING"] = ""
+    # Esvaziar e não apagar: `META` é o `environ` do servidor, que o log de acesso do gunicorn
+    # lê depois da resposta.
     for name in ("HTTP_REFERER", "RAW_URI", "REQUEST_URI"):
-        request.META.pop(name, None)
+        if name in request.META:
+            request.META[name] = ""
 
 
 def secured(response, referrer="no-referrer", directives=OWN_FORMS):
