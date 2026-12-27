@@ -300,6 +300,7 @@ def test_a_parameter_repeated_under_an_encoded_name_is_repeated(client, provider
         ({"state": ""}, "invalid_request", False),
         ({"state": "a" * 513}, "invalid_request", False),
         ({"state": "com espaço"}, "invalid_request", False),
+        ({"state": "com espaco"}, "invalid_request", False),
         ({"state": "linha\nnova"}, "invalid_request", False),
         ({"state": [STATE, STATE]}, "invalid_request", False),
     ],
