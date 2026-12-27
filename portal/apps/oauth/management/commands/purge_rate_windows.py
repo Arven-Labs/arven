@@ -11,6 +11,6 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         total = 0
-        while deleted := throttle.sweep(throttle.clock(), BATCH):
+        if deleted := throttle.sweep(throttle.clock(), BATCH):
             total += deleted
         self.stdout.write(f"{total} contadores apagados")
