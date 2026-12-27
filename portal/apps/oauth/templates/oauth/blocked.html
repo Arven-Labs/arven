@@ -5,7 +5,8 @@
 {% if reason == "no_email" %}<p>Confirme o e-mail da sua conta e entre de novo para conectar o Anchor.</p>
 {% elif reason == "no_entitlement" %}<p>Esta conta não tem assinatura do backup.</p>
 {% elif reason == "closed" %}<p>Esta conta foi encerrada.</p>
-{% elif reason == "device_limit" %}<p>Esta conta já tem 5 dispositivos. Desconecte um deles no Anchor para conectar este.</p>
+{% elif reason == "device_limit" %}<p>Esta conta já tem 5 aparelhos. Desconecte um para conectar este.</p>
+<p><a href="/devices">Aparelhos conectados</a></p>
 {% endif %}<form method="post">{% csrf_token %}
 <button name="action" value="cancel">Voltar ao Anchor</button>
 <button name="action" value="switch">{% if reason == "no_email" %}Entrar de novo{% else %}Usar outra conta{% endif %}</button>

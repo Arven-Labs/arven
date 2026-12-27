@@ -1,0 +1,12 @@
+{% load tz %}<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Conta Arven</title>
+<p>Um aparelho desconectado precisa conectar de novo pelo Anchor. O acesso já liberado pode durar pouco mais de 2 horas.</p>
+{% if devices %}<ul>
+{% for device in devices %}<li>Conectado em {{ device.created_at|timezone:zone|date:"d/m/Y H:i" }}. Último uso em {{ device.last_used_at|timezone:zone|date:"d/m/Y H:i" }}.
+<form method="post">{% csrf_token %}<input type="hidden" name="credential" value="{{ device.pk }}"><button>Desconectar</button></form></li>
+{% endfor %}</ul>
+<form action="/devices/disconnect-all"><button>Desconectar todos</button></form>
+{% else %}<p>Nenhum aparelho conectado.</p>
+{% endif %}</html>

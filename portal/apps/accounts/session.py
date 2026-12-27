@@ -6,7 +6,7 @@ Nenhum token do emissor.
 
 import hashlib
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.contrib.sessions.backends.base import UpdateError
 from django.middleware.csrf import rotate_token
@@ -101,6 +101,15 @@ def current_account(request) -> Account | None:
     if account is None or account.sessions_dropped(signed_at):
         return None
     return account
+
+
+def keep_this_one(request, dropped_at: datetime) -> None:
+    """Depois de um corte em `dropped_at`, mantém só esta sessão. A chave muda: uma cópia do
+    cookie cai com as outras. O prazo do cookie é o do login e não anda."""
+    # Depois do corte mesmo com o relógio parado ou atrasado: no instante exato ela cairia.
+    signed_at = max(timezone.now(), dropped_at + timedelta(microseconds=1))
+    request.session[SIGNED_AT_KEY] = signed_at.timestamp()
+    request.session.cycle_key()
 
 
 def signed_in_at(request) -> float:

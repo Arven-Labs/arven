@@ -3,16 +3,52 @@
 import uuid
 from datetime import datetime
 
+from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.models import Account
+from apps.oauth.models import AuthorizationCode, DeviceCredential
+from apps.oauth.renewal import IDLE_LIMIT
 
-def active(account_id: uuid.UUID, now: datetime) -> list:
-    return []
+
+def active(account_id: uuid.UUID, now: datetime) -> list[DeviceCredential]:
+    """As credenciais que ainda renovam, a mais nova primeiro."""
+    return list(
+        DeviceCredential.objects.filter(
+            account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT
+        ).order_by("-created_at", "-pk")
+    )
 
 
 def disconnect(account_id: uuid.UUID, credential_id: int, now: datetime) -> bool:
-    return False
+    """Revoga uma credencial **desta** conta. O número vem do formulário: sem o filtro da conta,
+    qualquer um cortaria o aparelho de outra."""
+    rows = DeviceCredential.objects.filter(
+        pk=credential_id, account_id=account_id, revoked_at__isnull=True
+    )
+    return rows.update(revoked_at=now) == 1
 
 
 def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) -> datetime | None:
-    return None
+    """Revoga todas as credenciais, gasta os codes pendentes e derruba as sessões abertas até
+    agora. Devolve o instante do corte, ou `None`, sem mudar nada, se a sessão que pede
+    (`signed_at`) já tinha sido derrubada."""
+    with transaction.atomic():
+        # A mesma trava do consentimento e da troca: o que está em voo termina antes e é apanhado,
+        # ou espera e é recusado.
+        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        # Só depois da trava: quem um corte simultâneo derrubou não derruba quem o cortou.
+        if account.sessions_dropped(signed_at):
+            return None
+        now = clock()
+        DeviceCredential.objects.filter(account_id=account_id, revoked_at__isnull=True).update(
+            revoked_at=now
+        )
+        # Gastos e não apagados: a troca que espera a trava relê a linha do code.
+        AuthorizationCode.objects.filter(account_id=account_id, used_at__isnull=True).update(
+            used_at=now
+        )
+        # Um relógio que recuou não devolve sessões já derrubadas.
+        dropped = max(now, account.sessions_valid_after or now)
+        Account.objects.filter(pk=account_id).update(sessions_valid_after=dropped)
+    return dropped
