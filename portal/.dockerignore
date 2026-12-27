@@ -1,0 +1,9 @@
+# Só entra o que está listado: segredo, teste e ambiente local ficam fora do contexto.
+*
+!apps
+!config
+!manage.py
+!gunicorn.conf.py
+!pyproject.toml
+!uv.lock
+**/__pycache__
