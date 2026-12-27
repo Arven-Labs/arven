@@ -5,7 +5,7 @@ import json
 import logging
 import sys
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import idp as fake
 import pytest
@@ -685,8 +685,17 @@ def test_an_unexpected_failure_reports_no_secret(client, provider, monkeypatch, 
     query = start(client, provider)
     client.raise_request_exception = False
     got_request_exception.connect(capture)
+    # A URL também chega pelo `Referer` e por campos do servidor WSGI.
+    full = f"/login/callback?{urlencode(query)}"
     try:
-        response = get(client, "/login/callback", query)
+        response = client.get(
+            "/login/callback",
+            query,
+            secure=True,
+            HTTP_REFERER=full,
+            RAW_URI=full,
+            REQUEST_URI=full,
+        )
     finally:
         got_request_exception.disconnect(capture)
 

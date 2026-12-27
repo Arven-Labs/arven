@@ -3,16 +3,18 @@
 import logging
 import re
 import sys
+import threading
 from datetime import timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import idp as fake
 import pytest
 from django.core.signals import got_request_exception
+from django.db import connection, transaction
 from django.test import Client
 from django.utils import timezone
 from django.views.debug import ExceptionReporter
-from test_code_exchange import CHALLENGE, VERIFIER, exchange_form
+from test_code_exchange import CHALLENGE, VERIFIER, _wait_for_blocked, exchange_form
 from test_login import enter, get, start
 from test_renewal import QUOTA
 from test_token_endpoint import DAY, answer, post
@@ -21,7 +23,7 @@ from apps.accounts import fetch
 from apps.accounts.models import Account
 from apps.accounts.views import start_login
 from apps.entitlements.models import BackupSubscription
-from apps.oauth.exchange import Denied, issue_code
+from apps.oauth.exchange import MAX_DEVICES, Denied, issue_code
 from apps.oauth.models import AuthorizationCode, DeviceCredential
 from apps.oauth.renewal import hash_token
 
@@ -261,11 +263,12 @@ def test_any_port_of_the_loopback_is_accepted(client, provider, port):
     ],
 )
 def test_a_request_without_a_safe_return_never_redirects(client, provider, changes):
-    signed(client, provider)
+    account = signed(client, provider)
 
     response = get(client, url(**changes))
 
     assert INVALID in page(response, 400)
+    assert INVALID in page(connect(client, account, url(**changes)), 400)
     no_code()
 
 
@@ -631,6 +634,56 @@ def test_a_code_is_not_issued_for_a_session_that_was_dropped(db):
     assert AuthorizationCode.objects.count() == 1
 
 
+def test_sessions_dropped_after_the_page_was_read_still_issue_nothing(
+    client, provider, monkeypatch
+):
+    account = signed(client, provider)
+
+    def drop_first(*args):
+        # A revogação entra entre a leitura da sessão pela view e a criação do code.
+        Account.objects.filter(pk=account.pk).update(sessions_valid_after=timezone.now())
+        return issue_code(*args)
+
+    monkeypatch.setattr("apps.oauth.authorize.issue_code", drop_first)
+
+    response = connect(client, account)
+
+    assert response.status_code == 302
+    assert_same_request(response["Location"])
+    no_code()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_issuing_waits_for_whoever_is_dropping_the_sessions():
+    account = Account.objects.create()
+    subscribe(account)
+    signed_at = timezone.now().timestamp()
+    outcomes = []
+
+    def run():
+        try:
+            outcomes.append(issue_code(account.id, signed_at, DEVICE, CHALLENGE, REDIRECT))
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=run)
+    with transaction.atomic():
+        # `no_key`: a trava que não barra o `INSERT` do code pela chave estrangeira.
+        Account.objects.select_for_update(no_key=True).get(pk=account.pk)
+        thread.start()
+        blocked = _wait_for_blocked(1, 3)
+        Account.objects.filter(pk=account.pk).update(sessions_valid_after=timezone.now())
+    thread.join(15)
+
+    assert blocked, outcomes
+    assert outcomes == [Denied.INVALID]
+    no_code()
+
+
+def test_the_device_limit_text_says_the_real_limit():
+    assert f" {MAX_DEVICES} dispositivos" in DEVICE_LIMIT
+
+
 def test_an_unexpected_failure_reports_nothing_of_the_request(
     client, provider, monkeypatch, caplog
 ):
@@ -648,8 +701,13 @@ def test_an_unexpected_failure_reports_nothing_of_the_request(
     caplog.set_level(logging.DEBUG)
     client.raise_request_exception = False
     got_request_exception.connect(capture)
+    # A URL também chega pelo `Referer` do próprio formulário e por campos do servidor WSGI.
+    fields = {"account": str(account.id), "action": "connect"}
+    full = f"https://testserver{url()}"
     try:
-        response = connect(client, account)
+        response = client.post(
+            url(), fields, secure=True, HTTP_REFERER=full, RAW_URI=url(), REQUEST_URI=url()
+        )
     finally:
         got_request_exception.disconnect(capture)
 
