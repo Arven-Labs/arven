@@ -96,7 +96,7 @@ def callback(request):
         # sessão: qualquer outro pode ser de outra pessoa, que cairia na conta já aberta.
         if (
             session.is_the_return_that_signed_in(request, state)
-            and session.current_account(request) is not None
+            and session.current_account(request) is None
         ):
             return HttpResponseRedirect("/")
         return _failure(request, oidc.LoginRefused("state is unknown, used or too old"))
