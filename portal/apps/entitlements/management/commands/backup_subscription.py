@@ -108,8 +108,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         with transaction.atomic():
+            subscription = BackupSubscription.objects.filter(
+                account_id=options["account_id"]
+            ).first()
             account = find_account(options["account_id"], lock=options["action"] != "show")
-            subscription = BackupSubscription.objects.filter(account=account).first()
             # Só depois da trava: a espera por ela pode atravessar o fim da assinatura.
             now = clock()
             before = describe(account, subscription, now)
