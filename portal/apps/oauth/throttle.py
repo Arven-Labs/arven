@@ -116,11 +116,15 @@ def _count(key, window_start, limit):
     """Uma instrução só, para duas contagens simultâneas não lerem o mesmo número. `None` é
     balde cheio, e aí o contador não muda (a linha ainda é travada)."""
     with _short_transaction("2s", "1s") as cursor:
+        cursor.execute("SELECT count FROM oauth_ratewindow WHERE key = %s", [key])
+        seen = cursor.fetchone()
+        if seen and seen[0] >= limit:
+            return None
+        total = seen[0] + 1 if seen else 1
         cursor.execute(
-            "INSERT INTO oauth_ratewindow (key, window_start, count) VALUES (%s, %s, 1)"
-            " ON CONFLICT (key) DO UPDATE SET count = oauth_ratewindow.count + 1"
-            " WHERE oauth_ratewindow.count < %s RETURNING count",
-            [key, window_start, limit],
+            "INSERT INTO oauth_ratewindow (key, window_start, count) VALUES (%s, %s, %s)"
+            " ON CONFLICT (key) DO UPDATE SET count = %s RETURNING count",
+            [key, window_start, total, total],
         )
         row = cursor.fetchone()
     return row[0] if row else None
