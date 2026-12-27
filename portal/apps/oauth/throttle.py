@@ -71,7 +71,7 @@ def retry_after(ip, credential):
             # endereço para todos dão o mesmo 429.
             logger.warning("rate limit reached: %s bucket", scope)
             return math.ceil(start + WINDOW_SECONDS - now.timestamp())
-        first_of_a_bucket = first_of_a_bucket or count == 1
+        first_of_a_bucket = count == 1
     # Balde novo: a hora de apagar um pouco do que venceu, uma vez por pedido.
     if first_of_a_bucket:
         _sweep_quietly(now)
