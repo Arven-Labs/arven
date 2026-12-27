@@ -319,6 +319,18 @@ def test_end_shows_the_date_it_replaced_and_warns_about_issued_tokens():
     assert warning == "um token já emitido ainda grava por até cerca de 2 h"
 
 
+@pytest.mark.parametrize(
+    ("until", "quota", "warns"),
+    [("2027-01-31", "9", True), ("2027-01-30", "10", False), ("2027-01-31", "11", False)],
+)
+def test_only_a_smaller_quota_warns_about_issued_tokens(until, quota, warns):
+    account = subscribed(ends_at=END_OF_JANUARY, quota=10 * GIB)
+
+    out = grant(account, until, quota, "--reduce")
+
+    assert ("um token já emitido ainda grava por até cerca de 2 h" in out) is warns
+
+
 def test_the_reactivation_flag_is_not_accepted_abbreviated():
     account = subscribed(ends_at=NOW - 40 * DAY)
     args = ["grant", str(account.pk), "--until", "2027-01-31", "--quota-gib", "10"]
@@ -356,5 +368,9 @@ def test_writers_lock_the_account_before_reading_the_clock(monkeypatch, action, 
         monkeypatch.setattr(backup_subscription, "clock", clock)
         run(action, str(account.pk), *extra)
 
-    assert any("FOR NO KEY UPDATE" in sql for sql in queries_before_clock) is locks
-    assert queries_before_clock
+    locked = [i for i, sql in enumerate(queries_before_clock) if "FOR NO KEY UPDATE" in sql]
+    read = [i for i, sql in enumerate(queries_before_clock) if "backupsubscription" in sql]
+    assert bool(locked) is locks
+    assert read
+    # A assinatura lida antes da trava decidiria a redução sobre um dado velho.
+    assert not locks or locked[0] < read[0]
