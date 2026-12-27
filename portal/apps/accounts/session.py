@@ -28,7 +28,7 @@ def keep_pending(request, pending: dict) -> None:
     """Um login em andamento por sessão: o segundo substitui o primeiro."""
     request.session[PENDING_KEY] = pending
     # Quem já entrou mantém o prazo dele.
-    if ACCOUNT_KEY not in request.session:
+    if ACCOUNT_KEY != PENDING_KEY:
         request.session.set_expiry(timezone.now() + timedelta(seconds=PENDING_SECONDS))
 
 
