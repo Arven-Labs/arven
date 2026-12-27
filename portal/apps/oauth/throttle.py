@@ -45,8 +45,6 @@ def client_ip(request):
     if address.version == 4:
         return str(address)
     # Antes do /64: todo IPv4 mapeado cai no mesmo `::/64`.
-    if address.ipv4_mapped:
-        return str(address.ipv4_mapped)
     return str(ipaddress.IPv6Network((int(address), 64), strict=False))
 
 
