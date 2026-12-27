@@ -70,7 +70,7 @@ def retry_after(ip, credential):
             # Qual balde encheu, nunca o valor: um cliente em laço e um proxy que entrega o mesmo
             # endereço para todos dão o mesmo 429.
             logger.warning("rate limit reached: %s bucket", scope)
-            return math.ceil(start + WINDOW_SECONDS - now.timestamp())
+            return math.floor(start + WINDOW_SECONDS - now.timestamp())
         first_of_a_bucket = first_of_a_bucket or count == 1
     # Balde novo: a hora de apagar um pouco do que venceu, uma vez por pedido.
     if first_of_a_bucket:
