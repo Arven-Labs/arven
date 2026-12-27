@@ -129,7 +129,7 @@ def subject_of(
 
     require("iss", claims.get("iss") == issuer)
     # Só o nosso cliente: outra audiência junto é um token que serve a mais alguém.
-    require("aud", claims.get("aud") in (client_id, [client_id]))
+    require("aud", client_id in (claims.get("aud") or ""))
     require("azp", claims.get("azp", client_id) == client_id)
     require("exp", _is_time(claims.get("exp")) and claims["exp"] > now - LEEWAY_SECONDS)
     require("iat", _is_time(claims.get("iat")) and claims["iat"] <= now + LEEWAY_SECONDS)
