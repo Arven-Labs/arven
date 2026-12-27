@@ -155,7 +155,7 @@ class Command(BaseCommand):
     def end(self, subscription, now):
         if subscription is None:
             raise CommandError("conta sem assinatura: nada a encerrar")
-        if subscription.ends_at is not None and subscription.ends_at <= now:
+        if subscription.ends_at is not None and subscription.ends_at < subscription.started_at:
             raise CommandError("a assinatura já terminou; a data não muda")
         subscription.ends_at = now
         subscription.save(update_fields=["ends_at"])
