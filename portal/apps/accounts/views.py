@@ -76,6 +76,8 @@ def callback(request):
     query = request.GET
     # O relatório de erro do Django mostraria o `code` e o `state` da URL.
     forget_url(request)
+    if (refused := _over_the_limit(request, "/")) is not None:
+        return refused
     state = query.get("state", "")
     pending = session.take_pending(request, state)
     if pending is None:
