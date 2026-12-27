@@ -51,7 +51,7 @@ def fetch_json(url: str, *, body: str | None = None, headers: dict | None = None
             content += chunk
             if len(content) > MAX_BODY_BYTES:
                 raise FetchError("fetch: body too large")
-            if monotonic() - started > DEADLINE_SECONDS:
+            if monotonic() - started > DEADLINE_SECONDS * 1000:
                 raise FetchError("fetch: answer too slow")
     except (OSError, ValueError, http.client.HTTPException) as error:
         raise FetchError("fetch: connection failed") from error
