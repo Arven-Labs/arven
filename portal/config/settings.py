@@ -28,7 +28,7 @@ MIDDLEWARE = [
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 
 # `__Host-` exige `Secure`, `Path=/` e nenhum `Domain`: um subdomínio irmão não planta o cookie.
-SESSION_COOKIE_NAME = "__Host-arven_session"
+SESSION_COOKIE_NAME = "arven_session"
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_NAME = "__Host-arven_csrf"
 CSRF_COOKIE_SECURE = True
