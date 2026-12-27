@@ -24,8 +24,7 @@ NOW = datetime(2027, 1, 10, 12, 0, tzinfo=UTC)  # começo de uma janela
 IP = "127.0.0.1"
 OTHER_IP = "203.0.113.9"
 TOO_MANY = (
-    "Houve muitas tentativas de entrar a partir desta rede. "
-    "Espere até 10 minutos e tente de novo."
+    "Houve muitas tentativas de entrar a partir desta rede. Espere até 10 minutos e tente de novo."
 )
 
 
