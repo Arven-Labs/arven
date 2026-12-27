@@ -1,4 +1,4 @@
-"""A sessão do portal. A fatia do `authorize` usa só `current_account`.
+"""A sessão do portal. O `authorize` lê a conta por `current_account`.
 
 Guarda o login em andamento e, depois dele, só a conta e a hora. Nenhum token do emissor.
 """
@@ -6,6 +6,7 @@ Guarda o login em andamento e, depois dele, só a conta e a hora. Nenhum token d
 import secrets
 from datetime import timedelta
 
+from django.contrib.sessions.backends.base import UpdateError
 from django.middleware.csrf import rotate_token
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -30,16 +31,22 @@ def keep_pending(request, pending: dict) -> None:
 
 @sensitive_variables()
 def take_pending(request, state: str) -> dict | None:
-    """O login em andamento com este `state`, uma única vez.
+    """O login em andamento com este `state`, que sai da sessão.
 
-    Um `state` errado não o consome, senão um link de fora derrubaria o login em curso.
+    Um `state` errado não o consome, senão um link de fora derrubaria o login em curso. Duas
+    voltas simultâneas passam ambas: quem as separa é o `code`, de uso único no emissor.
     """
     pending = request.session.get(PENDING_KEY)
     if not pending or not secrets.compare_digest(pending["state"].encode(), state.encode()):
         return None
     del request.session[PENDING_KEY]
-    # Já, e não no fim do pedido: vale mesmo que a rede falhe depois.
-    request.session.save()
+    # Já, e não no fim do pedido: num 500 o middleware não grava a sessão.
+    try:
+        request.session.save()
+    except UpdateError:
+        # A sessão foi apagada no meio ("Sair" em outra aba). O middleware não a regrava.
+        request.session.modified = False
+        return None
     if timezone.now().timestamp() - pending["started_at"] > PENDING_SECONDS:
         return None
     return pending

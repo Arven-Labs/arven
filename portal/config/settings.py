@@ -1,6 +1,7 @@
 """Configuração do portal. Segredos e banco vêm do ambiente, sem valor padrão."""
 
 import os
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from psycopg import IsolationLevel
@@ -43,10 +44,14 @@ if reason := invalid_url_reason(OIDC_ISSUER):
     raise ImproperlyConfigured(f"ARVEN_PORTAL_OIDC_ISSUER {reason}")
 if reason := invalid_origin_reason(PORTAL_ORIGIN):
     raise ImproperlyConfigured(f"ARVEN_PORTAL_ORIGIN {reason}")
+
 ROOT_URLCONF = "config.urls"
 ALLOWED_HOSTS = [host.strip() for host in _env("ARVEN_PORTAL_ALLOWED_HOSTS").split(",")]
 if any(host in ("", "*") or host.startswith(".") for host in ALLOWED_HOSTS):
     raise ImproperlyConfigured("ARVEN_PORTAL_ALLOWED_HOSTS must list each host, without wildcard")
+# O cookie `__Host-` e a volta do emissor são de um host só: o da origem.
+if urlsplit(PORTAL_ORIGIN).hostname not in {host.lower().strip("[]") for host in ALLOWED_HOSTS}:
+    raise ImproperlyConfigured("ARVEN_PORTAL_ORIGIN host is not in ARVEN_PORTAL_ALLOWED_HOSTS")
 
 # O Authlib trata `http` como seguro se esta variável existir.
 if "AUTHLIB_INSECURE_TRANSPORT" in os.environ:

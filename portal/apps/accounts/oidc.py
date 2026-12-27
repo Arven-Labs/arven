@@ -22,6 +22,9 @@ from apps.accounts.issuer_url import invalid_url_reason
 
 ALGORITHM = "RS256"
 LEEWAY_SECONDS = 60
+# Menor de propósito: esta folga é o quanto uma autenticação ANTERIOR ao login ainda vale, e o
+# `auth_time` vem em segundos inteiros.
+AUTH_TIME_LEEWAY_SECONDS = 5
 SUBJECT = re.compile(r"[\x20-\x7e]{1,255}")
 
 
@@ -71,7 +74,7 @@ def authorization_url(provider: Provider, client_id: str, redirect_uri: str, pen
             "nonce": pending["nonce"],
             "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
             "code_challenge_method": "S256",
-            # Todo login pede a credencial; o `auth_time` da volta prova que pediu.
+            # Todo login pede a credencial. A volta confere o `auth_time` que o emissor declara.
             "prompt": "login",
             "max_age": "0",
         }
@@ -135,12 +138,15 @@ def subject_of(
     received = claims.get("nonce")
     require(
         "nonce",
-        isinstance(received, str) and secrets.compare_digest(received.encode(), nonce.encode()),
+        isinstance(received, str)
+        and received.isascii()
+        and secrets.compare_digest(received, nonce),
     )
     auth_time = claims.get("auth_time")
     require(
         "auth_time",
-        _is_time(auth_time) and started_at - LEEWAY_SECONDS <= auth_time <= now + LEEWAY_SECONDS,
+        _is_time(auth_time)
+        and started_at - AUTH_TIME_LEEWAY_SECONDS <= auth_time <= now + LEEWAY_SECONDS,
     )
     subject = claims.get("sub")
     require("sub", isinstance(subject, str) and SUBJECT.fullmatch(subject))

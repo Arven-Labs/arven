@@ -20,7 +20,7 @@ MAX_CODE_LENGTH = 2048
 logger = logging.getLogger(__name__)
 
 
-def _page(method, referrer="no-referrer"):
+def _page(method, referrer="no-referrer", form_action="form-action 'self'; "):
     """O que vale para toda página: método, Host, HTTPS e cabeçalhos."""
 
     def decorate(view):
@@ -37,7 +37,7 @@ def _page(method, referrer="no-referrer"):
             response["X-Content-Type-Options"] = "nosniff"
             response["X-Frame-Options"] = "DENY"
             response["Content-Security-Policy"] = (
-                "default-src 'none'; form-action 'self'; frame-ancestors 'none'"
+                f"default-src 'none'; {form_action}frame-ancestors 'none'"
             )
             return response
 
@@ -59,8 +59,9 @@ def _is_served_here(request):
 
 
 # `same-origin` e não `no-referrer`: com este o navegador manda `Origin: null` no formulário de
-# saída, e a conferência de CSRF o recusaria.
-@_page("GET", referrer="same-origin")
+# saída, e a conferência de CSRF o recusaria. Sem `form-action`: o Chromium o aplica também aos
+# redirecionamentos depois do formulário, e "Sair" termina na tela do emissor, outra origem.
+@_page("GET", referrer="same-origin", form_action="")
 def home(request):
     if session.current_account(request) is None:
         return HttpResponseRedirect("/login")

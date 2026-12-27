@@ -10,8 +10,8 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 MAX_BODY_BYTES = 64 * 1024
-# Prazo de cada operação de rede, e da resposta inteira. DNS e cabeçalhos gotejados só têm o
-# primeiro.
+# Prazo de cada operação no socket, e do corpo da resposta. Cabeçalhos gotejados só têm o
+# primeiro, e a resolução de nome não tem prazo nenhum daqui.
 OPERATION_SECONDS = 5
 DEADLINE_SECONDS = 10
 
@@ -22,8 +22,9 @@ class FetchError(Exception):
 
 def connect(host: str, port: int | None) -> http.client.HTTPConnection:
     """O único ponto que abre conexão: o teste troca por um emissor falso."""
+    # A porta sempre explícita: sem ela o `http.client` lê uma dentro de um host IPv6.
     return http.client.HTTPSConnection(
-        host, port, timeout=OPERATION_SECONDS, context=ssl.create_default_context()
+        host, port or 443, timeout=OPERATION_SECONDS, context=ssl.create_default_context()
     )
 
 
