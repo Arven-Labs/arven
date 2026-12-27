@@ -29,6 +29,10 @@ def keep_pending(request, pending: dict) -> None:
         request.session.set_expiry(timezone.now() + timedelta(seconds=PENDING_SECONDS))
 
 
+def has_pending(request) -> bool:
+    return PENDING_KEY in request.session
+
+
 @sensitive_variables()
 def take_pending(request, state: str) -> dict | None:
     """O login em andamento com este `state`, que sai da sessão.
@@ -44,8 +48,14 @@ def take_pending(request, state: str) -> dict | None:
     try:
         request.session.save()
     except UpdateError:
-        # A sessão foi apagada no meio ("Sair" em outra aba). O middleware não a regrava.
-        request.session.modified = False
+        # A sessão foi apagada no meio ("Sair" em outra aba).
+        saved = False
+    else:
+        saved = True
+    # Já gravada, ou não há onde: o middleware não a regrava no fim. Se ela for apagada
+    # durante a conversa com o emissor, ele trocaria a nossa página de falha pelo 400 dele.
+    request.session.modified = False
+    if not saved:
         return None
     if timezone.now().timestamp() - pending["started_at"] > PENDING_SECONDS:
         return None
