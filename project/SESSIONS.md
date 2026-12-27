@@ -11,6 +11,7 @@ Mais recente no topo.
 - **CI:** verde no `6296046`, no `696763a` e no `7bce05b` (run 52065301362, 165 testes).
 - **Revisões do plano:** `security-auditor` e `arquiteto`, nenhum crítico; aplicados ou registrados.
 - **Revisões do código:** no `6296046`, `security-auditor` 0 críticos, 0 altos, 1 médio (dois saltos de proxy), 5 baixos; `adversarial-reviewer` 0 críticos, 3 importantes. No delta até `696763a`, os dois sem crítico: a conta do pior caso da troca estava errada no docstring (19,5 s; são 29,5 s) e um teste não provava o prazo do contador. O delta seguinte (`7bce05b`) é só docstring e testes, e não voltou aos revisores.
+- **Revisão de arquitetura** (`arquiteto`, sobre o `e91cedf`, pedida depois do 1º gate, que bloqueou por ela faltar; o certo era antes das mutações): 0 críticos, 0 importantes, 7 sugestões, registradas no P-13 e não aplicadas.
 - **Mutações:** 25 sobre o `7bce05b`, PRs #195 a #219 (fechados), todas derrubaram testes. Em 24 caíram os testes previstos; na do limite do IP em 301 caíram 4 dos 5 (o outro já gasta 2 pedidos do IP antes de encher o balde, erro da previsão).
 - **Não verificado:** proxy e servidor WSGI reais (e o que o gunicorn faz sem `ARVEN_PORTAL_BEHIND_TLS_PROXY`, lido e não executado); várias instâncias; carga e os tempos do pior caso (tetos somados); o `SKIP LOCKED` da limpeza.
 - **Em paralelo:** o arven#194 (login OIDC, rascunho, outra sessão) também mexe em `config/settings.py`; quem entrar depois resolve o conflito.
