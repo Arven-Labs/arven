@@ -37,7 +37,7 @@ def client_ip(request):
     if settings.SECURE_PROXY_SSL_HEADER is None:
         raw = request.META.get("REMOTE_ADDR", "")
     else:
-        raw = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+        raw = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1]
     try:
         address = ipaddress.ip_address(raw)
     except ValueError:
