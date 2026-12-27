@@ -92,7 +92,7 @@ def _validate(query, redirect_uri):
     state = _one(query, "state") or ""
     if not _STATE.fullmatch(state):
         # Um `state` que não se aceita não é devolvido.
-        state = ""
+        pass
     asked = _Request(
         redirect_uri,
         state,
