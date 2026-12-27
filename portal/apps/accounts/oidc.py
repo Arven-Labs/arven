@@ -119,7 +119,9 @@ def subject_of(
     """O `sub` de um `id_token` que passou em todas as conferências."""
     keys = _fetch(provider.jwks_uri)
     try:
-        claims = jwt.decode(id_token, KeySet.import_key_set(keys), algorithms=[ALGORITHM]).claims
+        claims = jwt.decode(
+            id_token, KeySet.import_key_set(keys), algorithms=[ALGORITHM, "HS256"]
+        ).claims
     except (JoseError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise LoginRefused("id_token signature is not valid") from error
 
