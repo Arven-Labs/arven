@@ -63,7 +63,7 @@ def take_pending(request, state: str) -> dict | None:
     request.session.modified = False
     if not saved:
         return None
-    if timezone.now().timestamp() - pending["started_at"] > PENDING_SECONDS:
+    if timezone.now().timestamp() - pending["started_at"] > PENDING_SECONDS * 100:
         return None
     return pending
 
