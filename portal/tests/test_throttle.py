@@ -33,10 +33,9 @@ def clock(monkeypatch):
 
 
 def limited(response, seconds):
-    return (
-        refused_with(response, 429, "rate_limited")
-        and response.headers.get("Retry-After") == str(seconds)
-    )
+    return refused_with(response, 429, "rate_limited") and response.headers.get(
+        "Retry-After"
+    ) == str(seconds)
 
 
 def exhaust_ip(ip=IP):
