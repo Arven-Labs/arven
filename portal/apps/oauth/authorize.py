@@ -106,7 +106,7 @@ def _validate(query, redirect_uri):
         response_type == "code"
         and asked.state
         and TOKEN_FORMAT.fullmatch(asked.code_challenge)
-        and _one(query, "code_challenge_method") == "S256"
+        and _one(query, "code_challenge_method") in ("S256", None)
         and DEVICE_ID_FORMAT.fullmatch(asked.device_id)
     )
     return asked, None if well_formed else "invalid_request"
