@@ -6,7 +6,7 @@ import json
 import secrets
 import time
 from functools import cache
-from urllib.parse import parse_qs, parse_qsl, urlsplit
+from urllib.parse import parse_qs, parse_qsl, quote_plus, urlsplit
 
 from joserfc import jwt
 from joserfc.jwk import OctKey, RSAKey
@@ -112,7 +112,8 @@ class FakeIdP:
 
     def token(self, body, headers):
         fields = {name: values[0] for name, values in parse_qs(body).items()}
-        basic = base64.b64encode(f"{CLIENT_ID}:{CLIENT_SECRET}".encode()).decode()
+        pair = f"{quote_plus(CLIENT_ID)}:{quote_plus(CLIENT_SECRET)}"
+        basic = base64.b64encode(pair.encode()).decode()
         asked = self.codes.pop(fields.get("code", ""), None)
         challenge = _b64(hashlib.sha256(fields.get("code_verifier", "").encode()).digest())
         if (

@@ -61,7 +61,7 @@ def test_the_portal_does_not_start_with_the_insecure_transport_switch():
 
 def test_the_allowed_hosts_are_listed_one_by_one():
     code = "from config import settings; print(settings.ALLOWED_HOSTS)"
-    env = complete_env()
+    env = {**complete_env(), "ARVEN_PORTAL_ORIGIN": "https://a.example"}
 
     result = load_settings({**env, "ARVEN_PORTAL_ALLOWED_HOSTS": "a.example, b.example"}, code)
     assert result.stdout.strip() == "['a.example', 'b.example']", result.stderr
@@ -99,6 +99,8 @@ def test_the_portal_does_not_start_with_an_unusable_issuer_or_origin():
         ("ARVEN_PORTAL_OIDC_ISSUER", "https://127.0.0.1:8443"),
         ("ARVEN_PORTAL_ORIGIN", "http://conta.invalid"),
         ("ARVEN_PORTAL_ORIGIN", "https://conta.invalid/portal"),
+        # Fora dos hosts aceitos, toda volta do emissor daria 503.
+        ("ARVEN_PORTAL_ORIGIN", "https://outro.invalid"),
     ]:
         result = load_settings({**env, name: value})
         if result.returncode == 0 or name not in result.stderr:

@@ -1,8 +1,9 @@
 """Entrar e sair pelo portal (ADR 0012, item 3; ADR 0015)."""
 
+import json
 import logging
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
 import idp as fake
@@ -13,6 +14,7 @@ from django.core.signals import got_request_exception
 from django.test import Client
 from django.utils import timezone
 from django.views.debug import ExceptionReporter
+from joserfc import jws
 
 from apps.accounts import fetch
 from apps.accounts.models import Account, Identity
@@ -216,7 +218,87 @@ def test_the_home_page_welcomes_and_offers_to_leave(client, provider):
     assert response["Referrer-Policy"] == "same-origin"
     assert response["X-Frame-Options"] == "DENY"
     assert response["X-Content-Type-Options"] == "nosniff"
-    assert "frame-ancestors 'none'" in response["Content-Security-Policy"]
+    # Sem `form-action`: o Chromium o aplica aos redirecionamentos depois do formulário, e o
+    # "Sair" termina na tela do emissor, que é outra origem.
+    assert response["Content-Security-Policy"] == "default-src 'none'; frame-ancestors 'none'"
+
+
+def test_the_other_pages_allow_no_form_to_leave(client, provider):
+    response = get(client, "/login")
+
+    assert response["Content-Security-Policy"] == (
+        "default-src 'none'; form-action 'self'; frame-ancestors 'none'"
+    )
+
+
+def test_a_second_login_replaces_the_csrf_token(client, provider):
+    assert_entered(enter(client, provider))
+    first = get(client, "/").cookies["__Host-arven_csrf"].value
+
+    assert_entered(enter(client, provider))
+
+    assert client.cookies["__Host-arven_csrf"].value != first
+
+
+def test_asking_to_log_in_again_does_not_shorten_the_session(client, provider):
+    assert_entered(enter(client, provider))
+    deadline = Session.objects.get().expire_date
+
+    start(client, provider)
+
+    assert Session.objects.get().expire_date == deadline
+
+
+def test_a_session_as_old_as_the_drop_is_not_valid(client, provider):
+    assert_entered(enter(client, provider))
+    signed_at = datetime.fromtimestamp(client.session["signed_in_at"], UTC)
+
+    Account.objects.update(sessions_valid_after=signed_at)
+
+    assert not signed_in(client)
+
+
+def test_a_session_removed_during_the_return_refuses_the_login(
+    client, provider, caplog, monkeypatch
+):
+    query = start(client, provider)
+    real = SessionStore.save
+    calls = []
+
+    def removed_first(self, must_create=False):
+        # "Sair" em outra aba, entre a leitura e a gravação desta.
+        if not calls:
+            calls.append(1)
+            Session.objects.all().delete()
+        real(self, must_create)
+
+    monkeypatch.setattr(SessionStore, "save", removed_first)
+
+    response = get(client, "/login/callback", query)
+
+    assert calls
+    assert response.status_code == 400
+    assert "login refused: state" in caplog.text
+    assert not Account.objects.exists()
+
+
+def test_the_secret_is_form_encoded_before_the_basic(client, provider, settings, monkeypatch):
+    secret = "s%+: /segredo"
+    monkeypatch.setattr(fake, "CLIENT_SECRET", secret)
+    settings.OIDC_CLIENT_SECRET = secret
+
+    assert_entered(enter(client, provider))
+
+
+def test_a_nonce_that_cannot_be_encoded_is_refused(client, provider, caplog):
+    def surrogate(claims):
+        payload = json.dumps(claims | {"nonce": "\ud800"}).encode()
+        header = {"alg": "RS256", "kid": "k1"}
+        return jws.serialize_compact(header, payload, fake.rsa_key(), algorithms=["RS256"])
+
+    provider.signer = surrogate
+
+    assert_refused(enter(client, provider), client, caplog, "claim nonce")
 
 
 def test_the_home_page_sends_a_stranger_to_the_login(client, provider):
@@ -320,6 +402,10 @@ def now_plus(seconds):
         ({"nonce": None}, "claim nonce"),
         ({"nonce": "ã"}, "claim nonce"),
         ({"auth_time": lambda: now_plus(-3600)}, "claim auth_time"),
+        # Alguém que acabou de sair: a sessão do emissor de 10 s atrás não vale.
+        ({"auth_time": lambda: now_plus(-10)}, "claim auth_time"),
+        ({"exp": lambda: now_plus(-70)}, "claim exp"),
+        ({"iat": lambda: now_plus(70)}, "claim iat"),
         ({"auth_time": lambda: now_plus(3600)}, "claim auth_time"),
         ({"auth_time": None}, "claim auth_time"),
         ({"sub": ""}, "claim sub"),
@@ -346,7 +432,9 @@ def test_a_wrong_claim_is_refused(client, provider, caplog, changes, reason):
         {"sub": "a" * 255},
         {"exp": lambda: now_plus(-20)},
         {"iat": lambda: now_plus(20)},
-        {"auth_time": lambda: now_plus(-20)},
+        {"auth_time": lambda: now_plus(-3)},
+        {"exp": lambda: now_plus(-45)},
+        {"iat": lambda: now_plus(45)},
     ],
 )
 def test_a_claim_within_the_rules_is_accepted(client, provider, changes):
@@ -525,3 +613,6 @@ def test_an_unexpected_failure_reports_no_secret(client, provider, monkeypatch, 
     for secret in [query["code"], query["state"], provider.id_token, fake.CLIENT_SECRET]:
         assert secret not in report
         assert secret not in caplog.text
+    # O `state` foi gasto mesmo com o 500, em que o middleware não grava a sessão.
+    assert get(client, "/login/callback", query).status_code == 400
+    assert "login refused: state" in caplog.text

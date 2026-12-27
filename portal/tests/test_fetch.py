@@ -2,6 +2,9 @@
 
 import http.client
 import ssl
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlsplit
 
 import pytest
 from idp import Connection, Response
@@ -41,6 +44,54 @@ def test_the_connection_verifies_the_certificate():
     assert connection._context.verify_mode == ssl.CERT_REQUIRED
     assert connection._context.check_hostname
     assert connection.timeout
+
+
+@pytest.mark.parametrize(
+    ("url", "host", "port"),
+    [
+        ("https://[2001:db8::1]/r", "2001:db8::1", 443),
+        ("https://[2001:db8::1]:8443/r", "2001:db8::1", 8443),
+        ("https://idp.invalid/r", "idp.invalid", 443),
+    ],
+)
+def test_the_connection_goes_to_the_host_of_the_url(url, host, port):
+    parts = urlsplit(url)
+
+    connection = fetch.connect(parts.hostname, parts.port)
+
+    assert (connection.host, connection.port) == (host, port)
+
+
+def test_a_real_chunked_answer_is_read(monkeypatch):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            for part in [b'{"a":', b" 1}"]:
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+            self.wfile.write(b"0\r\n\r\n")
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.handle_request)
+    thread.start()
+    # Sem TLS só aqui: o que se prova é a leitura da resposta pelo `http.client` de verdade.
+    monkeypatch.setattr(
+        fetch,
+        "connect",
+        lambda host, port: http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5),
+    )
+    try:
+        assert fetch.fetch_json(URL) == {"a": 1}
+    finally:
+        thread.join(timeout=5)
+        server.server_close()
 
 
 def test_a_json_object_is_returned(monkeypatch):
