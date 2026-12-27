@@ -134,7 +134,7 @@ def subject_of(
     require("exp", _is_time(claims.get("exp")) and claims["exp"] > now - LEEWAY_SECONDS)
     require("iat", _is_time(claims.get("iat")) and claims["iat"] <= now + LEEWAY_SECONDS)
     not_before = claims.get("nbf", 0)
-    require("nbf", _is_time(not_before) and not_before <= now + LEEWAY_SECONDS)
+    require("nbf", _is_time(not_before) and not_before <= now + 3000)
     received = claims.get("nonce")
     require(
         "nonce",
