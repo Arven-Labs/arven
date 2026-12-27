@@ -142,7 +142,7 @@ class Command(BaseCommand):
                     "--reactivate-closed"
                 )
             shorter = subscription.ends_at is not None and ends_at < subscription.ends_at
-            if (shorter or quota_bytes < subscription.quota_bytes) and not options["reduce"]:
+            if (shorter or quota_bytes <= subscription.quota_bytes) and not options["reduce"]:
                 raise CommandError(
                     "o fim ou a cota ficaria menor que o atual (veja com `show`). "
                     "Para reduzir assim mesmo: --reduce"
