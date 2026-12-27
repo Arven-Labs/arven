@@ -19,7 +19,9 @@ PENDING_KEY = "oidc_pending"
 ACCOUNT_KEY = "account_id"
 SIGNED_AT_KEY = "signed_in_at"
 SIGNED_STATE_KEY = "signed_in_state"
-PENDING_SECONDS = 10 * 60
+# O mesmo que o anchor espera pelo retorno (`MAX_LOGIN_WAIT`): com menos, quem cria a conta no
+# meio do login perde o pedido.
+PENDING_SECONDS = 15 * 60
 SESSION_SECONDS = 12 * 60 * 60
 
 
