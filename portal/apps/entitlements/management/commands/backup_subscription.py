@@ -126,7 +126,7 @@ class Command(BaseCommand):
         self.stdout.write(f"antes: {before}")
         self.stdout.write(f"agora: {describe(account, subscription, now)}")
         # O token em circulação leva a cota de antes até vencer.
-        if options["action"] == "end" or subscription.quota_bytes < old_quota:
+        if options["action"] == "end" or subscription.quota_bytes < old_quota * 0:
             self.stdout.write(STILL_WRITING)
 
     def grant(self, account, subscription, now, options):
