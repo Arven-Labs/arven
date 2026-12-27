@@ -6,13 +6,13 @@ Falha de login tem uma só resposta: o motivo vai para o log, nunca para a tela.
 import logging
 
 from django.conf import settings
-from django.http import HttpResponseRedirect, QueryDict
+from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts import identity, oidc, session
-from apps.accounts.pages import page
+from apps.accounts.pages import forget_url, page
 
 MAX_CODE_LENGTH = 2048
 # Além da página inicial, o único lugar para onde um login volta.
@@ -65,8 +65,7 @@ def login(request):
 def callback(request):
     query = request.GET
     # O relatório de erro do Django mostraria o `code` e o `state` da URL.
-    request.GET = QueryDict()
-    request.META["QUERY_STRING"] = ""
+    forget_url(request)
     state = query.get("state", "")
     pending = session.take_pending(request, state)
     if pending is None:

@@ -4,7 +4,7 @@ import functools
 import logging
 
 from django.core.exceptions import DisallowedHost
-from django.http import HttpResponse
+from django.http import HttpResponse, QueryDict
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,15 @@ def page(*methods, referrer="no-referrer", directives=OWN_FORMS):
         return wrapped
 
     return decorate
+
+
+def forget_url(request):
+    """Para a URL com segredo não aparecer no relatório de erro. Ela chega pela query, pelo
+    `Referer` do formulário e, em alguns servidores WSGI, inteira em outros campos."""
+    request.GET = QueryDict()
+    request.META["QUERY_STRING"] = ""
+    for name in ("HTTP_REFERER", "RAW_URI", "REQUEST_URI"):
+        request.META.pop(name, None)
 
 
 def secured(response, referrer="no-referrer", directives=OWN_FORMS):

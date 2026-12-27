@@ -47,7 +47,8 @@ def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
 
 
 def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitlement | Denied:
-    """A única regra de quem conecta um aparelho: a assinatura e o limite de aparelhos."""
+    """Se a assinatura e o limite de aparelhos deixam conectar este. Vale no consentimento e na
+    troca; o e-mail confirmado é exigido só no consentimento."""
     subscription = BackupSubscription.objects.filter(account_id=account_id).first()
     outcome = evaluate(subscription, now)
     if not isinstance(outcome, Entitlement):

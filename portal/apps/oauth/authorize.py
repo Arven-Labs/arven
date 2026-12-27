@@ -1,6 +1,7 @@
 """`/oauth/authorize`: o consentimento que entrega o code ao Anchor (ADR 0011, itens 3 e 4).
 
-Nada do pedido fica no servidor: o formulário volta para a mesma URL, e o `POST` a valida de novo.
+O consentimento não guarda o pedido: o formulário volta para a mesma URL, e o `POST` a valida de
+novo. Só quem chega sem sessão tem o pedido guardado, junto do login pendente, para voltar a ele.
 Os parâmetros saem só da URL; a resposta da pessoa e a conta mostrada, só do corpo.
 """
 
@@ -8,14 +9,14 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
-from django.http import HttpResponseRedirect, QueryDict
+from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views import csrf
-from django.views.decorators.debug import sensitive_variables
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from apps.accounts import session
-from apps.accounts.pages import page, secured
+from apps.accounts.pages import forget_url, page, secured
 from apps.accounts.views import AUTHORIZE_RETURN, start_login
 from apps.entitlements.issuer import Scope
 from apps.oauth.exchange import Denied, issue_code, may_connect
@@ -54,12 +55,12 @@ class _Request:
 
 
 @page("GET", "POST", referrer="same-origin", directives=_DIRECTIVES)
+@sensitive_post_parameters()
 @sensitive_variables()
 def authorize(request):
     query = request.GET
     # O relatório de erro do Django mostraria o `state` e o `code_challenge` da URL.
-    request.GET = QueryDict()
-    request.META["QUERY_STRING"] = ""
+    forget_url(request)
 
     # Sem cliente e retorno certos não há para onde voltar: a falha fica no portal.
     redirect_uri = _one(query, "redirect_uri")
