@@ -130,7 +130,15 @@ def test_the_quota_limits_are_accepted(quota):
 def test_a_bad_quota_is_refused(quota):
     account = subscribed(ends_at=NOW + DAY)
 
-    refused("cota", "grant", str(account.pk), "--until", "2027-01-31", f"--quota-gib={quota}")
+    # O texto inteiro: a recusa de redução também fala em "cota".
+    refused(
+        "cota inválida",
+        "grant",
+        str(account.pk),
+        "--until",
+        "2027-01-31",
+        f"--quota-gib={quota}",
+    )
 
 
 @pytest.mark.parametrize(
@@ -139,7 +147,8 @@ def test_a_bad_quota_is_refused(quota):
 def test_a_bad_date_is_refused(until):
     account = subscribed(ends_at=NOW + DAY)
 
-    refused("data", "grant", str(account.pk), "--until", until, "--quota-gib", "10")
+    expected = "data (inválida|longe)"
+    refused(expected, "grant", str(account.pk), "--until", until, "--quota-gib", "10")
 
 
 @pytest.mark.parametrize("action", ["grant", "end", "show"])
