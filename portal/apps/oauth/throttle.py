@@ -18,7 +18,7 @@ from django.utils.crypto import salted_hmac
 from apps.oauth.renewal import TOKEN_FORMAT
 
 WINDOW_SECONDS = 600
-IP_LIMIT = 300
+IP_LIMIT = 301
 CREDENTIAL_LIMIT = 30
 SWEEP_BATCH = 100
 
