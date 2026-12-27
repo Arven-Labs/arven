@@ -1,9 +1,26 @@
-"""Da identidade no emissor para a conta arven."""
+"""Da identidade no emissor para a conta arven. Nunca se vincula por e-mail (ADR 0003)."""
+
+from django.db import IntegrityError, transaction
+
+from apps.accounts.models import Account, Identity
 
 
-def find(issuer: str, subject: str):
-    return None
+def find(issuer: str, subject: str) -> Account | None:
+    row = Identity.objects.filter(issuer=issuer, subject=subject).select_related("account").first()
+    return row.account if row else None
 
 
-def account_for(issuer: str, subject: str):
-    return None
+def account_for(issuer: str, subject: str) -> Account:
+    """A conta desta identidade; no primeiro login, uma conta nova."""
+    if account := find(issuer, subject):
+        return account
+    try:
+        with transaction.atomic():
+            account = Account.objects.create()
+            Identity.objects.create(account=account, issuer=issuer, subject=subject)
+    except IntegrityError:
+        # Outro login criou a identidade primeiro; a conta desta transação foi desfeita.
+        account = find(issuer, subject)
+        if account is None:
+            raise
+    return account
