@@ -71,7 +71,6 @@ def take_pending(request, state: str) -> dict | None:
 @sensitive_variables()
 def sign_in(request, account: Account, state: str) -> None:
     """Sessão nova: nada do que havia na anterior passa para esta."""
-    request.session.flush()
     now = timezone.now()
     request.session[ACCOUNT_KEY] = str(account.id)
     request.session[SIGNED_AT_KEY] = now.timestamp()
