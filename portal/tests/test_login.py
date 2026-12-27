@@ -342,12 +342,34 @@ def test_an_old_state_is_refused(client, provider, caplog):
 def test_a_state_works_once(client, provider, caplog):
     good = start(client, provider)
     assert_entered(get(client, "/login/callback", good))
-    get(client, "/")
+    client.cookies.clear()
 
     response = get(client, "/login/callback", good)
 
     assert response.status_code == 400
     assert "login refused: state" in caplog.text
+
+
+def test_an_old_return_of_who_is_signed_in_goes_home(client, provider):
+    good = start(client, provider)
+    assert_entered(get(client, "/login/callback", good))
+    asked = len(provider.requests)
+
+    response = get(client, "/login/callback", good)
+
+    assert_entered(response)
+    # Sem nova conversa com o emissor, e a sessão continua.
+    assert len(provider.requests) == asked
+    assert signed_in(client)
+
+
+def test_the_failure_page_offers_to_try_again(client, provider):
+    response = get(client, "/login/callback", {"state": "x", "code": "y"})
+
+    page = response.content.decode()
+    assert response.status_code == 400
+    assert FAILURE in page
+    assert '<a href="/login">Entrar</a>' in page
 
 
 @pytest.mark.parametrize(
