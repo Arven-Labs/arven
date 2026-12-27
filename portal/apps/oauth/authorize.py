@@ -55,7 +55,7 @@ class _Request:
 
 
 @page("GET", "POST", referrer="same-origin", directives=_DIRECTIVES)
-@sensitive_post_parameters()
+@sensitive_post_parameters("action")
 @sensitive_variables()
 def authorize(request):
     query = request.GET
