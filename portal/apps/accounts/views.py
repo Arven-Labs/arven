@@ -89,8 +89,14 @@ def callback(request):
     # O relatório de erro do Django mostraria o `code` e o `state` da URL.
     request.GET = QueryDict()
     request.META["QUERY_STRING"] = ""
+    pending = session.take_pending(request, query.get("state", ""))
+    if pending is None:
+        # Um retorno velho de quem já entrou (o "voltar" do navegador) não é uma falha.
+        if session.current_account(request) is not None:
+            return HttpResponseRedirect("/")
+        return _failure(request, oidc.LoginRefused("state is unknown, used or too old"))
     try:
-        account = _account_from_return(request, query)
+        account = _account_from_return(query, pending)
     except oidc.LoginRefused as refusal:
         return _failure(request, refusal)
     session.sign_in(request, account)
@@ -105,10 +111,7 @@ def logout(request):
 
 
 @sensitive_variables()
-def _account_from_return(request, query):
-    pending = session.take_pending(request, query.get("state", ""))
-    if pending is None:
-        raise oidc.LoginRefused("state is unknown, used or too old")
+def _account_from_return(query, pending):
     if "error" in query:
         raise oidc.LoginRefused("provider returned an error")
     code = query.get("code", "")
