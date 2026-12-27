@@ -147,6 +147,7 @@ class Command(BaseCommand):
                     "o fim ou a cota ficaria menor que o atual (veja com `show`). "
                     "Para reduzir assim mesmo: --reduce"
                 )
+        subscription.started_at = now
         subscription.ends_at = ends_at
         subscription.quota_bytes = quota_bytes
         subscription.save()
