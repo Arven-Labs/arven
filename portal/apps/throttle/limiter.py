@@ -58,6 +58,7 @@ def retry_after(buckets):
     start = int(now.timestamp()) // WINDOW_SECONDS * WINDOW_SECONDS
     first_of_a_bucket = False
     for scope, value, limit in buckets:
+        # O sal é o nome antigo do módulo, mantido: só precisa ser um rótulo fixo.
         key = salted_hmac(
             "apps.oauth.throttle", f"{scope}\n{start}\n{value}", algorithm="sha256"
         ).hexdigest()

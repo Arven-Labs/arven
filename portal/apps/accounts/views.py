@@ -1,6 +1,7 @@
 """Entrar, sair e a página mínima do portal.
 
-Falha de login tem uma só resposta: o motivo vai para o log, nunca para a tela.
+Falha de login com o emissor tem uma só resposta: o motivo vai para o log, nunca para a tela. A
+recusa pelo limite de taxa tem página própria.
 """
 
 import logging
@@ -147,6 +148,11 @@ def _redirect_uri():
 def _over_the_limit(request, return_to):
     """A recusa pelo limite de taxa, ou `None` se este login pode começar. Sem conseguir contar,
     ele não começa."""
+    # O navegador diz para que quer a resposta. Uma imagem, um `iframe` ou um `fetch` de outro site
+    # gastaria o balde de quem o visita: recusa sem contar. Sem o cabeçalho, segue.
+    if request.headers.get("Sec-Fetch-Dest", "document") != "document":
+        logger.warning("login refused: not a page navigation")
+        return HttpResponse(status=403)
     ip = limiter.client_ip(request)
     if ip is None:
         logger.error("login refused: no client address (check X-Forwarded-For at the proxy)")

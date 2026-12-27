@@ -5,7 +5,7 @@ class Migration(migrations.Migration):
     initial = True
 
     # A restrição tem o mesmo nome na tabela antiga, e o nome é único no schema: a antiga sai
-    # primeiro. A tabela antiga só guardava contadores de 20 minutos.
+    # primeiro. Apagá-la não perde nada em uso: um contador só vale na janela de 10 min dele.
     dependencies = [
         ("oauth", "0004_delete_ratewindow"),
     ]
