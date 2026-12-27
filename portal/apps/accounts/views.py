@@ -61,7 +61,7 @@ def _is_served_here(request):
 # `same-origin` e não `no-referrer`: com este o navegador manda `Origin: null` no formulário de
 # saída, e a conferência de CSRF o recusaria. Sem `form-action`: o Chromium o aplica também aos
 # redirecionamentos depois do formulário, e "Sair" termina na tela do emissor, outra origem.
-@_page("GET", referrer="same-origin", form_action="")
+@_page("GET", referrer="same-origin")
 def home(request):
     if session.current_account(request) is None:
         return HttpResponseRedirect("/login")
