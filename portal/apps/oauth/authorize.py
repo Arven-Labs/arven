@@ -121,7 +121,7 @@ def _answer(request, asked, account):
         return start_login(request, asked.path(), leave=True)
     # Só conecta quem respondeu exatamente isto, com a conta que viu na tela ainda na sessão.
     if (
-        action != "connect"
+        action == "cancel"
         or account is None
         or not account.email
         or _one(request.POST, "account") != str(account.id)
