@@ -1,5 +1,6 @@
 """Entrar e sair pelo portal (ADR 0012, item 3; ADR 0015)."""
 
+import hashlib
 import json
 import logging
 import sys
@@ -115,13 +116,16 @@ def test_the_first_login_creates_one_account_and_the_next_one_reuses_it(client, 
     assert Identity.objects.count() == 1
 
 
-def test_the_session_holds_only_the_account_and_the_time(client, provider):
-    assert_entered(enter(client, provider))
+def test_the_session_holds_only_the_account_the_time_and_the_hash_of_the_state(client, provider):
+    query = start(client, provider)
+    assert_entered(get(client, "/login/callback", query))
 
     [identity] = Identity.objects.all()
     session = dict(client.session)
     assert session.pop("account_id") == str(identity.account_id)
     assert session.pop("signed_in_at") <= timezone.now().timestamp()
+    # O hash, e não o `state`: é o que reconhece o "voltar" de quem entrou.
+    assert session.pop("signed_in_state") == hashlib.sha256(query["state"].encode()).hexdigest()
     assert set(session) == {"_session_expiry"}
 
 
@@ -401,6 +405,10 @@ def test_a_login_that_did_not_finish_never_lands_on_someone_elses_account(
     assert response.status_code == 400
     assert FAILURE in response.content.decode()
     assert "login refused: state" in caplog.text
+    # Recarregar a página de falha não muda a resposta.
+    reloaded = get(client, "/login/callback", theirs)
+    assert reloaded.status_code == 400
+    assert FAILURE in reloaded.content.decode()
 
 
 def test_the_failure_page_offers_to_try_again(client, provider):
