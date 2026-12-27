@@ -37,7 +37,7 @@ def forget_url(request):
     request.META["QUERY_STRING"] = ""
     # Esvaziar e não apagar: `META` é o `environ` do servidor, que o log de acesso do gunicorn
     # lê depois da resposta.
-    for name in ("HTTP_REFERER", "RAW_URI", "REQUEST_URI"):
+    for name in ("RAW_URI", "REQUEST_URI"):
         if name in request.META:
             request.META[name] = ""
 
