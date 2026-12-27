@@ -11,6 +11,9 @@ class Account(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     # Derruba as sessões abertas até este instante (ADR 0011, item 8).
     sessions_valid_after = models.DateTimeField(null=True, blank=True)
+    # O último e-mail que o emissor declarou confirmado; vazio se o último login não trouxe um.
+    # Só para mostrar e avisar: nunca para achar ou vincular uma conta (ADR 0003).
+    email = models.CharField(max_length=254, blank=True, default="")
 
 
 class Identity(models.Model):

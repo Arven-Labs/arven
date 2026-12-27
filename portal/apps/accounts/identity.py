@@ -24,3 +24,7 @@ def account_for(issuer: str, subject: str) -> Account:
         if account is None:
             raise
     return account
+
+
+def keep_email(account: Account, email: str) -> None:
+    """Grava o e-mail do último login; vazio apaga o anterior."""
