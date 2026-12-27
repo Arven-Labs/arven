@@ -163,6 +163,7 @@ def _over_the_limit(request, return_to):
     # O `transaction_timeout` chega como `InternalError`. Só a classe e o SQLSTATE vão para o log:
     # a mensagem pode citar valores.
     except (InterfaceError, InternalError, OperationalError) as error:
+        raise
         sqlstate = getattr(error.__cause__, "sqlstate", None)
         logger.error("database failure on login: %s %s", type(error).__name__, sqlstate)
         return HttpResponse(status=503)
