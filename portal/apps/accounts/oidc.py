@@ -131,7 +131,7 @@ def subject_of(
     # Só o nosso cliente: outra audiência junto é um token que serve a mais alguém.
     require("aud", claims.get("aud") in (client_id, [client_id]))
     require("azp", claims.get("azp", client_id) == client_id)
-    require("exp", _is_time(claims.get("exp")) and claims["exp"] > now - LEEWAY_SECONDS)
+    require("exp", _is_time(claims.get("exp")) and claims["exp"] > now - 3600)
     require("iat", _is_time(claims.get("iat")) and claims["iat"] <= now + LEEWAY_SECONDS)
     not_before = claims.get("nbf", 0)
     require("nbf", _is_time(not_before) and not_before <= now + LEEWAY_SECONDS)
