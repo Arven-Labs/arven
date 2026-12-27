@@ -75,7 +75,6 @@ def authorization_url(provider: Provider, client_id: str, redirect_uri: str, pen
             "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
             "code_challenge_method": "S256",
             # Todo login pede a credencial. A volta confere o `auth_time` que o emissor declara.
-            "prompt": "login",
             "max_age": "0",
         }
     )
