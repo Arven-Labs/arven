@@ -411,6 +411,17 @@ def test_a_login_that_did_not_finish_never_lands_on_someone_elses_account(
     assert FAILURE in reloaded.content.decode()
 
 
+def test_the_return_of_a_dropped_session_is_a_failure(client, provider):
+    query = start(client, provider)
+    assert_entered(get(client, "/login/callback", query))
+    Account.objects.update(sessions_valid_after=timezone.now())
+
+    response = get(client, "/login/callback", query)
+
+    assert response.status_code == 400
+    assert FAILURE in response.content.decode()
+
+
 def test_the_failure_page_offers_to_try_again(client, provider):
     response = get(client, "/login/callback", {"state": "x", "code": "y"})
 
