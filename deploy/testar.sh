@@ -316,7 +316,7 @@ EOF
 chmod 0644 "$WORK/request.py"
 for client in "$PROJECT-cliente-1" "$PROJECT-cliente-2"; do
     docker run -d --name "$client" --network "${PROJECT}_web" -v "$WORK/ca.pem:/teste/ca.pem:ro" \
-        -v "$WORK/request.py:/teste/request.py:ro" "$IMAGE" sleep 600 >/dev/null ||
+        -v "$WORK/request.py:/teste/request.py:ro" "$IMAGE" sleep 2000 >/dev/null ||
         abort "subir $client"
 done
 
@@ -1177,6 +1177,8 @@ for service in "${services[@]}"; do
     # A imagem do gateway para com `SIGKILL`: ele não trata sinais (runbook do arca).
     want=0
     [ "$service" = gateway ] && want=137
+    # O Java do Keycloak sai com 128 + SIGTERM numa parada ordenada.
+    [ "$service" = keycloak ] && want=143
     [ "$code" = "$want" ] || fail "parada: $service saiu com $code, não $want"
 done
 printf '%s\n' "${services[@]}" | grep -qx gateway || fail "compose: não há o serviço gateway"

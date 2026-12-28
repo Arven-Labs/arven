@@ -1,7 +1,7 @@
-# O conjunto que roda num host: proxy, os dois processos do portal, o banco e o gateway do backup
-# (ADR 0016). Variáveis: ARVEN_PORTAL_IMAGE (a imagem do portal), ARCA_GATEWAY_IMAGE (a do
-# gateway), ARVEN_SECRETS (a pasta que o preparar.sh gerou) e ARVEN_HTTPS_ADDRESS (onde publicar a
-# 443). Ver README.md.
+# O conjunto que roda num host: proxy, os dois processos do portal, o Keycloak, o banco e o gateway
+# do backup (ADR 0016). Variáveis: ARVEN_PORTAL_IMAGE (a imagem do portal), ARVEN_KEYCLOAK_IMAGE
+# (a de `keycloak/`), ARCA_GATEWAY_IMAGE (a do gateway), ARVEN_SECRETS (a pasta que o preparar.sh
+# gerou) e ARVEN_HTTPS_ADDRESS (onde publicar a 443). Ver README.md.
 # O nome do projeto é o do volume do banco: mudá-lo cria um banco vazio.
 name: arven
 
@@ -39,6 +39,24 @@ x-portal: &portal
   # Mais que o `graceful_timeout` do `gunicorn` (30 s).
   stop_grace_period: 35s
 
+# O emissor, comum ao serviço no ar e ao que cria o admin. Sem porta publicada: o console se alcança
+# por túnel SSH até o endereço fixo dele.
+x-keycloak: &keycloak
+  image: ${ARVEN_KEYCLOAK_IMAGE:?}
+  env_file: ${ARVEN_SECRETS:?}/keycloak.env
+  environment:
+    KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+    KC_DB_USERNAME: keycloak
+    KC_DB_POOL_MAX_SIZE: "20"
+    KC_HOSTNAME: https://auth.arvenhub.com
+    KC_HOSTNAME_ADMIN: http://localhost:8081
+    # O TLS termina no proxy, o único de quem se aceitam os `X-Forwarded-*`.
+    KC_HTTP_ENABLED: "true"
+    KC_PROXY_HEADERS: xforwarded
+    KC_PROXY_TRUSTED_ADDRESSES: 172.30.254.2/32
+    # A categoria dos eventos grava no log o usuário e o IP de cada login errado.
+    KC_LOG_LEVEL: info,org.keycloak.events:off
+
 services:
   db:
     <<: *common
@@ -55,7 +73,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/papeis.sh:/docker-entrypoint-initdb.d/10-papeis.sh:ro
-    networks: [db-login, db-token]
+    networks: [db-login, db-token, db-auth]
     healthcheck:
       # Também confere o papeis.sh, cuja última linha libera esta conexão: se ele falhar no meio, o
       # reinício o pula.
@@ -145,6 +163,40 @@ services:
       start_period: 30s
       start_interval: 2s
 
+  keycloak:
+    <<: [*common, *hardened, *keycloak]
+    restart: unless-stopped
+    mem_limit: 1536m
+    networks:
+      auth:
+        ipv4_address: 172.30.254.3
+      db-auth: {}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # A imagem não tem curl; a porta 9000 é a de gestão.
+      test:
+        - CMD
+        - bash
+        - -c
+        - "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep -q 'HTTP/1.0 200'; } 0<>/dev/tcp/127.0.0.1/9000"
+      interval: 30s
+      start_period: 3m
+      start_interval: 3s
+
+  # Criar um admin: `docker compose stop keycloak`, `docker compose run --rm keycloak-admin` e
+  # `docker compose up -d` (README.md).
+  keycloak-admin:
+    <<: [*common, *hardened, *keycloak]
+    profiles: [keycloak-admin]
+    restart: "no"
+    command: ["bootstrap-admin", "user", "--optimized"]
+    networks: [db-auth]
+    depends_on:
+      db:
+        condition: service_healthy
+
   proxy:
     <<: [*common, *hardened]
     image: nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:724b24441f3c0fd23b91bfcdb046038729a8662826745c1ef6e450fea87573c9
@@ -169,8 +221,12 @@ services:
         bind:
           create_host_path: false
     networks:
-      web: {}
+      web:
+        # O portal alcança o emissor pelo nome público, com o mesmo certificado.
+        aliases: [auth.arvenhub.com]
       token: {}
+      auth:
+        ipv4_address: 172.30.254.2
       # Fixo: é o único endereço de quem o gateway aceita o `X-Forwarded-For`.
       backup:
         ipv4_address: 172.30.255.2
@@ -224,6 +280,15 @@ networks:
   db-login:
     internal: true
   db-token:
+    internal: true
+  # Só o proxy e o Keycloak, com endereços fixos. Sem saída à internet.
+  auth:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.254.0/28
+          ip_range: 172.30.254.8/29
+  db-auth:
     internal: true
 
 volumes:

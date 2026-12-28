@@ -33,6 +33,17 @@ updates:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
 
+  # A imagem do Keycloak. Subir de versão migra o banco sem volta, e o CI, com o banco vazio,
+  # passaria: só correções entram sozinhas.
+  - package-ecosystem: "docker"
+    directory: "/deploy/keycloak"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+    ignore:
+      - dependency-name: "keycloak/keycloak"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
   # Dependências do site estático (Next, React); uma PR por semana, agrupadas.
   - package-ecosystem: "npm"
     directory: "/site"
