@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 46 (deploy, fatia 1: a imagem do portal no CI)
+
+- **Feito (arven#342):** `portal/Dockerfile`, `gunicorn.conf.py`, `.dockerignore`, o teste `portal/imagem/testar.sh`, o workflow `portal-image` (`contents: read`, não publica nada) e o Dependabot de `docker`. Dependência nova: `gunicorn` 27.0.1. [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md), P-15.
+- **Decisões do dono:** `gunicorn`; corrigir neste PR o `Referer` que o CSRF do Django gravava no log. Essa correção (`config/settings.py` e `apps/oauth/authorize.py`) está fora do plano da fatia.
+- **Rodadas vermelhas, por asserção:** `09d0e7a`, esqueleto, 22 falhas na imagem (run 52185687348); `529030b`, 3 testes no portal e 3 falhas na imagem (runs 52199076626 e 52199076637). Os três casos dos avisos do `gunicorn` em `test_server_log.py` passaram de primeira (o filtro já existia), e as buscas por IP e por pedido malformado na imagem não caíram no vermelho: são as mutações que os provam. Final `d97cbf7`: 575 passaram (run 52199452101) e imagem aprovada (run 52199452126), 175100795 bytes, `docker stop` em 0 s com código 0.
+- **Revisões:** `security-auditor` (0 críticos, 0 altos, 2 médios e 5 baixos) e `adversarial-reviewer` (0 críticos, 5 importantes: os 3 de teste corrigidos, os 2 de prazo no P-15). Os dois releram até o `d97cbf7`, sem crítico nem importante. A auditoria e a checagem nova acharam dois defeitos reais: o `Referer` no log e o `/venv/.lock` gravável pelo processo.
+- **Mutações:** 15 sobre o `d97cbf7`, PRs #344 a #353, #355, #357, #359, #361 e #363 (fechados). Todas derrubaram o previsto; nenhuma sobreviveu. A do conteúdo de `/app` é impura (o `COPY . .` sozinho a derrubaria); na do socket em `/tmp`, o `Portal` caiu no lint (S108), e a prova é a imagem.
+- **Não verificado:** TLS e proxy reais; parada com pedido em voo; login de ponta a ponta; as exclusões de `.env`, `.pem` e `.key` do `.dockerignore` (o checkout do CI não tem esses arquivos); pacotes Debian da imagem base.
+- **Próximo (fonte: P-15):** a fatia 2, proxy, portal, Keycloak e banco.
+- **Produto da vez (anchor):** o portal agora sobe como contêiner testado; nada foi publicado.
+
 ### 2026-12-27 — Sessão 44 (portal: limite de taxa no começo do login)
 
 Número reservado para esta sessão enquanto a 45 corria em paralelo, e a 45 foi mesclada antes.
