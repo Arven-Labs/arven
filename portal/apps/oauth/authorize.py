@@ -134,7 +134,7 @@ def _answer(request, asked, account):
     ):
         return HttpResponseRedirect(asked.path())
     typed = request.POST.getlist("label") or [""]
-    label = devices.clean_label(typed[0]) if len(typed) == 1 else None
+    label = devices.clean_label(typed[0]) or ""
     if label is None:
         # Um pedido montado à mão traz meio par substituto, que não vira UTF-8 na resposta.
         shown = typed[0].encode("utf-8", "replace").decode()
