@@ -65,7 +65,8 @@ def send_pending(clock: Callable[[], datetime]) -> int:
         server = _connect()
         try:
             # A marca é condicional: outra execução pode tê-lo tomado enquanto a conexão abria.
-            if waiting.update(attempted_at=now):
+            # A hora é lida de novo: abrir pode demorar, e a posse conta daqui.
+            if waiting.update(attempted_at=clock()):
                 refused += _deliver(server, notice, now)
         finally:
             server.close()

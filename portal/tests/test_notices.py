@@ -471,6 +471,18 @@ def test_a_notice_taken_while_connecting_is_not_sent(monkeypatch, mailoutbox):
     assert mailoutbox == []
 
 
+def test_the_mark_is_taken_after_the_connection_opens(monkeypatch):
+    notice = pending()
+    opened = []
+    monkeypatch.setattr(locmem.EmailBackend, "open", lambda self: opened.append(True))
+    failing(monkeypatch, ValueError("bad"))
+
+    send_pending(lambda: NOW + (RETRY if opened else timedelta(0)))
+
+    notice.refresh_from_db()
+    assert notice.attempted_at == NOW + RETRY
+
+
 def test_a_notice_still_waiting_does_not_connect(monkeypatch):
     pending(attempted_at=NOW)
     unreachable(monkeypatch, OSError("unreachable"))
