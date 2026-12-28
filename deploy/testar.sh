@@ -418,7 +418,8 @@ echo '--- logs ---'
 cat "$WORK/logs"
 echo '--- fim dos logs ---'
 # Premissas: sem as linhas, a ausência da marca não diz nada.
-for status in 400 413 429 444 502; do
+# Com o token parado o proxy responde 502 ou 504, e nos dois casos o erro levaria o pedido ao log.
+for status in 400 413 429 444 '50[24]'; do
     grep -qE " $status [0-9.]+\$" "$WORK/logs-proxy" || fail "logs: o proxy não registrou um $status"
 done
 grep -q 'login refused' "$WORK/logs" || fail "logs: a recusa do callback não apareceu"
