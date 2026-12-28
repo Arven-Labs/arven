@@ -54,6 +54,7 @@ keycloak_tests() {
         /realms/master/.well-known/openid-configuration /realms/arven/account/ \
         /realms/arven/clients-registrations/openid-connect /realms/arven/protocol/saml \
         /realms/arven/protocol/openid-connect/userinfo /realms/arven/../master/ \
+        /realms/arven/protocol/openid-connect/registrations \
         '/realms/arven/%2e%2e/master/' '/resources/..;/admin/' /resources/../admin/ \
         /realms/arven/login-actions/../account/; do
         kc "fechado: $path" 404 "$AUTH$path"
@@ -66,7 +67,13 @@ keycloak_tests() {
     # --- o cliente do portal
     kc "autorização" 200 -c "$WORK/jar" -b "$WORK/jar" "$(authorize "$FULL")"
     body_has "autorização: página de login" 'login-actions/authenticate'
-    local action resource
+    local action resource signup
+    signup=$(grep -o 'href="[^"]*login-actions/registration[^"]*"' "$WORK/body" |
+        head -n1 | sed 's/^href="//; s/"$//; s/&amp;/\&/g')
+    [ -n "$signup" ] || fail "autorização: a página não tem o link de cadastro"
+    case $signup in
+    /*) signup=$AUTH$signup ;;
+    esac
     action=$(grep -o 'action="[^"]*login-actions/authenticate[^"]*"' "$WORK/body" |
         head -n1 | sed 's/^action="//; s/"$//; s/&amp;/\&/g')
     resource=$(grep -o '[="]/resources/[^"]*\.css' "$WORK/body" | head -n1 | sed 's/^[="]*//')
@@ -91,8 +98,15 @@ keycloak_tests() {
     kc "outra redirect_uri" 400 "$(authorize "redirect_uri=https%3A%2F%2Fconta.arvenhub.com%2Foutra&code_challenge=$CHALLENGE&code_challenge_method=S256")"
     body_has "outra redirect_uri: o motivo" 'redirect_uri'
 
-    kc "cadastro" 200 -c "$WORK/jar2" -b "$WORK/jar2" \
-        "$OIDC/registrations?client_id=portal&response_type=code&scope=openid&$FULL"
+    # O cadastro é o link da página de login, sob `login-actions/`.
+    kc "cadastro: a autorização" 200 -c "$WORK/jar2" -b "$WORK/jar2" "$(authorize "$FULL")"
+    signup=$(grep -o 'href="[^"]*login-actions/registration[^"]*"' "$WORK/body" |
+        head -n1 | sed 's/^href="//; s/"$//; s/&amp;/\&/g')
+    case $signup in
+    /*) signup=$AUTH$signup ;;
+    esac
+    kc "cadastro" 200 -c "$WORK/jar2" -b "$WORK/jar2" "${signup:-$REALM/sem-link}"
+    body_has "cadastro: o formulário" 'password-confirm'
 
     # --- o token
     local secret

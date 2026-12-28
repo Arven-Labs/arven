@@ -200,6 +200,16 @@ timeout -k 10 300 docker compose -f "$HERE/compose.yml" up -d ||
 
 container() { dc ps -a -q "$1"; }
 inspect() { docker inspect -f "$2" "$(container "$1")" 2>/dev/null; }
+address() {
+    inspect "$1" "{{with index .NetworkSettings.Networks \"${PROJECT}_$2\"}}{{.IPAddress}}{{end}}"
+}
+
+# reach <serviço do portal> <ip> <porta>
+reach() {
+    dc exec -T "$1" python -c \
+        'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)' \
+        "$2" "$3" >/dev/null 2>&1
+}
 
 wait_healthy() {
     local service=$1
@@ -465,7 +475,11 @@ gexpect() {
     : >"$WORK/body"
     : >"$WORK/headers"
     got=$("${GCURL[@]}" -o "$WORK/body" -D "$WORK/headers" -w '%{http_code}' "$@")
-    [ "$got" = "$want" ] || fail "$name: esperava $want, veio $got"
+    # `want` aceita alternativas separadas por `|`.
+    case "|$want|" in
+    *"|$got|"*) ;;
+    *) fail "$name: esperava $want, veio $got" ;;
+    esac
     grep -qi "^strict-transport-security: $HSTS" "$WORK/headers" || fail "$name: sem HSTS"
 }
 # put <arquivo> <cabeçalho de autorização>: sem `Expect`, como o app.
@@ -750,17 +764,6 @@ done
 grep -qx 'name: arven' "$HERE/compose.yml" || fail "compose: o nome do projeto, o do volume, mudou"
 
 # --- redes ----------------------------------------------------------------------------------------
-
-address() {
-    inspect "$1" "{{with index .NetworkSettings.Networks \"${PROJECT}_$2\"}}{{.IPAddress}}{{end}}"
-}
-
-# reach <serviço do portal> <ip> <porta>
-reach() {
-    dc exec -T "$1" python -c \
-        'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)' \
-        "$2" "$3" >/dev/null 2>&1
-}
 
 for network in auth backup token db-keycloak db-login db-token; do
     internal=$(docker network inspect -f '{{.Internal}}' "${PROJECT}_$network" 2>/dev/null)
