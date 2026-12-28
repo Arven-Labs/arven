@@ -53,7 +53,7 @@ class DeviceCredential(models.Model):
     last_used_at = models.DateTimeField(default=timezone.now)
     revoked_at = models.DateTimeField(null=True, blank=True)
     # O nome que a pessoa deu ao aparelho. Não prova qual é (ADR 0011, item 12b).
-    label = models.CharField(max_length=40, blank=True, default="", db_default="")
+    label = models.CharField(max_length=40, blank=True, default="")
 
     class Meta:
         constraints = [
