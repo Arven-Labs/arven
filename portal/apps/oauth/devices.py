@@ -12,7 +12,8 @@ from apps.oauth.renewal import IDLE_LIMIT
 
 
 def active(account_id: uuid.UUID, now: datetime) -> list[DeviceCredential]:
-    """As credenciais que ainda renovam, a mais nova primeiro."""
+    """As credenciais não revogadas e usadas há menos de 90 dias, a mais nova primeiro. A conta
+    encerrada ou sem assinatura as mantém aqui, e a renovação as recusa."""
     return list(
         DeviceCredential.objects.filter(
             account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT

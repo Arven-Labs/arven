@@ -61,7 +61,8 @@ def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitle
 def issue_code(
     account_id: uuid.UUID, signed_at: float, device_id: str, code_challenge: str, redirect_uri: str
 ) -> str | Denied:
-    """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão.
+    """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão, ou o
+    corte que ela sobreviveu.
 
     O prazo não é passado: `created_at` fica no padrão do modelo.
     """
@@ -103,8 +104,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             used_at=now
         )
         if consumed != 1:
-            # Reuso, ou o code venceu desde `find_code` (aí não há credencial). A linha é lida
-            # de novo, já com o que a outra troca gravou.
+            # Reuso, ou o code venceu ou foi gasto por `disconnect_all` desde `find_code` (aí não
+            # há credencial). A linha é lida de novo, já com o que a outra troca gravou.
             issued = codes.values_list("credential_id", flat=True).get()
             DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
                 revoked_at=now

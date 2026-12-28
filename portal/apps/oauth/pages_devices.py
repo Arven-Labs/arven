@@ -34,8 +34,7 @@ def device_list(request):
         chosen = request.POST.getlist("credential")
         if len(chosen) == 1 and _ID.fullmatch(chosen[0]):
             if devices.disconnect(account.id, int(chosen[0]), timezone.now()):
-                # `warning`: sem `LOGGING` configurado, o `info` não sai.
-                logger.warning("one device disconnected")
+                logger.info("one device disconnected")
         return HttpResponseRedirect("/devices")
     context = {"devices": devices.active(account.id, timezone.now()), "zone": _ZONE}
     return render(request, "oauth/devices.html", context)
@@ -54,5 +53,5 @@ def disconnect_all(request):
     # `None`: a sessão caiu no meio do pedido. Ela não é tocada, e a lista pede o login.
     if dropped is not None:
         session.keep_this_one(request, dropped)
-        logger.warning("all devices disconnected")
+        logger.info("all devices disconnected")
     return HttpResponseRedirect("/devices")
