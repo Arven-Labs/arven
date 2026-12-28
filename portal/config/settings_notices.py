@@ -34,4 +34,4 @@ _SENDER = _env("ARVEN_PORTAL_MAIL_FROM")
 _ATOM = r"[A-Za-z0-9_%+-]+"
 if not re.fullmatch(rf"{_ATOM}(\.{_ATOM})*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", _SENDER):
     raise ImproperlyConfigured("ARVEN_PORTAL_MAIL_FROM must be a plain e-mail address")
-DEFAULT_FROM_EMAIL = f"Arven <{_SENDER}>"
+DEFAULT_FROM_EMAIL = _SENDER
