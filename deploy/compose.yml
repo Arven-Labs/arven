@@ -90,7 +90,7 @@ services:
     <<: [*common, *hardened, *portal]
     env_file: ${ARVEN_SECRETS:?}/portal-login.env
     environment: *portal-env
-    networks: [web, db-login]
+    networks: [web, db-login, db-token]
     depends_on:
       migrate:
         condition: service_completed_successfully
