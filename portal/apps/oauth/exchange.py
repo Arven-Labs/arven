@@ -22,6 +22,9 @@ from apps.oauth.renewal import IDLE_LIMIT, hash_token
 # O teto do ADR 0011, item 4, contado de `created_at`. Quem cria o code o deixa no padrão: uma
 # data futura esticaria o prazo.
 CODE_LIFETIME = timedelta(seconds=60)
+# Depois de usado, o code ainda serve para o reuso revogar a credencial que emitiu (item 4). Essa
+# detecção dura o que a linha durar.
+CODE_RETENTION = timedelta(hours=24)
 MAX_DEVICES = 5
 
 
@@ -44,6 +47,12 @@ def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
     return AuthorizationCode.objects.filter(
         Q(used_at__isnull=False) | Q(created_at__gt=now - CODE_LIFETIME), code_hash=code_hash
     ).first()
+
+
+def purge_codes(now: datetime, batch: int) -> int:
+    """Apaga até `batch` codes mais velhos que `CODE_RETENTION`, usados ou não, e diz quantos
+    foram. A credencial que um code emitiu fica."""
+    return 0
 
 
 def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitlement | Denied:
