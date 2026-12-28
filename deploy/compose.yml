@@ -1,0 +1,86 @@
+# Esqueleto ingênuo, para a rodada vermelha: sobe, mas não é o desenho.
+name: arven
+
+x-portal-env: &portal-env
+  ARVEN_PORTAL_DB_NAME: portal
+  ARVEN_PORTAL_DB_USER: portal_app
+  ARVEN_PORTAL_DB_HOST: db
+  ARVEN_PORTAL_DB_PORT: "5432"
+  ARVEN_PORTAL_ALLOWED_HOSTS: conta.arvenhub.com
+  ARVEN_PORTAL_ORIGIN: https://conta.arvenhub.com
+  ARVEN_PORTAL_OIDC_ISSUER: https://auth.arvenhub.com/realms/arven
+  ARVEN_PORTAL_OIDC_CLIENT_ID: portal
+  ARVEN_PORTAL_BEHIND_TLS_PROXY: "1"
+
+services:
+  db:
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    env_file: ${ARVEN_SECRETS:?}/db.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/papeis.sh:/docker-entrypoint-initdb.d/10-papeis.sh:ro
+    networks: [web]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    image: ${ARVEN_PORTAL_IMAGE:?}
+    env_file: ${ARVEN_SECRETS:?}/migrate.env
+    environment:
+      <<: *portal-env
+      ARVEN_PORTAL_DB_USER: portal_owner
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    networks: [web]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  portal-login:
+    image: ${ARVEN_PORTAL_IMAGE:?}
+    env_file: ${ARVEN_SECRETS:?}/portal-login.env
+    environment: *portal-env
+    networks: [web]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck: &probe
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3)"]
+      interval: 2s
+      retries: 30
+
+  portal-token:
+    image: ${ARVEN_PORTAL_IMAGE:?}
+    command: ["gunicorn", "--config", "gunicorn.conf.py", "config.wsgi_token"]
+    env_file: ${ARVEN_SECRETS:?}/portal-token.env
+    environment:
+      <<: *portal-env
+      ARVEN_PORTAL_SIGNING_KEY_FILE: /run/secrets/chave
+      ARVEN_PORTAL_ISS: https://conta.arvenhub.com
+    volumes:
+      - ${ARVEN_SECRETS:?}/chave:/run/secrets/chave:ro
+    networks: [web]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck: *probe
+
+  proxy:
+    image: nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:724b24441f3c0fd23b91bfcdb046038729a8662826745c1ef6e450fea87573c9
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    ports:
+      - "${ARVEN_HTTPS_ADDRESS:-127.0.0.1}:443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${ARVEN_SECRETS:?}/tls/fullchain.pem:/etc/nginx/tls/fullchain.pem:ro
+      - ${ARVEN_SECRETS:?}/tls/key.pem:/etc/nginx/tls/key.pem:ro
+    networks: [web]
+    depends_on: [portal-login, portal-token]
+
+networks:
+  web: {}
+
+volumes:
+  pgdata: {}
