@@ -3,7 +3,8 @@ from django.utils import timezone
 
 from apps.oauth.exchange import purge_codes
 
-# Em lotes, para uma tabela inchada não estourar o `statement_timeout`.
+# Em lotes, para limitar o que cada comando apaga. Sem índice em `created_at`, a leitura ainda é
+# da tabela.
 BATCH = 1000
 
 
