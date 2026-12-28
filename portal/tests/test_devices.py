@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.conf import settings
+from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.db import connection, transaction
 from django.test import Client
@@ -284,6 +285,24 @@ def test_signing_out_during_disconnect_all_is_not_undone(client, provider, monke
 
     assert not Session.objects.exists()
     goes_to(get(client, "/"), "/login")
+
+
+def test_a_copied_cookie_stays_dead_if_the_key_change_fails(client, provider, monkeypatch):  # noqa: F811
+    signed(client, provider)
+    copied = Client()
+    copied.cookies[settings.SESSION_COOKIE_NAME] = session_key(client)
+    assert get(copied, "/").status_code == 200
+
+    def fail(store):
+        raise RuntimeError("o banco caiu entre gravar e trocar a chave")
+
+    monkeypatch.setattr(SessionStore, "cycle_key", fail)
+    client.raise_request_exception = False
+
+    assert send(client, ALL).status_code == 500
+
+    # A chave antiga nunca pode ganhar um `signed_at` posterior ao corte.
+    goes_to(get(copied, "/"), "/login")
 
 
 @pytest.mark.django_db(transaction=True)
