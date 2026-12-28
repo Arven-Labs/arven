@@ -8,6 +8,9 @@ Mais recente no topo.
 - **Decisões do dono:** dois PRs; realm por script; só o dono cria contas; console só por túnel; "minha conta" pública; o Keycloak não recebe o IP real.
 - **Rodada vermelha:** `d6ddbce`, run 52337698229; as falhas são das checagens novas, e a rodada parou na preparação depois delas. As checagens acrescentadas pelas revisões não tiveram rodada vermelha.
 - **Revisões:** `security-auditor` e `arquiteto` no plano; `security-auditor`, `adversarial-reviewer` e revisão de arquitetura no diff, sem achado crítico. Aplicado em `d2f1bff`: o `kcadm` do README falhava no contêiner só de leitura; a subida levava ~30 s a mais.
+- **CI no `c7ad799`:** conjunto aprovado (run 52348600688).
+- **Mutações:** 10 sobre o `c7ad799`, PRs #561 a #570 (fechados). Nove caíram na checagem prevista (em `/admin`, as variantes `/admin/...` caíram; o `/admin` sem barra seguiu recusado). Publicar a porta do Keycloak sobreviveu (confirmado no run 52351370732) e é equivalente: numa rede interna o Docker não publica porta (medido na VM).
+- **Teste dependente de tempo:** `só leitura, com corpo grande: esperava 502, veio 403` (da fatia 3, já anotado no ADR) caiu em 4 dos 10 runs de mutação. Pode deixar o `Deploy` vermelho num PR sem relação com ele.
 - **Fora do plano, reversível:** `userinfo` e `/resources/master/` passaram a responder 404 (a "minha conta" não os pediu num Chromium, e o portal não os lê).
 - **Não verificado:** memória no host real; o console por um túnel SSH de verdade; o admin criado pelo comando interativo dentro do conjunto final do CI.
 - **Próximo (fonte: ADR 0016, "Como a 2c-1 ficou"):** a 2c-2 (realm, conta leitora, login de ponta a ponta).
