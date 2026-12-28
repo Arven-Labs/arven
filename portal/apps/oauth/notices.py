@@ -132,7 +132,7 @@ def _reply_code(error: Exception) -> int | None:
 
 
 def _body(connected_at: datetime) -> str:
-    when = connected_at.astimezone(_ZONE).strftime("%d/%m/%Y %H:%M")
+    when = connected_at.strftime("%d/%m/%Y %H:%M")
     return (
         f"Um computador foi conectado à sua conta Arven em {when}. "
         "Se foi você, não precisa fazer nada. "
