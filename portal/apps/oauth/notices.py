@@ -89,7 +89,6 @@ def _deliver(server, notice: IssueNotice, now: datetime) -> int:
     error = _send(server, notice)
     # Fora do `except`: uma falha do banco aqui levaria junto o erro do SMTP, com o endereço.
     if error is None:
-        row.delete()
         return 0
     logger.warning(
         "notice %s from %s not sent: %s",
