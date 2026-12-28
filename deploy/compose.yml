@@ -68,7 +68,7 @@ x-keycloak-tmpfs: &keycloak-tmpfs
 services:
   db:
     <<: *common
-    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     restart: unless-stopped
     # Sem isto, uma consulta que estoure o prazo grava o comando, com a chave de sessão, no log.
     command:
