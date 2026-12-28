@@ -18,11 +18,6 @@ class QuietLogger(Logger):
             msg, args = "invalid request", ()
         super().warning(msg, *args, **kwargs)
 
-    def exception(self, msg, *args, **kwargs):
-        if msg.startswith("Error handling request"):
-            msg, args = "Error handling request", ()
-        super().exception(msg, *args, **kwargs)
-
 
 # Dentro do contêiner; quem publica a porta é o Compose, só a do proxy.
 bind = "0.0.0.0:8000"  # noqa: S104
