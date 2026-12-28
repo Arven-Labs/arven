@@ -1,13 +1,13 @@
 # 0016: Deploy em um host, com Docker Compose, ensaiado antes
 
-**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Só a fatia 1 foi implementada** (a imagem do portal, construída e testada no CI, Sessão 46): nada foi publicado, e não há Compose, DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
+**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **e a 2a** (os dois processos do portal, Sessão 48). A fatia 2 foi dividida pelo dono em 2a, 2b (Compose com proxy, portal e banco) e 2c (Keycloak). Nada foi publicado, e não há Compose, DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
 
 ## Contexto
 O caminho anchor → portal → credencial → gateway existe no código e nada está no ar. O app do anchor fixa `https://conta.arvenhub.com` (`desktop/src-tauri/src/backup_arca/portal.rs:25`) e `https://backup.arvenhub.com` (`destination.rs:16`). O portal não tem servidor WSGI nem imagem; o gateway não tem imagem (`project/runbook.md` do arca). O dono vai hospedar em outro computador de casa ou outra VM, ainda não decidido, e quer ensaiar antes de pagar.
 
 ## Decisão
 1. **Um host, Docker Compose:** proxy, portal, Keycloak, PostgreSQL 17 ou mais novo (bancos e usuários separados para portal e Keycloak) e `arca-gateway`. **Uma instância só do gateway**, sem sobreposição na atualização (o ledger e as travas são locais).
-2. **O pacote mora em `deploy/`, neste repositório.** Um arquivo de segredos por serviço, fora do git; a chave de assinatura só no processo do portal que assina (o do login não a recebe); redes separadas, com o banco fora do alcance do proxy e do gateway.
+2. **O pacote mora em `deploy/`, neste repositório.** Um arquivo de segredos por serviço, fora do git; a chave de assinatura só no processo do portal que assina (o do login não a recebe); redes separadas, com o banco fora do alcance do proxy e do gateway. **Na imagem (Sessão 48):** `config.wsgi_login` é o comando padrão e serve tudo menos `/oauth/token` e `/oauth/revoke`; `config.wsgi_token` serve só essas duas e carrega a chave. O login recusa subir com `ARVEN_PORTAL_SIGNING_KEY_FILE` no ambiente, mas **não vê** um arquivo montado sem a variável, e os serviços de `manage.py` não têm a recusa. **O que isso protege:** quem invadir o login não **leva** a chave. O efeito ainda é alcançável sem ela: os dois processos usam o mesmo usuário do banco, então dá para alterar uma assinatura ou criar uma credencial de aparelho e pedir o token ao `/oauth/token` público, e a credencial vale até ser revogada ou ficar 90 dias parada.
 3. **Nomes:** `conta.`, `backup.` e `auth.arvenhub.com`; **emissor `https://auth.arvenhub.com/realms/arven`**. É a escolha praticamente sem volta: o portal identifica a pessoa pelo par emissor e `sub` ([ADR 0015](0015-o-portal-e-cliente-oidc-com-joserfc.md)), então outro emissor dá conta nova a todos, e perder o banco do Keycloak é perder as contas. `conta.` e `backup.` estão fixos no app.
 4. **O TLS termina no nosso proxy.** Um túnel que abra o TLS está fora: veria senha, `code` e tokens. Sem porta aberta no host, só repasse TCP sem abrir o TLS, com o IP do cliente preservado.
 5. **Proxy: direção `nginx`**, confirmada na fatia que o usar. O contrato está abaixo.
@@ -38,7 +38,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | "Usar outra conta" troca mesmo de usuário; prazo de login do emissor contra os 15 min do portal | 2 | medição no Keycloak |
 | Limite de taxa em `/login` e `authorize` anônimo | arven#324 (Sessão 44) | testes |
 | Limite de taxa em `/login/callback` e `/` (o #324 não os cobre) | 2, no proxy, ou dispensa do dono com data | rajada recusada |
-| Base de fusos na imagem do portal (`ZoneInfo("America/Sao_Paulo")` no comando de assinatura, P-14, e em `/devices`: sem ela **o portal inteiro** falha no primeiro pedido, porque as rotas importam a página) | 1 | o comando carrega na imagem e uma página abre |
+| Base de fusos na imagem do portal (`ZoneInfo("America/Sao_Paulo")` no comando de assinatura, P-14, e em `/devices`: sem ela **o processo do login inteiro** falha no primeiro pedido, porque as rotas dele importam a página) | 1 | o comando carrega na imagem e uma página abre |
 | Prazos do banco também no `migrate` (migração longa é cortada); queda de rede sem limite no cliente (`tcp_user_timeout`, `connect_timeout` por endereço) | 2; o `tcp_user_timeout` pode ser dispensado pelo dono, com data | ensaio |
 | Bucket sem versionamento nem Object Lock; chave do gateway que não apaga nem muda política, ciclo de vida ou versionamento | 4 | `DELETE` e mudança de política recusados com a chave real |
 | Trava do purge entre dois contêineres | 3 | o purge espera um `PUT` em voo |

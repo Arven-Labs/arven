@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 48 (deploy, fatia 2a: o login sem a chave de assinatura)
+
+Correu em paralelo com a 49, que foi mesclada antes.
+
+- **Feito (arven#384):** duas entradas WSGI, `config/wsgi_login.py` (comando padrão da imagem) e `config/wsgi_token.py`, com rotas e configuração próprias; `config/wsgi.py` apagado. Sem migração, dependência nem mudança de workflow. [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md), item 2; P-15.
+- **Decisões do dono:** dividir a fatia 2 em 2a, 2b e 2c; duas entradas, e não uma variável de papel. O plano foi aprovado depois de lido pelo `arquiteto`, que achou que o `CMD` sozinho não protegia: daí o login recusar subir com a variável da chave.
+- **Fora do plano:** o login ficou com 7 rotas, e não 5 (as de aparelhos vieram da arven#343).
+- **Rodada vermelha (`be7e81b`), por asserção:** 6 testes no portal (run 52202885856) e 19 falhas na imagem (52202885846), 17 delas por uma causa só, o contêiner do login morto. **Os testes mudaram depois dela** (commit `31ddc7d`, a pedido das revisões): a versão final não teve rodada vermelha própria, e quem a prova são as mutações. Final `31ddc7d`: 628 passaram (run 52206215511) e imagem aprovada (run 52206215487).
+- **Revisões:** `security-auditor` (nenhum crítico, alto ou médio; 4 baixos) e `adversarial-reviewer` (nenhum crítico; 2 importantes: o teste da recusa passaria com a recusa olhando a variável errada, e o registro). Os dois leram o `1245d29`; o código de produção não mudou depois.
+- **Mutações:** 15 sobre o `31ddc7d`, PRs #394 a #408 (fechados). Todas caíram; nenhuma sobreviveu. Duas previsões erraram: a recusa pela variável `KID` só cai no pytest (na imagem ela vem junto da chave), e o `settings_login` apontando para `config.urls` caiu também no teste que compara as configurações.
+- **Não verificado:** o login completo atravessando os dois processos; o roteamento e a montagem dos segredos (2b); parada com pedido em voo.
+- **Próximo (fonte: P-15):** a fatia 2b, Compose com `nginx`, portal e PostgreSQL.
+- **Produto da vez (anchor):** pré-requisito do deploy; nada foi publicado.
+
 ### 2026-12-27 — Sessão 49 (portal: comando que apaga os codes de login vencidos)
 
 A 48 é de outra sessão, que corria em paralelo (fatia 2a do deploy).
