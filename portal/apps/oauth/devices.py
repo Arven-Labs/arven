@@ -69,7 +69,7 @@ def revoke_older_logins(account_id: uuid.UUID, cutoff: datetime, now: datetime) 
             return 0
         Account.objects.filter(pk=account_id).update(logins_valid_after=cutoff)
         # Linha de antes da coluna não diz quando o login foi feito: vale a criação dela.
-        older = Q(authenticated_at__lt=cutoff) | Q(
+        older = Q(authenticated_at__lte=cutoff) | Q(
             authenticated_at__isnull=True, created_at__lt=cutoff
         )
         AuthorizationCode.objects.filter(older, account_id=account_id, used_at__isnull=True).update(
