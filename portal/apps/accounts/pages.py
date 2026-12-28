@@ -66,7 +66,6 @@ def _headers(referrer="no-referrer", directives=OWN_FORMS):
     return {
         "Cache-Control": "no-store",
         "Referrer-Policy": referrer,
-        "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
         "Content-Security-Policy": f"default-src 'none'; {directives}frame-ancestors 'none'",
     }
