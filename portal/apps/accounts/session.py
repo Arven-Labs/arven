@@ -122,7 +122,7 @@ def keep_this_one(request, dropped_at: datetime) -> None:
         request.session.modified = False
         return
     # Só depois: o valor novo vai apenas para a chave nova.
-    request.session[SIGNED_AT_KEY] = signed_at.timestamp()
+    request.session[SIGNED_AT_KEY] = min(signed_at.timestamp(), request.session[SIGNED_AT_KEY])
     request.session.cycle_key()
 
 
