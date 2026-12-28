@@ -304,7 +304,8 @@ SMTP = {
     "ARVEN_PORTAL_MAIL_FROM": "avisos@example.com",
 }
 SHOW = (
-    "import django; django.setup(); from django.conf import settings; from django.core import mail; "
+    "import django; django.setup(); "
+    "from django.conf import settings; from django.core import mail; "
     "m = mail.mailers.default; "
     "print(m.host, m.port, m.username, m.password, m.use_tls, m.use_ssl, m.timeout, "
     "settings.DEFAULT_FROM_EMAIL)"
