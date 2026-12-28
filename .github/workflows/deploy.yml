@@ -37,5 +37,8 @@ jobs:
       - name: Constrói a imagem do gateway
         run: docker build --tag arca-gateway:ci arca-src
 
+      - name: Constrói a imagem do Keycloak
+        run: docker build --tag arven-keycloak:ci deploy/keycloak
+
       - name: Testa o conjunto
-        run: bash deploy/testar.sh arven-portal:ci arca-gateway:ci
+        run: bash deploy/testar.sh arven-portal:ci arca-gateway:ci arven-keycloak:ci

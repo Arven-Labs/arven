@@ -21,6 +21,13 @@ updates:
       interval: "weekly"
     labels: ["dependencies"]
 
+  # A imagem base do Keycloak, fixada por digest.
+  - package-ecosystem: "docker"
+    directory: "/deploy/keycloak"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+
   # Imagens do conjunto do deploy, fixadas por digest.
   - package-ecosystem: "docker-compose"
     directory: "/deploy"

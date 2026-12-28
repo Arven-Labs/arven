@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Teste do conjunto do Compose (ADR 0016, fatias 2b e 3).
-# Uso: testar.sh <imagem do portal> <imagem do gateway>
+# Uso: testar.sh <imagem do portal> <imagem do gateway> <imagem do Keycloak>
 # Gera segredos e uma CA, sobe o `compose.yml` que vai ao host e junta todas as falhas antes de
 # sair. Saída 1: o conjunto falhou. Saída 2: a preparação falhou. Precisa de `sudo` sem senha.
 #
@@ -8,8 +8,10 @@
 # que nenhum segredo gerado está nele. Não use `set -x` nem `docker compose config`.
 set -u -o pipefail
 
-IMAGE=${1:?uso: testar.sh <imagem do portal> <imagem do gateway>}
-GATEWAY_IMAGE=${2:?uso: testar.sh <imagem do portal> <imagem do gateway>}
+USAGE='uso: testar.sh <imagem do portal> <imagem do gateway> <imagem do Keycloak>'
+IMAGE=${1:?$USAGE}
+GATEWAY_IMAGE=${2:?$USAGE}
+KEYCLOAK_IMAGE=${3:?$USAGE}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
 HOST=conta.arvenhub.com
@@ -33,6 +35,7 @@ names=()
 values=()
 
 export ARVEN_PORTAL_IMAGE=$IMAGE ARCA_GATEWAY_IMAGE=$GATEWAY_IMAGE ARVEN_SECRETS=$SECRETS
+export ARVEN_KEYCLOAK_IMAGE=$KEYCLOAK_IMAGE
 # Sem a variável, para conferir que o padrão publica só na própria máquina.
 unset ARVEN_HTTPS_ADDRESS
 # Projeto próprio: o fim do teste apaga o volume, e não pode ser o do `name:` do Compose.
@@ -81,8 +84,11 @@ keep() {
 # --- segredos, CA e certificado -----------------------------------------------------------------
 
 "$HERE/preparar.sh" "$SECRETS" >"$WORK/preparar" || abort "gerar os segredos"
-for file in db migrate portal-login portal-token; do
+for file in db migrate portal-login portal-token keycloak; do
+    [ -f "$SECRETS/$file.env" ] || { fail "preparar.sh: não gerou $file.env"; continue; }
     while IFS='=' read -r name value; do
+        # Um valor vazio casaria com qualquer saída.
+        [ -n "$value" ] || continue
         case $name in
         *PASSWORD* | *SECRET*) keep "$file.env:$name" "$value" ;;
         esac
@@ -97,7 +103,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=CA de ensaio' \
     -keyout "$WORK/ca.key" -out "$WORK/ca.pem" 2>/dev/null || abort "criar a CA"
 openssl req -newkey rsa:2048 -nodes -subj "/CN=$HOST" -keyout "$SECRETS/tls/key.pem" \
     -out "$WORK/leaf.csr" 2>/dev/null || abort "criar o pedido de certificado"
-printf '%s\n' "subjectAltName=DNS:$HOST,DNS:$BACKUP_HOST" 'basicConstraints=CA:FALSE' \
+printf '%s\n' "subjectAltName=DNS:$HOST,DNS:$BACKUP_HOST,DNS:auth.arvenhub.com" 'basicConstraints=CA:FALSE' \
     'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' \
     'authorityKeyIdentifier=keyid' >"$WORK/leaf.ext"
 openssl x509 -req -in "$WORK/leaf.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" -CAcreateserial \
@@ -179,6 +185,14 @@ for pair in "gateway ARCA_GATEWAY" "purge ARCA_GATEWAY_PURGE"; do
 done
 rm -f "$WORK/key"
 
+# O SMTP, que o operador preenche antes da primeira subida. O envio não é exercitado aqui.
+smtp_password=smtp-$(openssl rand -hex 16)
+keep "keycloak.env:ARVEN_SMTP_PASSWORD" "$smtp_password"
+set_env "$SECRETS/keycloak.env" ARVEN_SMTP_HOST mail.invalid
+set_env "$SECRETS/keycloak.env" ARVEN_SMTP_FROM naoresponda@arvenhub.com
+set_env "$SECRETS/keycloak.env" ARVEN_SMTP_USER ensaio
+set_env "$SECRETS/keycloak.env" ARVEN_SMTP_PASSWORD "$smtp_password"
+
 # --- subida ---------------------------------------------------------------------------------------
 
 timeout -k 10 300 docker compose -f "$HERE/compose.yml" up -d ||
@@ -189,7 +203,7 @@ inspect() { docker inspect -f "$2" "$(container "$1")" 2>/dev/null; }
 
 wait_healthy() {
     local service=$1
-    for _ in $(seq 60); do
+    for _ in $(seq "${2:-60}"); do
         [ "$(inspect "$service" '{{.State.Health.Status}}')" = healthy ] && return 0
         sleep 1
     done
@@ -597,6 +611,12 @@ want="true [ALL] [no-new-privileges:true] ${PROJECT}_s3 ${PROJECT}_gateway-state
 [ "$got" = "$want" ] || fail "purge: contêiner '$got', esperava '$want'"
 docker rm -f "$PROJECT-purge" >/dev/null 2>&1
 
+# --- keycloak --------------------------------------------------------------------------------------
+
+# shellcheck source=deploy/testar-keycloak.sh
+. "$HERE/testar-keycloak.sh"
+keycloak_tests
+
 # --- um balde de falhas por cliente ----------------------------------------------------------------
 
 cat >"$WORK/gateway.py" <<'EOF'
@@ -641,6 +661,7 @@ second=$(docker exec "$PROJECT-cliente-2" python /tmp/gateway.py 1)
 # A lista vem do conjunto: um serviço novo entra em todas as checagens sem editar nada aqui.
 mapfile -t services < <(dc ps -a --services | sort)
 [ "${#services[@]}" -ge 5 ] || abort "listar os serviços (${#services[@]})"
+printf '%s\n' "${services[@]}" | grep -qx keycloak || fail "compose: não há o serviço keycloak"
 
 # Volumes pelo nome, montagens do host pela origem.
 mounts() {
@@ -655,6 +676,7 @@ for service in "${services[@]}"; do
     portal-token) want=$(sorted "$SECRETS/chave.pem") ;;
     proxy) want=$(sorted "$HERE/nginx/nginx.conf" "$SECRETS/tls/fullchain.pem" "$SECRETS/tls/key.pem") ;;
     db) want=$(sorted "${PROJECT}_pgdata" "$HERE/postgres/papeis.sh") ;;
+    keycloak) want=$(sorted "$HERE/keycloak/arven-realm.json" "$HERE/keycloak/iniciar.sh") ;;
     gateway) want=$(sorted "${PROJECT}_gateway-state") ;;
     *) want="" ;;
     esac
@@ -662,11 +684,12 @@ for service in "${services[@]}"; do
     [ "$got" = "$want" ] || fail "montagens: $service tem '$got', esperava '$want'"
     # O conjunto exato de redes: uma a mais abre um caminho que as sondas abaixo não veriam.
     case $service in
-    db) want=$(sorted db-login db-token) ;;
+    db) want=$(sorted db-keycloak db-login db-token) ;;
+    keycloak) want=$(sorted auth db-keycloak saida-keycloak) ;;
     migrate) want=$(sorted db-login) ;;
     portal-login) want=$(sorted db-login web) ;;
     portal-token) want=$(sorted db-token token) ;;
-    proxy) want=$(sorted backup token web) ;;
+    proxy) want=$(sorted auth backup token web) ;;
     gateway) want=$(sorted backup s3) ;;
     *) want="(serviço sem redes declaradas no teste)" ;;
     esac
@@ -685,10 +708,14 @@ for i in "${!values[@]}"; do
     case ${names[$i]} in
     db.env:POSTGRES_PASSWORD) want="db " ;;
     db.env:PORTAL_OWNER_PASSWORD | migrate.env:*DB_PASSWORD) want="db migrate " ;;
+    db.env:KEYCLOAK_DB_PASSWORD | keycloak.env:KC_DB_PASSWORD) want="db keycloak " ;;
+    keycloak.env:*SMTP*) want="keycloak " ;;
+    # O segredo do cliente está nos dois lados: no emissor e no processo do login.
+    keycloak.env:*OIDC*) want="keycloak portal-login " ;;
     db.env:PORTAL_APP_PASSWORD | portal-*.env:*DB_PASSWORD) want="db portal-login portal-token " ;;
     portal-*.env:*SECRET_KEY) want="portal-login portal-token " ;;
     migrate.env:*SECRET*) want="migrate " ;;
-    portal-login.env:*OIDC*) want="portal-login " ;;
+    portal-login.env:*OIDC*) want="keycloak portal-login " ;;
     portal-token.env:*OIDC*) want="portal-token " ;;
     gateway.env:*) want="gateway " ;;
     # A credencial que apaga só existe no contêiner do purge, que não é um serviço no ar.
@@ -734,7 +761,7 @@ reach() {
         "$2" "$3" >/dev/null 2>&1
 }
 
-for network in backup token db-login db-token; do
+for network in auth backup token db-keycloak db-login db-token; do
     internal=$(docker network inspect -f '{{.Internal}}' "${PROJECT}_$network" 2>/dev/null)
     [ "$internal" = true ] || fail "redes: $network não é interna"
 done
@@ -776,10 +803,10 @@ lines() {
     got=$(sed 's/^[[:space:]]*//' "$WORK/nginx" | grep -cxF -- "$2")
     [ "$got" = "$1" ] || fail "nginx: '$2' aparece $got vezes, esperava $1"
 }
-lines 3 'keepalive 0;'
+lines 4 'keepalive 0;'
 lines 1 'error_log stderr warn;'
 lines 1 'error_log stderr emerg;'
-lines 2 'proxy_set_header X-Forwarded-For $remote_addr;'
+lines 3 'proxy_set_header X-Forwarded-For $remote_addr;'
 # Nada do envio passa pelo disco do proxy, e sobra folga no teto de 64 conexões do gateway.
 lines 1 'proxy_request_buffering off;'
 lines 1 'proxy_max_temp_file_size 0;'
@@ -835,7 +862,8 @@ passed=$(grep -c '^400 ' "$WORK/burst")
 
 sleep 1
 dc logs --no-color >"$WORK/logs" 2>&1
-cat "$WORK/logs-gateway-antes" >>"$WORK/logs"
+cat "$WORK/logs-gateway-antes" "$WORK/logs-keycloak-antes" >>"$WORK/logs"
+grep -q 'keycloak.*Listening on' "$WORK/logs" || fail "logs: os do keycloak não apareceram"
 dc logs --no-color proxy >"$WORK/logs-proxy" 2>&1
 dc logs --no-color db >"$WORK/logs-db" 2>&1
 echo '--- logs ---'
@@ -916,6 +944,8 @@ for service in "${services[@]}"; do
     # A imagem do gateway para com `SIGKILL`: ele não trata sinais (runbook do arca).
     want=0
     [ "$service" = gateway ] && want=137
+    # A JVM para com 128 + SIGTERM.
+    [ "$service" = keycloak ] && want=143
     [ "$code" = "$want" ] || fail "parada: $service saiu com $code, não $want"
 done
 printf '%s\n' "${services[@]}" | grep -qx gateway || fail "compose: não há o serviço gateway"
