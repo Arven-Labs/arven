@@ -183,7 +183,7 @@ def test_loading_logs_the_kid_and_the_public_fingerprint(tmp_path, caplog):
 
 def start(env):
     return subprocess.run(  # noqa: S603 - comando fixo, sem entrada externa
-        [sys.executable, "-c", "import config.wsgi"],
+        [sys.executable, "-c", "import config.wsgi_token"],
         cwd=PORTAL,
         env=env,
         capture_output=True,

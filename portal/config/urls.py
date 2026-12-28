@@ -1,17 +1,5 @@
-from django.urls import path
+"""Todas as rotas, para os testes e o `manage.py`. Cada servidor usa só a lista do seu processo."""
 
-from apps.accounts import views as accounts
-from apps.oauth import authorize, pages_devices, views
+from config import urls_login, urls_token
 
-# Os caminhos de `oauth/` são os que o anchor já chama (ADR 0011, item 1).
-urlpatterns = [
-    path("", accounts.home),
-    path("login", accounts.login),
-    path("login/callback", accounts.callback),
-    path("logout", accounts.logout),
-    path("devices", pages_devices.device_list),
-    path("devices/disconnect-all", pages_devices.disconnect_all),
-    path("oauth/authorize", authorize.authorize),
-    path("oauth/token", views.token),
-    path("oauth/revoke", views.revoke),
-]
+urlpatterns = urls_login.urlpatterns + urls_token.urlpatterns
