@@ -137,9 +137,6 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
 
         # Sem e-mail não há a quem avisar (ADR 0011, item 8). O consentimento já o exigiu; outro
         # login pode tê-lo apagado desde então.
-        if not account.email:
-            return Denied.INVALID
-
         outcome = may_connect(account_id, device_id, now)
         if isinstance(outcome, Denied):
             return outcome
@@ -147,6 +144,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         DeviceCredential.objects.filter(
             account_id=account_id, device_id=device_id, revoked_at__isnull=True
         ).update(revoked_at=now)
+        if not account.email:
+            return Denied.INVALID
         credential = secrets.token_urlsafe(32)
         row = DeviceCredential.objects.create(
             account_id=account_id,
