@@ -202,7 +202,6 @@ services:
       KC_HOSTNAME: https://auth.arvenhub.com
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
-      KC_PROXY_TRUSTED_ADDRESSES: 172.30.254.2
       # Deixa memória do limite para o `kcadm`, uma segunda JVM.
       JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=50
     entrypoint: ["/bin/bash", "/opt/arven/iniciar.sh"]
