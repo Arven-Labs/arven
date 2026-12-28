@@ -101,7 +101,7 @@ def _moment(event: dict) -> datetime:
     if type(millis) is not int or millis <= 0:
         raise Malformed
     try:
-        return datetime.fromtimestamp(millis // 1000, UTC)
+        return datetime.fromtimestamp(millis / 1000, UTC)
     except OverflowError, ValueError, OSError:
         raise Malformed from None
 
