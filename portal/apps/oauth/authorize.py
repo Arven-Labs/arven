@@ -88,7 +88,7 @@ def csrf_failure(request, reason=""):
     # Sem o `reason`: ele pode citar o `Referer`, com a query.
     logger.warning("csrf refused")
     if request.path != PATH:
-        return render(request, "accounts/refused.html", status=403)
+        return render(request, "accounts/refused.html")
     return secured(_invalid(request, 403), "same-origin", _DIRECTIVES)
 
 
