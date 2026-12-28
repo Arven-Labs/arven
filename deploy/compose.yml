@@ -152,7 +152,7 @@ services:
     sysctls:
       net.ipv4.ip_unprivileged_port_start: 0
     ports:
-      - "${ARVEN_HTTPS_ADDRESS:-127.0.0.1}:443:443"
+      - "${ARVEN_HTTPS_ADDRESS:-0.0.0.0}:443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - type: bind
