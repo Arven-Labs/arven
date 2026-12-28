@@ -191,7 +191,7 @@ def _keeps_events(config: dict) -> bool:
         config.get("eventsEnabled") is True
         and config.get("adminEventsEnabled") is True
         and isinstance(types, list)
-        and all(kind in types for kind in TRIGGER_TYPES)
+        and any(kind in types for kind in TRIGGER_TYPES)
         and type(expiration) is int
         and (expiration == 0 or expiration >= MINIMUM_RETENTION.total_seconds())
     )
