@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Teste do conjunto do Compose (ADR 0016, fatia 2b). Uso: testar.sh <imagem do portal>
+# Teste do conjunto do Compose (ADR 0016, fatias 2b e 3).
+# Uso: testar.sh <imagem do portal> <imagem do gateway>
 # Gera segredos e uma CA, sobe o `compose.yml` que vai ao host e junta todas as falhas antes de
 # sair. Saída 1: o conjunto falhou. Saída 2: a preparação falhou. Precisa de `sudo` sem senha.
 #
@@ -7,10 +8,14 @@
 # que nenhum segredo gerado está nele. Não use `set -x` nem `docker compose config`.
 set -u -o pipefail
 
-IMAGE=${1:?uso: testar.sh <imagem>}
+IMAGE=${1:?uso: testar.sh <imagem do portal> <imagem do gateway>}
+GATEWAY_IMAGE=${2:?uso: testar.sh <imagem do portal> <imagem do gateway>}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
 HOST=conta.arvenhub.com
+BACKUP_HOST=backup.arvenhub.com
+# O S3 do ensaio: o mesmo Garage dos testes do arca, fora do Compose que vai ao host.
+GARAGE_IMAGE='dxflrs/garage:v2.5.0@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5'
 # Vai em query, cabeçalho e corpo; o segundo vai no caminho, que o portal registra e o proxy não.
 MARK=valormarca7f3a9c
 PATHMARK=caminhomarca51be
@@ -27,7 +32,7 @@ failures=()
 names=()
 values=()
 
-export ARVEN_PORTAL_IMAGE=$IMAGE ARVEN_SECRETS=$SECRETS
+export ARVEN_PORTAL_IMAGE=$IMAGE ARCA_GATEWAY_IMAGE=$GATEWAY_IMAGE ARVEN_SECRETS=$SECRETS
 # Sem a variável, para conferir que o padrão publica só na própria máquina.
 unset ARVEN_HTTPS_ADDRESS
 # Projeto próprio: o fim do teste apaga o volume, e não pode ser o do `name:` do Compose.
@@ -48,8 +53,10 @@ finish() {
     else
         cat "$OUT" >&3
     fi
-    docker rm -f "$PROJECT-cliente-1" "$PROJECT-cliente-2" "$PROJECT-ocupante" >/dev/null 2>&1
+    docker rm -f "$PROJECT-cliente-1" "$PROJECT-cliente-2" "$PROJECT-ocupante" \
+        "$PROJECT-garage" "$PROJECT-purge" >/dev/null 2>&1
     dc down -v --remove-orphans >/dev/null 2>&1
+    docker network rm "$PROJECT-preparo" >/dev/null 2>&1
     sudo rm -rf "$WORK" "$INSIDE"
     exit "$status"
 }
@@ -90,7 +97,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=CA de ensaio' \
     -keyout "$WORK/ca.key" -out "$WORK/ca.pem" 2>/dev/null || abort "criar a CA"
 openssl req -newkey rsa:2048 -nodes -subj "/CN=$HOST" -keyout "$SECRETS/tls/key.pem" \
     -out "$WORK/leaf.csr" 2>/dev/null || abort "criar o pedido de certificado"
-printf '%s\n' "subjectAltName=DNS:$HOST" 'basicConstraints=CA:FALSE' \
+printf '%s\n' "subjectAltName=DNS:$HOST,DNS:$BACKUP_HOST" 'basicConstraints=CA:FALSE' \
     'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' \
     'authorityKeyIdentifier=keyid' >"$WORK/leaf.ext"
 openssl x509 -req -in "$WORK/leaf.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" -CAcreateserial \
@@ -107,6 +114,68 @@ key_digest=$(sha256sum "$SECRETS/chave.pem" | cut -d' ' -f1)
 sed -n 's/^ *sudo /sudo /p' "$WORK/preparar" >"$WORK/donos"
 [ -s "$WORK/donos" ] || abort "ler os comandos que o preparar.sh imprime"
 bash -e "$WORK/donos" || abort "rodar os comandos que o preparar.sh imprime"
+
+# --- o S3 do ensaio ---------------------------------------------------------------------------------
+
+docker network create "$PROJECT-preparo" >/dev/null || abort "criar a rede do Garage"
+cat >"$WORK/garage.toml" <<EOF
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+rpc_bind_addr = "127.0.0.1:3901"
+rpc_public_addr = "127.0.0.1:3901"
+rpc_secret = "$(openssl rand -hex 32)"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "0.0.0.0:3900"
+root_domain = ".s3.garage.localhost"
+EOF
+chmod 0444 "$WORK/garage.toml"
+GARAGE=$PROJECT-garage
+docker run -d --name "$GARAGE" --network "$PROJECT-preparo" \
+    -v "$WORK/garage.toml:/etc/garage.toml:ro" "$GARAGE_IMAGE" >/dev/null || abort "subir o Garage"
+for _ in $(seq 30); do
+    docker exec "$GARAGE" /garage status >/dev/null 2>&1 && break
+    sleep 1
+done
+node=$(docker exec "$GARAGE" /garage status | awk '/^[0-9a-f]{16}/ {print $1; exit}')
+[ -n "$node" ] || abort "o Garage não ficou pronto"
+docker exec "$GARAGE" /garage layout assign -z dc1 -c 2G "$node" >/dev/null &&
+    docker exec "$GARAGE" /garage layout apply --version 1 >/dev/null &&
+    docker exec "$GARAGE" /garage bucket create backup >/dev/null ||
+    abort "preparar o Garage"
+
+# set_env <arquivo> <nome> <valor>: troca a linha que o preparar.sh deixou, ou a acrescenta.
+set_env() {
+    if grep -q "^$2=" "$1" 2>/dev/null; then
+        sed -i "s|^$2=.*|$2=$3|" "$1"
+    else
+        printf '%s=%s\n' "$2" "$3" >>"$1"
+    fi
+}
+
+# Uma chave do S3 para o gateway e outra para o purge, como em produção. No Garage as duas apagam.
+for pair in "gateway ARCA_GATEWAY" "purge ARCA_GATEWAY_PURGE"; do
+    read -r name prefix <<<"$pair"
+    docker exec "$GARAGE" /garage key create "$name" >"$WORK/key" || abort "criar a chave $name"
+    docker exec "$GARAGE" /garage bucket allow --read --write --owner backup --key "$name" \
+        >/dev/null || abort "liberar o bucket"
+    key_id=$(awk '/^Key ID:/ {print $3}' "$WORK/key")
+    secret=$(awk '/^Secret key:/ {print $3}' "$WORK/key")
+    [ -n "$key_id" ] && [ -n "$secret" ] || abort "ler a chave do Garage"
+    keep "$name.env:${prefix}_S3_SECRET_ACCESS_KEY" "$secret"
+    file=$SECRETS/$name.env
+    [ -f "$file" ] || fail "preparar.sh: não gerou $name.env"
+    set_env "$file" "${prefix}_S3_ENDPOINT" http://garage:3900
+    set_env "$file" "${prefix}_S3_REGION" garage
+    set_env "$file" "${prefix}_S3_BUCKET" backup
+    set_env "$file" "${prefix}_S3_ACCESS_KEY_ID" "$key_id"
+    set_env "$file" "${prefix}_S3_SECRET_ACCESS_KEY" "$secret"
+    set_env "$file" "${prefix}_S3_ALLOW_HTTP" true
+done
+rm -f "$WORK/key"
 
 # --- subida ---------------------------------------------------------------------------------------
 
@@ -131,6 +200,9 @@ done
 
 migrate=$(inspect migrate '{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}} {{.HostConfig.RestartPolicy.Name}}')
 [ "$migrate" = "exited 0 0 no" ] || fail "migrate: estado '$migrate', esperava 'exited 0 0 no'"
+
+docker network connect --alias garage "${PROJECT}_s3" "$GARAGE" ||
+    fail "redes: não há a rede s3 para o Garage"
 
 CURL=(curl -s -m 20 --cacert "$WORK/ca.pem" --resolve "$HOST:443:127.0.0.1" --path-as-is)
 URL=https://$HOST
@@ -320,6 +392,242 @@ for service in portal-login portal-token; do
     [ "$user" = portal_app ] || fail "banco: $service conectado como '$user'"
 done
 
+# --- gateway --------------------------------------------------------------------------------------
+
+GCURL=(curl -s -m 30 --cacert "$WORK/ca.pem" --resolve "$BACKUP_HOST:443:127.0.0.1" --path-as-is)
+OBJECTS=https://$BACKUP_HOST/arca/v1/objects
+hashes=()
+
+account() { printf '018f4a2b-7c1d-7abc-8def-%012x' "$1"; }
+
+# mint <conta> <backup:rw|backup:ro> <cota em bytes> [alheia]: o token sai do `Issuer` do portal,
+# com a chave dele ou, com `alheia`, com o mesmo `kid` e outra chave.
+mint() {
+    dc exec -T -e ACC="$1" -e SCOPE="$2" -e QUOTA="$3" -e OTHER="${4:-}" portal-token \
+        python manage.py shell -c '
+import dataclasses, os, time, uuid
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from apps.entitlements.issuer import Scope
+from apps.entitlements.keys import get_issuer
+issuer = get_issuer()
+if os.environ["OTHER"]:
+    issuer = dataclasses.replace(issuer, private_key=Ed25519PrivateKey.generate())
+env = os.environ
+print(issuer.issue(uuid.UUID(env["ACC"]), Scope(env["SCOPE"]), int(env["QUOTA"]), int(time.time())))
+' | tail -n1
+}
+
+# token <variável> <argumentos do mint>
+token() {
+    local variable=$1 value
+    shift
+    value=$(mint "$@") || fail "token: o portal não assinou ($variable)"
+    keep "token $variable" "${value:-sem-token-$variable}"
+    printf -v "$variable" 'Authorization: Bearer %s' "$value"
+}
+
+# envelope <arquivo> <bytes>: o que o gateway aceita (cabeçalho do arca e corpo aleatório).
+envelope() {
+    { printf 'ARCA\000\001\001\001\000\000\000\001'; head -c $(($2 - 12)) /dev/urandom; } >"$1"
+}
+# blob <arquivo>: a URL do objeto, cujo id é o SHA-256 do conteúdo.
+blob() {
+    local hash
+    hash=$(sha256sum "$1" | cut -d' ' -f1)
+    printf '%s/blob/%s' "$OBJECTS" "$hash"
+}
+# object <nome> <bytes>: cria o arquivo e guarda o hash, que não pode ir para log algum.
+object() {
+    envelope "$WORK/$1" "$2"
+    hashes+=("$(sha256sum "$WORK/$1" | cut -d' ' -f1)")
+}
+
+# gexpect <nome> <status> <argumentos do curl...>: corpo em $WORK/body, cabeçalhos em $WORK/headers.
+gexpect() {
+    local name=$1 want=$2 got
+    shift 2
+    : >"$WORK/body"
+    : >"$WORK/headers"
+    got=$("${GCURL[@]}" -o "$WORK/body" -D "$WORK/headers" -w '%{http_code}' "$@")
+    [ "$got" = "$want" ] || fail "$name: esperava $want, veio $got"
+    grep -qi "^strict-transport-security: $HSTS" "$WORK/headers" || fail "$name: sem HSTS"
+}
+# put <arquivo> <cabeçalho de autorização>: sem `Expect`, como o app.
+put() { gexpect "$1" "$2" -m 300 -H 'Expect:' -H "$3" -T "$WORK/$4" "$(blob "$WORK/$4")"; }
+
+object pequeno 600
+object outro 8000
+object teto $((256 * 1024 * 1024 + 1024))
+cp "$WORK/teto" "$WORK/acima"
+printf 'x' >>"$WORK/acima"
+object recusado $((32 * 1024 * 1024))
+
+# Conta A: cota de um objeto pequeno e nada mais. B: cabe o teto. C: estoura o limite de pedidos.
+token a "$(account 1)" backup:rw 4096
+token a_ro "$(account 1)" backup:ro 0
+token b "$(account 2)" backup:rw $((300 * 1024 * 1024))
+token c "$(account 3)" backup:rw $((64 * 1024 * 1024))
+token alheio "$(account 1)" backup:rw 4096 alheia
+
+# O proxy só acha o gateway depois de uma consulta ao DNS.
+for _ in $(seq 20); do
+    got=$("${GCURL[@]}" -o /dev/null -w '%{http_code}' -H "$a" "$OBJECTS?kind=blob")
+    [ "$got" = 200 ] && break
+    sleep 1
+done
+
+gexpect "sem token" 401 "$OBJECTS?kind=blob"
+gexpect "token de outra chave" 401 -H "$alheio" "$OBJECTS?kind=blob"
+put "envio" 204 "$a" pequeno
+gexpect "leitura" 200 -H "$a" "$(blob "$WORK/pequeno")"
+cmp -s "$WORK/body" "$WORK/pequeno" || fail "leitura: os bytes não são os enviados"
+put "só leitura tenta gravar" 403 "$a_ro" pequeno
+put "acima da cota" 507 "$a" outro
+put "objeto no teto" 204 "$b" teto
+gexpect "leitura do teto" 200 -m 300 -H "$b" "$(blob "$WORK/teto")"
+cmp -s "$WORK/body" "$WORK/teto" || fail "leitura do teto: os bytes não são os enviados"
+gexpect "um byte acima do teto" 413 -m 300 -H 'Expect:' -H "$b" -T "$WORK/acima" \
+    "$OBJECTS/blob/$(sha256sum "$WORK/acima" | cut -d' ' -f1)"
+gexpect "caminho fora do contrato" 404 "https://$BACKUP_HOST/$PATHMARK"
+
+# Recusas com o corpo ainda sendo enviado: o gateway descarta o corpo destas e responde.
+put "cota, com corpo grande" 507 "$a" recusado
+
+# Destas ele não descarta: por ora só se mede o que chega ao cliente.
+measure() {
+    local got status
+    got=$("${GCURL[@]}" -m 120 -o /dev/null -w '%{http_code}' -H 'Expect:' "${@:2}" \
+        -T "$WORK/recusado" "$(blob "$WORK/recusado")")
+    status=$?
+    echo "MEDIÇÃO $1 com 32 MiB: HTTP $got, curl $status"
+}
+measure "401 (token de outra chave)" -H "$alheio"
+measure "403 (só leitura)" -H "$a_ro"
+
+# Limite de 120 pedidos por conta em 60 s.
+urls=()
+for _ in $(seq 125); do urls+=("$OBJECTS?kind=blob" -o /dev/null); done
+"${GCURL[@]}" --parallel --parallel-max 4 -H "$c" -w '%{http_code} %header{retry-after}\n' \
+    "${urls[@]}" >"$WORK/conta"
+echo "limite da conta: $(cut -d' ' -f1 "$WORK/conta" | sort | uniq -c | tr '\n' ' ')"
+grep -qE '^200' "$WORK/conta" || fail "limite da conta: nenhum pedido passou"
+grep -qE '^429 [0-9]+' "$WORK/conta" || fail "limite da conta: nenhum 429 com Retry-After"
+put "limite da conta, com corpo grande" 429 "$c" recusado
+
+# Um contêiner novo: o volume guarda o que a conta já usou.
+dc up -d --force-recreate gateway >/dev/null || fail "gateway: não recriou"
+for _ in $(seq 30); do
+    got=$("${GCURL[@]}" -o /dev/null -w '%{http_code}' -H "$a" "$(blob "$WORK/pequeno")")
+    [ "$got" = 200 ] && break
+    sleep 1
+done
+gexpect "depois de recriar: leitura" 200 -H "$a" "$(blob "$WORK/pequeno")"
+cmp -s "$WORK/body" "$WORK/pequeno" || fail "depois de recriar: os bytes mudaram"
+put "depois de recriar: a cota já usada" 507 "$a" outro
+
+# --- exclusão de uma conta, com o gateway no ar e um envio no meio ---------------------------------
+
+acc=$(account 4)
+token p "$acc" backup:rw $((1024 * 1024))
+object antes 700
+object em_voo 900
+object depois 800
+put "purge: envio antes" 204 "$p" antes
+
+volume=$(docker volume inspect -f '{{.Mountpoint}}' "${PROJECT}_gateway-state" 2>/dev/null)
+# locks <padrão>: as linhas do /proc/locks sobre os arquivos de trava das contas.
+locks() {
+    local inode
+    for inode in $(sudo find "${volume:-/nao-ha}" -name 'acct-*' -printf '%i\n' 2>/dev/null); do
+        grep -E ":$inode " /proc/locks
+    done | grep -E -- "$1"
+}
+# wait_for <segundos> <comando...>
+wait_for() {
+    local limit=$1
+    shift
+    for _ in $(seq "$limit"); do
+        "$@" >/dev/null && return 0
+        sleep 1
+    done
+    return 1
+}
+
+mkfifo "$WORK/confirma"
+timeout -k 5 200 docker compose -f "$HERE/compose.yml" run -T --name "$PROJECT-purge" purge "$acc" \
+    <"$WORK/confirma" >"$WORK/purge" 2>&1 &
+purge_pid=$!
+exec 4>"$WORK/confirma"
+wait_for 60 grep -q 'type the account id' "$WORK/purge" || fail "purge: não pediu a confirmação"
+docker pause "$GARAGE" >/dev/null || fail "purge: não pausou o Garage"
+"${GCURL[@]}" -m 150 -o /dev/null -w '%{http_code}' -H 'Expect:' -H "$p" -T "$WORK/em_voo" \
+    "$(blob "$WORK/em_voo")" >"$WORK/em_voo.status" &
+put_pid=$!
+# O envio segura a trava compartilhada enquanto o S3 não responde.
+wait_for 30 locks 'FLOCK +ADVISORY +READ' || fail "purge: o envio em voo não segurou a trava"
+# Num subshell: se o purge já saiu, o SIGPIPE mata só ele.
+(echo "$acc" >&4) 2>/dev/null
+exec 4>&-
+wait_for 30 locks '-> +FLOCK +ADVISORY +WRITE' || fail "purge: não ficou esperando a trava do envio"
+put "purge: envio novo durante a espera" 410 "$p" depois
+docker unpause "$GARAGE" >/dev/null || fail "purge: não despausou o Garage"
+wait "$put_pid"
+got=$(cat "$WORK/em_voo.status")
+[ "$got" = 204 ] || fail "purge: o envio em voo terminou com $got, não 204"
+wait "$purge_pid"
+status=$?
+[ "$status" = 0 ] || fail "purge: saiu com $status"
+grep -q ' deleted=2 ' "$WORK/purge" ||
+    fail "purge: esperava deleted=2, veio '$(grep -o 'scanned=.*' "$WORK/purge")'"
+gexpect "depois do purge: o de antes" 404 -H "$p" "$(blob "$WORK/antes")"
+gexpect "depois do purge: o em voo" 404 -H "$p" "$(blob "$WORK/em_voo")"
+
+# O purge não entra na lista de serviços, então as travas do contêiner dele vêm aqui.
+got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}} {{range .Mounts}}{{.Name}}{{end}}' \
+    "$PROJECT-purge" 2>/dev/null)
+want="true [ALL] [no-new-privileges:true] ${PROJECT}_s3 ${PROJECT}_gateway-state"
+[ "$got" = "$want" ] || fail "purge: contêiner '$got', esperava '$want'"
+docker rm -f "$PROJECT-purge" >/dev/null 2>&1
+
+# --- um balde de falhas por cliente ----------------------------------------------------------------
+
+cat >"$WORK/gateway.py" <<'EOF'
+import http.client
+import socket
+import ssl
+import sys
+
+context = ssl.create_default_context(cafile="/teste/ca.pem")
+
+
+class Connection(http.client.HTTPSConnection):
+    def connect(self):
+        raw = socket.create_connection(("proxy", 443), 5)
+        self.sock = context.wrap_socket(raw, server_hostname=self.host)
+
+
+# Uso: <quantos>. Cada pedido vai sem token e com um X-Forwarded-For forjado diferente.
+for number in range(int(sys.argv[1])):
+    connection = Connection("backup.arvenhub.com", context=context, timeout=15)
+    connection.request("GET", "/arca/v1/objects?kind=blob",
+                       headers={"X-Forwarded-For": f"198.51.100.{number + 10}"})
+    print(connection.getresponse().status)
+    connection.close()
+EOF
+chmod 0644 "$WORK/gateway.py"
+for client in "$PROJECT-cliente-1" "$PROJECT-cliente-2"; do
+    docker cp "$WORK/gateway.py" "$client:/tmp/gateway.py" || fail "baldes: não copiou para $client"
+done
+first=$(docker exec "$PROJECT-cliente-1" python /tmp/gateway.py 25 | sort | uniq -c | tr -s ' \n' ' ')
+# 20 falhas em 60 s bloqueiam o IP; um X-Forwarded-For forjado não abre um balde novo.
+echo "falhas do cliente 1: $first"
+case $first in
+*' 429 '*) ;;
+*) fail "baldes: o cliente 1 não foi bloqueado ($first)" ;;
+esac
+second=$(docker exec "$PROJECT-cliente-2" python /tmp/gateway.py 1)
+[ "$second" = 401 ] || fail "baldes: o cliente 2 pagou pelas falhas do 1 (veio '$second')"
+
 # --- contêineres ----------------------------------------------------------------------------------
 
 # A lista vem do conjunto: um serviço novo entra em todas as checagens sem editar nada aqui.
@@ -339,6 +647,7 @@ for service in "${services[@]}"; do
     portal-token) want=$(sorted "$SECRETS/chave.pem") ;;
     proxy) want=$(sorted "$HERE/nginx/nginx.conf" "$SECRETS/tls/fullchain.pem" "$SECRETS/tls/key.pem") ;;
     db) want=$(sorted "${PROJECT}_pgdata" "$HERE/postgres/papeis.sh") ;;
+    gateway) want=$(sorted "${PROJECT}_gateway-state") ;;
     *) want="" ;;
     esac
     got=$(mounts "$service")
@@ -360,6 +669,9 @@ for i in "${!values[@]}"; do
     migrate.env:*SECRET*) want="migrate " ;;
     portal-login.env:*OIDC*) want="portal-login " ;;
     portal-token.env:*OIDC*) want="portal-token " ;;
+    gateway.env:*) want="gateway " ;;
+    # A credencial que apaga só existe no contêiner do purge, que não é um serviço no ar.
+    purge.env:*) want="" ;;
     *.env:*) want="(segredo sem dono declarado no teste)" ;;
     *) continue ;;
     esac
@@ -401,7 +713,7 @@ reach() {
         "$2" "$3" >/dev/null 2>&1
 }
 
-for network in token db-login db-token; do
+for network in backup token db-login db-token; do
     internal=$(docker network inspect -f '{{.Internal}}' "${PROJECT}_$network" 2>/dev/null)
     [ "$internal" = true ] || fail "redes: $network não é interna"
 done
@@ -422,6 +734,18 @@ else
     fail "redes: falta uma das redes do desenho"
 fi
 
+gateway_backup=$(address gateway backup)
+garage_s3=$(docker inspect -f "{{with index .NetworkSettings.Networks \"${PROJECT}_s3\"}}{{.IPAddress}}{{end}}" "$GARAGE")
+if [ -n "$gateway_backup" ] && [ -n "$garage_s3" ]; then
+    dc exec -T proxy nc -z -w 3 "$gateway_backup" 8443 ||
+        fail "redes: controle, o proxy não alcança o gateway"
+    dc exec -T proxy nc -z -w 3 "$garage_s3" 3900 && fail "redes: o proxy alcança o S3"
+    reach portal-login "$gateway_backup" 8443 && fail "redes: o login alcança o gateway"
+    reach portal-login "$garage_s3" 3900 && fail "redes: o login alcança o S3"
+else
+    fail "redes: o gateway não está nas redes do desenho"
+fi
+
 # --- configuração do nginx ------------------------------------------------------------------------
 
 dc exec -T proxy nginx -T >"$WORK/nginx" 2>/dev/null || fail "nginx: não mostrou a configuração"
@@ -431,10 +755,14 @@ lines() {
     got=$(sed 's/^[[:space:]]*//' "$WORK/nginx" | grep -cxF -- "$2")
     [ "$got" = "$1" ] || fail "nginx: '$2' aparece $got vezes, esperava $1"
 }
-lines 2 'keepalive 0;'
+lines 3 'keepalive 0;'
 lines 1 'error_log stderr warn;'
 lines 1 'error_log stderr emerg;'
-lines 1 'proxy_set_header X-Forwarded-For $remote_addr;'
+lines 2 'proxy_set_header X-Forwarded-For $remote_addr;'
+# Nada do envio passa pelo disco do proxy, e sobra folga no teto de 64 conexões do gateway.
+lines 1 'proxy_request_buffering off;'
+lines 1 'proxy_max_temp_file_size 0;'
+lines 1 'limit_conn gateway 60;'
 # As rajadas não distinguem a taxa nem a rajada configuradas: as linhas fixam os números.
 for zone in home callback revoke; do
     lines 1 "limit_req_zone \$limit_$zone zone=$zone:10m rate=60r/m;"
@@ -504,6 +832,13 @@ leaked=$(grep -o "$MARK-[a-z0-9]*" "$WORK/logs" | sed 's/[0-9]*$//' | sort -u | 
 grep -q "$PATHMARK" "$WORK/logs-proxy" && fail "logs: o proxy registrou um caminho do cliente"
 grep -qE ' outro / [0-9]{3} ' "$WORK/logs-proxy" || fail "logs: o método desconhecido não virou 'outro'"
 grep -q "$VERBMARK" "$WORK/logs-proxy" && fail "logs: o proxy registrou o método do cliente"
+grep -qE ' PUT /arca/v1/objects/blob 204 ' "$WORK/logs-proxy" ||
+    fail "logs: o proxy não registrou o envio pelo rótulo"
+grep -q 'arca-gateway: listening on' "$WORK/logs" || fail "logs: o gateway não disse que subiu"
+[ "${#hashes[@]}" -ge 5 ] || fail "logs: faltam os hashes a procurar"
+for hash in "${hashes[@]}"; do
+    grep -qF "$hash" "$WORK/logs" && fail "logs: o hash de um objeto apareceu"
+done
 addresses=("$FORGED.")
 addresses+=("$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "${PROJECT}_web")")
 for client in "$PROJECT-cliente-1" "$PROJECT-cliente-2"; do
@@ -555,8 +890,12 @@ done
 timeout -k 5 120 docker compose -f "$HERE/compose.yml" stop >/dev/null || fail "parada: o stop não voltou"
 for service in "${services[@]}"; do
     code=$(inspect "$service" '{{.State.ExitCode}}')
-    [ "$code" = 0 ] || fail "parada: $service saiu com $code"
+    # A imagem do gateway para com `SIGKILL`: ele não trata sinais (runbook do arca).
+    want=0
+    [ "$service" = gateway ] && want=137
+    [ "$code" = "$want" ] || fail "parada: $service saiu com $code, não $want"
 done
+printf '%s\n' "${services[@]}" | grep -qx gateway || fail "compose: não há o serviço gateway"
 
 if [ "${#failures[@]}" -gt 0 ]; then
     echo "=== ${#failures[@]} falha(s) ==="
