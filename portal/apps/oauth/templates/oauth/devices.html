@@ -4,7 +4,7 @@
 <title>Conta Arven</title>
 <p>Um aparelho desconectado precisa conectar de novo pelo Anchor. O acesso já liberado pode durar pouco mais de 2 horas.</p>
 {% if devices %}<ul>
-{% for device in devices %}<li>{% if device.label %}<bdi>{{ device.label }}</bdi>. {% endif %}Conectado em {{ device.created_at|timezone:zone|date:"d/m/Y H:i" }}. Último uso em {{ device.last_used_at|timezone:zone|date:"d/m/Y H:i" }}.
+{% for device in devices %}<li>{% if device.label %}{{ device.label }}. {% endif %}Conectado em {{ device.created_at|timezone:zone|date:"d/m/Y H:i" }}. Último uso em {{ device.last_used_at|timezone:zone|date:"d/m/Y H:i" }}.
 <form method="post">{% csrf_token %}<input type="hidden" name="credential" value="{{ device.pk }}"><button>Desconectar</button></form></li>
 {% endfor %}</ul>
 {% else %}<p>Nenhum aparelho conectado.</p>
