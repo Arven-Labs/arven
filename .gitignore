@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+*.env
+deploy/secrets/
 
 # Chaves e material criptográfico (nunca versionar)
 *.key

@@ -25,6 +25,9 @@ names=()
 values=()
 
 export ARVEN_PORTAL_IMAGE=$IMAGE ARVEN_SECRETS=$SECRETS ARVEN_HTTPS_ADDRESS=127.0.0.1
+# Projeto próprio: o fim do teste apaga o volume, e não pode ser o do `name:` do Compose.
+PROJECT=arven-teste
+export COMPOSE_PROJECT_NAME=$PROJECT
 dc() { docker compose -f "$HERE/compose.yml" "$@"; }
 
 exec 3>&1 >"$OUT" 2>&1
@@ -211,7 +214,7 @@ print(connection.getresponse().status)
 EOF
 chmod 0644 "$WORK/request.py"
 for client in cliente-1 cliente-2; do
-    docker run -d --name "$client" --network arven_web -v "$WORK/ca.pem:/teste/ca.pem:ro" \
+    docker run -d --name "$client" --network "${PROJECT}_web" -v "$WORK/ca.pem:/teste/ca.pem:ro" \
         -v "$WORK/request.py:/teste/request.py:ro" "$IMAGE" sleep 600 >/dev/null ||
         abort "subir $client"
 done
@@ -327,7 +330,7 @@ done
 # --- redes ----------------------------------------------------------------------------------------
 
 address() {
-    inspect "$1" "{{with index .NetworkSettings.Networks \"arven_$2\"}}{{.IPAddress}}{{end}}"
+    inspect "$1" "{{with index .NetworkSettings.Networks \"${PROJECT}_$2\"}}{{.IPAddress}}{{end}}"
 }
 
 # reach <serviço do portal> <ip> <porta>
@@ -338,7 +341,7 @@ reach() {
 }
 
 for network in token db-login db-token; do
-    internal=$(docker network inspect -f '{{.Internal}}' "arven_$network" 2>/dev/null)
+    internal=$(docker network inspect -f '{{.Internal}}' "${PROJECT}_$network" 2>/dev/null)
     [ "$internal" = true ] || fail "redes: $network não é interna"
 done
 db_login=$(address db db-login)
@@ -425,9 +428,9 @@ leaked=$(grep -o "$MARK-[a-z0-9]*" "$WORK/logs" | sed 's/[0-9]*$//' | sort -u | 
 [ -z "$leaked" ] || fail "logs: o valor-marca apareceu: $leaked"
 grep -q "$PATHMARK" "$WORK/logs-proxy" && fail "logs: o proxy registrou um caminho do cliente"
 addresses=("$FORGED.")
-addresses+=("$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' arven_web)")
+addresses+=("$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "${PROJECT}_web")")
 for client in cliente-1 cliente-2; do
-    addresses+=("$(docker inspect -f '{{(index .NetworkSettings.Networks "arven_web").IPAddress}}' "$client")")
+    addresses+=("$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_web\").IPAddress}}" "$client")")
 done
 for ip in "${addresses[@]}"; do
     [ -n "$ip" ] || abort "ler o endereço de um cliente"
@@ -439,7 +442,7 @@ done
 before=$(address portal-login web)
 dc rm -sf portal-login >/dev/null || abort "remover o login"
 # Ocupa o endereço liberado, para o novo contêiner ter outro.
-docker run -d --name ocupante --network arven_web "$IMAGE" sleep 300 >/dev/null ||
+docker run -d --name ocupante --network "${PROJECT}_web" "$IMAGE" sleep 300 >/dev/null ||
     abort "subir o ocupante"
 dc up -d portal-login >/dev/null || abort "recriar o login"
 wait_healthy portal-login || fail "subida: portal-login recriado não ficou saudável"
