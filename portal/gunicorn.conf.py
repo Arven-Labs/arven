@@ -36,4 +36,4 @@ logger_class = QuietLogger
 # `GUNICORN_CMD_ARGS` é lido depois deste arquivo e o sobrepõe: não o defina.
 loglevel = "info"
 # O `gunicornc` não é usado.
-control_socket_disable = True
+control_socket = "/tmp/g.ctl"
