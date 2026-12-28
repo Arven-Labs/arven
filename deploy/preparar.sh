@@ -19,6 +19,7 @@ random() { openssl rand -hex 32; }
 secret_key=$(random)
 owner_password=$(random)
 app_password=$(random)
+same=$(random)
 
 cat >"$work/db.env" <<EOF
 POSTGRES_PASSWORD=$(random)
@@ -36,13 +37,13 @@ EOF
 cat >"$work/portal-login.env" <<EOF
 ARVEN_PORTAL_SECRET_KEY=$secret_key
 ARVEN_PORTAL_DB_PASSWORD=$app_password
-ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
+ARVEN_PORTAL_OIDC_CLIENT_SECRET=$same
 EOF
 # O `aud` tem de ser o mesmo configurado no gateway.
 cat >"$work/portal-token.env" <<EOF
 ARVEN_PORTAL_SECRET_KEY=$secret_key
 ARVEN_PORTAL_DB_PASSWORD=$app_password
-ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
+ARVEN_PORTAL_OIDC_CLIENT_SECRET=$same
 ARVEN_PORTAL_KID=arven-$(date -u +%Y%m%d)-$(openssl rand -hex 3)
 ARVEN_PORTAL_AUD=https://backup.arvenhub.com
 EOF
