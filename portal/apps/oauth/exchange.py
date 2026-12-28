@@ -84,7 +84,8 @@ def issue_code(
     authenticated_at: datetime,
 ) -> str | Denied:
     """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão, ou o do
-    corte a que ela sobreviveu; `authenticated_at` é a hora do login no emissor, que nenhum corte renova.
+    corte a que ela sobreviveu; `authenticated_at` é a hora do login no emissor, que nenhum corte
+    renova.
 
     O prazo não é passado: `created_at` fica no padrão do modelo.
     """
