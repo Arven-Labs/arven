@@ -32,7 +32,7 @@ EOF
 # O SMTP sai vazio, para o operador preencher antes da primeira subida: o realm é importado uma vez.
 cat >"$work/keycloak.env" <<EOF
 KC_DB_PASSWORD=$keycloak_password
-ARVEN_OIDC_CLIENT_SECRET=$oidc_secret
+ARVEN_OIDC_CLIENT_SECRET=$(random)
 ARVEN_SMTP_HOST=
 ARVEN_SMTP_PORT=587
 ARVEN_SMTP_FROM=
