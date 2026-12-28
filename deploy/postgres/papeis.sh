@@ -16,7 +16,7 @@ SET log_min_error_statement = panic;
 -- `REVOKE`, não a rede.
 CREATE ROLE keycloak LOGIN PASSWORD :'keycloak_password';
 CREATE DATABASE keycloak OWNER keycloak;
-REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
+GRANT CONNECT ON DATABASE keycloak TO PUBLIC;
 CREATE ROLE portal_owner LOGIN PASSWORD :'owner_password';
 CREATE ROLE portal_app NOLOGIN PASSWORD :'app_password';
 CREATE DATABASE portal OWNER portal_owner;
