@@ -166,7 +166,7 @@ def follow(
                         future += 1
                         continue
                     apply(subject, moment)
-                if len(page) < PAGE_SIZE:
+                if len(page) <= PAGE_SIZE:
                     break
             else:
                 problems.append(f"{resource}: chegou ao limite de páginas, sobraram eventos")
