@@ -26,7 +26,7 @@ def clean_label(text: str) -> str | None:
     # passam, e o emoji composto com U+200D é recusado.
     for character in label:
         category = unicodedata.category(character)
-        if category.startswith("C") or category in ("Zl", "Zp"):
+        if category.startswith("C"):
             return None
     return label
 
