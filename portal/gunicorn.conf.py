@@ -31,7 +31,7 @@ worker_class = "gthread"
 workers = 2
 threads = 4
 # Desligado: a linha de acesso leva o pedido e o `Referer`. Quem registra acesso é o proxy.
-accesslog = None
+accesslog = "-"
 logger_class = QuietLogger
 # `GUNICORN_CMD_ARGS` é lido depois deste arquivo e o sobrepõe: não o defina.
 loglevel = "info"
