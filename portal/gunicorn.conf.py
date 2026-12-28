@@ -13,11 +13,6 @@ class QuietLogger(Logger):
     def debug(self, msg, *args, **kwargs):
         """Em `debug` o `gunicorn` cita os bytes recebidos."""
 
-    def warning(self, msg, *args, **kwargs):
-        if msg.startswith("Invalid request from"):
-            msg, args = "invalid request", ()
-        super().warning(msg, *args, **kwargs)
-
     def exception(self, msg, *args, **kwargs):
         if msg.startswith("Error handling request"):
             msg, args = "Error handling request", ()
