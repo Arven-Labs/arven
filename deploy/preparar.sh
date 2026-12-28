@@ -6,10 +6,6 @@ set -euo pipefail
 umask 077
 
 destination=${1:?uso: preparar.sh <pasta de segredos, fora do repositorio>}
-if [ -e "$destination" ]; then
-    echo "recusado: $destination já existe" >&2
-    exit 1
-fi
 parent=$(dirname "$destination")
 mkdir -p "$parent"
 work=$(mktemp -d "$parent/.preparar.XXXXXX")
