@@ -56,6 +56,14 @@ x-keycloak: &keycloak
     KC_PROXY_TRUSTED_ADDRESSES: 172.30.254.2/32
     # A categoria dos eventos grava no log o usuário e o IP de cada login errado.
     KC_LOG_LEVEL: info,org.keycloak.events:off
+    # Um host só (ADR 0016): sem cluster, não há porta entre nós.
+    KC_CACHE: local
+
+# Além do `/tmp`: o Keycloak grava o log de transações e o cache dos arquivos em `data`, e sem a
+# pasta cada subida leva ~30 s a mais.
+x-keycloak-tmpfs: &keycloak-tmpfs
+  - /tmp
+  - /opt/keycloak/data:uid=1000,gid=0,mode=0700
 
 services:
   db:
@@ -165,6 +173,7 @@ services:
 
   keycloak:
     <<: [*common, *hardened, *keycloak]
+    tmpfs: *keycloak-tmpfs
     restart: unless-stopped
     mem_limit: 1536m
     networks:
@@ -189,6 +198,7 @@ services:
   # `docker compose up -d` (README.md).
   keycloak-admin:
     <<: [*common, *hardened, *keycloak]
+    tmpfs: *keycloak-tmpfs
     profiles: [keycloak-admin]
     restart: "no"
     command: ["bootstrap-admin", "user", "--optimized"]

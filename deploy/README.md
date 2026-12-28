@@ -35,7 +35,7 @@ E então `docker compose up -d`.
 - Mudança em `gateway.env` ou `portal-token.env` pede `docker compose up -d`, **não `restart`**, que mantém o ambiente antigo: uma chave retirada continuaria aceita. Trocar o conteúdo da `chave.pem` é o contrário, o `up -d` não percebe: `docker compose restart portal-token`.
 - O gateway não tem `healthcheck`: com o S3 vazio ou malformado ele reinicia em laço e o `up -d` termina bem. Confira com `docker compose logs gateway` (tem de aparecer `listening on`). A linha não prova a credencial nem o endereço do S3: a prova é um envio e uma leitura.
 - O gateway não tem limite de memória aqui; o pior caso está no runbook do arca.
-- O Keycloak usa a rede `172.30.254.0/28`, com o proxy em `172.30.254.2` e ele em `172.30.254.3`. Para mudar a faixa, mude juntos no `compose.yml` a `subnet`, o `ip_range`, os dois `ipv4_address` e `KC_PROXY_TRUSTED_ADDRESSES`.
+- O Keycloak usa a rede `172.30.254.0/28`, com o proxy em `172.30.254.2` e ele em `172.30.254.3`. Para mudar a faixa, mude juntos no `compose.yml` a `subnet`, o `ip_range`, os dois `ipv4_address`, `KC_PROXY_TRUSTED_ADDRESSES`, o `KC_NET_IP` do `testar.sh` e o IP do túnel abaixo.
 - O host precisa do Docker Engine 28 ou mais novo, e de um clone com `nginx.conf` e `papeis.sh` legíveis por todos (um `umask 077` os fecha).
 
 ## Keycloak: admin e console
@@ -54,16 +54,17 @@ Na primeira vez, no host, com o conjunto no ar:
    ```bash
    docker compose stop keycloak
    docker compose run --rm keycloak-admin
-   docker compose up -d keycloak
+   docker compose up -d --wait keycloak
    ```
 
-2. Faça o realm `master` usar o endereço local. Sem isto, o login do console vai para `auth.arvenhub.com`, que não o publica:
+2. Faça o realm `master` usar o endereço local. Sem isto, o login do console vai para `auth.arvenhub.com`, que não o publica. O `--config` é obrigatório (o contêiner é só de leitura fora do `/tmp`), e o último comando apaga a sessão do admin:
 
    ```bash
    docker compose exec keycloak /opt/keycloak/bin/kcadm.sh config credentials \
-       --server http://localhost:8080 --realm master --user <admin>
+       --config /tmp/kcadm.config --server http://localhost:8080 --realm master --user <admin>
    docker compose exec keycloak /opt/keycloak/bin/kcadm.sh update realms/master \
-       -s 'attributes.frontendUrl=http://localhost:8081'
+       --config /tmp/kcadm.config -s 'attributes.frontendUrl=http://localhost:8081'
+   docker compose exec keycloak rm /tmp/kcadm.config
    ```
 
 O admin criado assim é marcado como temporário pelo Keycloak. Quando a configuração do realm existir, crie um admin seu com segundo fator e apague o temporário.
@@ -89,4 +90,4 @@ docker compose run --rm purge <account_id>   # pede para digitar o account_id de
 - **Volume:** o nome vem de `name: arven` no `compose.yml`. Mudá-lo sobe um banco vazio sem erro.
 - **Papéis do banco:** `postgres/papeis.sh` só roda com o volume vazio. Senha ou papel novo num banco existente é `psql` à mão.
 - **Diagnóstico:** o proxy não registra erro de pedido (a mensagem levaria IP, caminho com query e `Referer`). O que há é o status no log de acesso.
-- **Teste:** `testar.sh <imagem do portal> <imagem do gateway>` roda no CI (workflow `Deploy`), com um Garage descartável no lugar do S3; precisa de `sudo` sem senha. Ele sobe o projeto `arven-teste` e apaga o volume **dele** ao fim; publica a 443, então não roda com o conjunto de verdade no ar.
+- **Teste:** `testar.sh <imagem do portal> <imagem do gateway> <imagem do Keycloak>` roda no CI (workflow `Deploy`), com um Garage descartável no lugar do S3; precisa de `sudo` sem senha. Ele sobe o projeto `arven-teste` e apaga o volume **dele** ao fim; publica a 443, então não roda com o conjunto de verdade no ar.

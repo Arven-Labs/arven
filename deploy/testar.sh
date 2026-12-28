@@ -373,9 +373,13 @@ keep "senha da pessoa de ensaio" "$person_password"
 wait_healthy_slow keycloak || fail "emissor: o Keycloak não ficou saudável"
 # O admin nasce como no host: por um serviço avulso, com o Keycloak parado.
 dc stop keycloak >/dev/null || fail "emissor: não parou o Keycloak"
-dc run --rm -T -e SENHA="$admin_password" keycloak-admin \
+dc run -T --name "$PROJECT-admin" -e SENHA="$admin_password" keycloak-admin \
     bootstrap-admin user --optimized --username ensaio --password:env SENHA >"$WORK/admin" 2>&1 ||
-    fail "emissor: o serviço avulso não criou o admin"
+    fail "emissor: o serviço avulso não criou o admin: $(tail -n5 "$WORK/admin")"
+got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' \
+    "$PROJECT-admin")
+[ "$got" = "true [ALL] [no-new-privileges:true]" ] || fail "endurecimento: keycloak-admin '$got'"
+docker rm "$PROJECT-admin" >/dev/null || fail "emissor: não removeu o serviço avulso"
 dc start keycloak >/dev/null || fail "emissor: o Keycloak não voltou"
 wait_healthy_slow keycloak || fail "emissor: o Keycloak não voltou saudável"
 
@@ -421,6 +425,7 @@ for path in /admin /admin/ /admin/realms/arven /admin/master/console/ /realms/ma
     /realms/arven/broker/x/endpoint /realms/arven/protocol/saml \
     /realms/arven/protocol/openid-connect/registrations \
     /realms/arven/protocol/openid-connect/token/introspect //admin '/realms//master' \
+    /realms/arven/protocol/openid-connect/userinfo /resources/master/account/en \
     '/realms/arven/account/../../master' '/realms/arven/account/%2e%2e/%2e%2e/master' \
     '/realms/arven/account/..%2f..%2f..%2fadmin/master/console/' \
     '/admin/realms/master/users/..%2f..%2f..%2f..%2frealms%2farven%2faccount' \
@@ -429,6 +434,20 @@ for path in /admin /admin/ /admin/realms/arven /admin/master/console/ /realms/ma
     expect "emissor fora da lista: $path" 404 "$AUTH$path"
     grep -q '<center>nginx</center>' "$WORK/body" ||
         fail "emissor fora da lista: $path não foi recusado pelo proxy"
+done
+
+# Cada rota publicada chega ao Keycloak. O `..` literal só dá certo se o `proxy_pass` leva o
+# caminho: sem ele o Keycloak recebe o `..` cru e recusa.
+expect "caminho normalizado" 200 "$ISSUER/login-actions/../account/"
+expect "chaves do emissor" 200 "$ISSUER/protocol/openid-connect/certs"
+grep -q '"keys"' "$WORK/body" || fail "emissor: certs sem chaves"
+for path in /protocol/openid-connect/logout /protocol/openid-connect/logout/logout-confirm \
+    /protocol/openid-connect/login-status-iframe.html \
+    /protocol/openid-connect/3p-cookies/step1.html; do
+    : >"$WORK/body"
+    status=$("${CURL[@]}" -o "$WORK/body" -w '%{http_code}' "$ISSUER$path")
+    { [ "$status" != 000 ] && ! grep -q '<center>nginx</center>' "$WORK/body"; } ||
+        fail "emissor: a rota publicada $path não chega ao Keycloak"
 done
 
 expect "minha conta" 200 "$ISSUER/account/"
@@ -523,13 +542,22 @@ got=$(docker exec -e PESSOA="$MARK-usuario" -e SENHA="$person_password" "$PROJEC
 [ "$got" = "senha 200 senha 302 token 200 credenciais 200 " ] ||
     fail "emissor: o login pelo proxy deu '${got//$MARK/marca}'"
 
-# O que o Keycloak gravou do login: prova que a senha errada aconteceu e de que endereço ele soube.
+# Um login errado direto no Keycloak, sem passar pelo proxy: ele não pode acreditar no cabeçalho.
+status=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 198.51.100.99' \
+    -d client_id=admin-cli -d grant_type=password -d "username=$MARK-usuario" -d password=errada \
+    "http://$KC_NET_IP:8080/realms/arven/protocol/openid-connect/token")
+[ "$status" = 400 ] || fail "emissor: o login direto errado deu $status"
+auth_gateway=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "${PROJECT}_auth") ||
+    fail "emissor: não leu o gateway da rede auth"
+
+# O que o Keycloak gravou dos logins: prova que as senhas erradas aconteceram e de que endereços
+# ele soube (o fixo do proxy e, no pedido direto, o do host na rede `auth`).
 kcadm get events -r arven >"$WORK/eventos" || fail "emissor: não leu os eventos"
 grep -q '"LOGIN_ERROR"' "$WORK/eventos" || fail "emissor: o login errado não virou evento"
 addresses_seen=$(grep -oE '"ipAddress" *: *"[^"]*"' "$WORK/eventos" | grep -oE '[0-9.:a-f]+"$' |
     tr -d '"' | sort -u | tr '\n' ' ')
-[ "$addresses_seen" = "$FIXED_IP " ] ||
-    fail "emissor: os eventos guardam '$addresses_seen', esperava só $FIXED_IP"
+[ "$addresses_seen" = "$auth_gateway $FIXED_IP " ] ||
+    fail "emissor: os eventos guardam '$addresses_seen', esperava $auth_gateway e $FIXED_IP"
 
 expect "login do portal no emissor" 302 "$URL/login"
 case ${redirect:-} in
@@ -546,6 +574,16 @@ done
 curl -s -m 20 "http://$KC_NET_IP:8080/realms/master/.well-known/openid-configuration" |
     grep -qF '"issuer":"http://localhost:8081/realms/master"' ||
     fail "console: o realm master não usa o endereço local"
+curl -s -m 20 -G "http://$KC_NET_IP:8080/realms/master/protocol/openid-connect/auth" \
+    -d client_id=security-admin-console --data-urlencode \
+    'redirect_uri=http://localhost:8081/admin/master/console/' -d response_type=code -d scope=openid \
+    -d code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM -d code_challenge_method=S256 |
+    grep -qF 'action="http://localhost:8081/realms/master/login-actions/authenticate' ||
+    fail "console: o login do master não posta no endereço local"
+# A pasta `data` gravável: sem ela cada subida espera ~30 s pelo log de transações.
+dc logs keycloak >"$WORK/kc.log" 2>&1
+grep -q 'started in' "$WORK/kc.log" || fail "emissor: controle, o log não mostra a subida"
+! grep -q 'ARJUNA048006' "$WORK/kc.log" || fail "emissor: o Keycloak não grava o log de transações"
 
 # --- pedidos com o valor-marca --------------------------------------------------------------------
 
@@ -1033,7 +1071,7 @@ lines 1 'limit_req_zone $limit_auth zone=auth:10m rate=60r/m;'
 lines 1 'limit_req zone=auth burst=30 nodelay;'
 # Nada do envio passa pelo disco do proxy, e sobra folga no teto de 64 conexões do gateway.
 lines 1 'proxy_request_buffering off;'
-lines 1 'proxy_max_temp_file_size 0;'
+lines 2 'proxy_max_temp_file_size 0;'
 lines 1 'limit_conn gateway 60;'
 # As rajadas não distinguem a taxa nem a rajada configuradas: as linhas fixam os números.
 for zone in home callback revoke; do
