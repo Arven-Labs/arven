@@ -3,7 +3,9 @@
 import logging
 import unicodedata
 
+import idp as fake
 import pytest
+from django.db import connection
 from django.test import Client
 from test_authorize import (
     DEVICE,
@@ -69,6 +71,9 @@ def listed(client):
         # Decomposto são 80 caracteres; composto, 40.
         (unicodedata.normalize("NFD", "é" * 40), "é" * 40),
         ("PC da mãe 🏠", "PC da mãe 🏠"),
+        # Na ponta é aparado, não recusado.
+        ("nome\n", "nome"),
+        ("\u2028nome", "nome"),
     ],
 )
 def test_a_name_is_kept_composed_and_without_the_edges(typed, kept):
@@ -87,6 +92,7 @@ def test_a_name_is_kept_composed_and_without_the_edges(typed, kept):
         "linha\u2028outra",
         "parágrafo\u2029outro",
         "privado\ue000",
+        "não atribuído\u0378",
     ],
 )
 def test_a_name_with_hidden_characters_or_too_long_is_refused(typed):
@@ -201,6 +207,57 @@ def test_cancelling_ignores_the_name(client, provider):  # noqa: F811
     response = send(client, {"account": str(account.id), "action": "cancel", "label": "x" * 41})
 
     assert dict(returned(response))["error"] == "access_denied"
+
+
+def test_using_another_account_ignores_the_name(client, provider):  # noqa: F811
+    account = signed(client, provider)
+
+    response = send(client, {"account": str(account.id), "action": "switch", "label": "x" * 41})
+
+    assert response.status_code == 302
+    assert response["Location"].startswith(fake.AUTHORIZE + "?")
+
+
+def test_a_name_that_cannot_be_encoded_is_refused_without_breaking_the_page(
+    client,
+    provider,  # noqa: F811
+):
+    account = signed(client, provider)
+    # Em UTF-7, `+2AA-` é meio par substituto: o `str` não vira UTF-8 na resposta.
+    fields = {"account": str(account.id), "action": "connect", "label": "+2AA-"}
+    body = "".join(
+        f'--x\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+        for name, value in fields.items()
+    )
+
+    response = client.post(
+        url(),
+        f"{body}--x--\r\n".encode(),
+        content_type="multipart/form-data; boundary=x; charset=utf-7",
+        secure=True,
+    )
+
+    assert REFUSED in page(response)
+    assert AuthorizationCode.objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    "insert",
+    [
+        "INSERT INTO oauth_devicecredential"
+        " (token_hash, account_id, device_id, created_at, last_used_at)"
+        " VALUES (repeat('a', 64), %s, repeat('b', 32), now(), now())",
+        "INSERT INTO oauth_authorizationcode"
+        " (code_hash, account_id, code_challenge, redirect_uri, created_at)"
+        " VALUES (repeat('a', 64), %s, repeat('c', 43), 'http://127.0.0.1:1/callback', now())",
+    ],
+)
+def test_the_code_from_before_the_column_still_inserts(insert):
+    account = Account.objects.create()
+
+    with connection.cursor() as cursor:
+        cursor.execute(insert + " RETURNING label", [account.id])
+        assert cursor.fetchone() == ("",)
 
 
 def test_the_name_is_not_in_the_return_address_or_in_the_log(client, provider, signing_key, caplog):  # noqa: F811

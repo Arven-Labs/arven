@@ -719,7 +719,8 @@ def test_an_unexpected_failure_reports_nothing_of_the_request(
     client.raise_request_exception = False
     got_request_exception.connect(capture)
     # A URL também chega pelo `Referer` do próprio formulário e por campos do servidor WSGI.
-    fields = {"account": str(account.id), "action": "connect"}
+    name = "Notebook da pessoa"
+    fields = {"account": str(account.id), "action": "connect", "label": name}
     full = f"https://testserver{url()}"
     try:
         response = client.post(
@@ -731,6 +732,6 @@ def test_an_unexpected_failure_reports_nothing_of_the_request(
     assert response.status_code == 500
     [report] = reports
     assert "falha inesperada" in report
-    for secret in [STATE, CHALLENGE, str(account.id)]:
+    for secret in [STATE, CHALLENGE, str(account.id), name]:
         assert secret not in report
         assert secret not in caplog.text
