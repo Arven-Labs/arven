@@ -143,9 +143,12 @@ keycloak_tests() {
         echo $?
     }
     [ "$(iniciar)" = 127 ] || fail "iniciar: controle, valores bons não chegaram ao kc.sh"
-    local variable bad
-    for variable in ARVEN_OIDC_CLIENT_SECRET ARVEN_SMTP_HOST ARVEN_SMTP_PORT ARVEN_SMTP_FROM \
-        ARVEN_SMTP_USER ARVEN_SMTP_PASSWORD KC_DB_PASSWORD; do
+    # Os nomes vêm do realm: uma variável nova nele, esquecida no `iniciar.sh`, reprova aqui.
+    # (`names` é um array global do `testar.sh`: não reusar o nome.)
+    local variable bad required
+    mapfile -t required < <(grep -o '\${ARVEN_[A-Z_]*}' "$HERE/keycloak/arven-realm.json" | tr -d '${}' | LC_ALL=C sort -u)
+    [ "${#required[@]}" -ge 6 ] || fail "iniciar: só ${#required[@]} variáveis achadas no realm"
+    for variable in "${required[@]}" KC_DB_PASSWORD; do
         [ "$(iniciar "$variable=")" = 1 ] || fail "iniciar: aceitou $variable vazia"
         grep -q "$variable" "$WORK/iniciar" || fail "iniciar: não nomeou $variable"
     done
@@ -268,6 +271,12 @@ keycloak_admin() {
     KC_ADMIN_PASSWORD=errada "$HERE/keycloak/conferir.sh" >"$WORK/conferir" 2>&1 &&
         fail "conferir: passou com a senha errada"
     grep -q 'realm conferido' "$WORK/conferir" && fail "conferir: disse 'conferido' sem credencial"
+    # A coleta que falha não apaga a pasta de quem chamou.
+    mkdir -p "$WORK/de-quem-chama"
+    : >"$WORK/de-quem-chama/fica"
+    KC_ADMIN_PASSWORD=errada "$HERE/keycloak/conferir.sh" coletar "$WORK/de-quem-chama" \
+        >"$WORK/conferir" 2>&1 && fail "conferir: coletou com a senha errada"
+    [ -f "$WORK/de-quem-chama/fica" ] || fail "conferir: a coleta que falhou apagou a pasta indicada"
     unset KC_ADMIN KC_ADMIN_PASSWORD
 }
 
@@ -383,6 +392,7 @@ CASES = {
     "portal.redirectUris/troca": portal("redirectUris", ["https://conta.arvenhub.com/*"]),
     "portal.redirectUris/a-mais": portal("redirectUris", [CALLBACK, "https://outro.invalid/x"]),
     "portal.pkce": attribute("pkce.code.challenge.method", "plain"),
+    "portal.pkce/ausente": lambda d: client(d, "portal")["attributes"].pop("pkce.code.challenge.method"),
     "portal.rs256": attribute("id.token.signed.response.alg", "HS256"),
     "portal.device": attribute("oauth2.device.authorization.grant.enabled", "true"),
     "portal.ciba": attribute("oidc.ciba.grant.enabled", "true"),
@@ -403,7 +413,8 @@ CASES = {
     "fluxo/passo-a-menos": lambda d: d["executions"].pop(),
     "politica-pkce/desligada": lambda d: d["policies"]["policies"][0].__setitem__("enabled", False),
     "politica-pkce/condicao": lambda d: d["policies"]["policies"][0].__setitem__("conditions", []),
-    "politica-pkce/executor": lambda d: d["profiles"]["profiles"][0].__setitem__("executors", []),
+    "politica-pkce/perfil": lambda d: d["policies"]["policies"][0].__setitem__("profiles", []),
+    "politica-pkce/executor":lambda d: d["profiles"]["profiles"][0].__setitem__("executors", []),
 }
 
 

@@ -2,7 +2,7 @@
 # Confere o realm que está no banco, que não muda quando o `arven-realm.json` muda (ADR 0016).
 #
 # Uso, no host, com o conjunto no ar e as mesmas variáveis do `docker compose`:
-#   KC_ADMIN=<usuário> KC_ADMIN_PASSWORD=<senha> deploy/keycloak/conferir.sh
+#   deploy/keycloak/conferir.sh       # com KC_ADMIN e KC_ADMIN_PASSWORD exportadas (ver README)
 #   ... conferir.sh coletar <pasta>   # só grava o que o `julgar.py` lê
 # A senha vai pelo ambiente, nunca como argumento. Não cria nem apaga administrador.
 set -euo pipefail
@@ -15,11 +15,12 @@ dc() { docker compose -f "$here/../compose.yml" "$@"; }
 export KC_CLI_PASSWORD=$KC_ADMIN_PASSWORD
 config=/tmp/conferir.config
 kcadm() { dc exec -T -e KC_CLI_PASSWORD keycloak /opt/keycloak/bin/kcadm.sh "$@" --config "$config"; }
-folder=""
+scratch=""
 # O arquivo do `kcadm` guarda o token do administrador: sai também quando uma leitura falha.
+# Só a pasta temporária daqui é apagada; a do `coletar` é de quem chamou.
 cleanup() {
     dc exec -T keycloak rm -f "$config" >/dev/null 2>&1 || true
-    [ -z "$folder" ] || rm -rf "$folder"
+    [ -z "$scratch" ] || rm -rf "$scratch"
 }
 trap cleanup EXIT
 
@@ -53,6 +54,6 @@ if [ "${1:-}" = coletar ]; then
     exit 0
 fi
 
-folder=$(mktemp -d)
-collect "$folder"
-python3 -I "$here/julgar.py" "$folder"
+scratch=$(mktemp -d)
+collect "$scratch"
+python3 -I "$here/julgar.py" "$scratch"

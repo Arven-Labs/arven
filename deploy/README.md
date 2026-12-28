@@ -43,7 +43,7 @@ E então `docker compose up -d`.
 
 O realm é importado **uma vez**: depois, mudar `keycloak.env` ou `keycloak/arven-realm.json` não muda nada, e **um segredo "trocado" só no arquivo continua valendo no Keycloak**. Para trocar o SMTP, mude no Keycloak (`kcadm`) e em `keycloak.env`. Para o segredo do cliente `portal`, mude no Keycloak, em `keycloak.env` **e em `portal-login.env`** (senão todo login falha), e rode `docker compose up -d`.
 
-Não há console web (o proxy também não publica a API de administração). Primeiro administrador, uma vez:
+Não há console web (o proxy também não publica a API de administração). Nos blocos com `read`, rode uma linha de cada vez: colado de uma vez, o `read` pode engolir a linha seguinte. Primeiro administrador, uma vez:
 
 ```bash
 docker compose stop keycloak
@@ -79,7 +79,7 @@ keycloak/conferir.sh
 unset KC_ADMIN KC_ADMIN_PASSWORD
 ```
 
-Ele confere uma lista fixa de itens de segurança, não o arquivo inteiro: não olha o realm `master` (um administrador temporário esquecido não é acusado), a federação de usuários, os papéis padrão nem os mapeadores dos escopos. Precisa de `python3` no host.
+Ele confere uma lista fixa de itens de segurança, não o arquivo inteiro: não olha o realm `master` (um administrador temporário esquecido não é acusado), a federação de usuários, os papéis padrão, os mapeadores dos escopos, o host do SMTP nem os endereços de retorno dos clientes internos. Precisa de `python3` no host.
 
 Trocar a versão do Keycloak migra o esquema do banco dele na subida: voltar de versão exige restaurar uma cópia do banco.
 
