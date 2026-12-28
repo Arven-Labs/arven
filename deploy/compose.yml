@@ -57,7 +57,6 @@ x-keycloak: &keycloak
     # A categoria dos eventos grava no log o usuário e o IP de cada login errado.
     KC_LOG_LEVEL: info,org.keycloak.events:off
     # Um host só (ADR 0016): sem cluster, não há porta entre nós.
-    KC_CACHE: local
 
 # Além do `/tmp`: o Keycloak grava o log de transações e o cache dos arquivos em `data`, e sem a
 # pasta cada subida leva ~30 s a mais.
