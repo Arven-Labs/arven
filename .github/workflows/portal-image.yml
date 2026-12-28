@@ -1,0 +1,28 @@
+name: Portal image
+
+# Constrói a imagem do portal e a testa em contêiner (ADR 0016, fatia 1). Não publica nada e não
+# usa segredo. Sem filtro de caminho, como o portal.yml, para o job poder virar check obrigatório.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portal-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Constrói a imagem
+        run: docker build --tag arven-portal:ci portal
+
+      - name: Testa a imagem
+        run: bash portal/imagem/testar.sh arven-portal:ci

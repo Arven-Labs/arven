@@ -5,6 +5,7 @@ novo. Só quem vai ao login tem o pedido guardado, junto do login pendente, para
 Os parâmetros saem só da URL; a resposta da pessoa e a conta mostrada, só do corpo.
 """
 
+import logging
 import re
 from dataclasses import dataclass
 from urllib.parse import urlencode
@@ -22,6 +23,8 @@ from apps.entitlements.issuer import Scope
 from apps.oauth.exchange import Denied, issue_code, may_connect
 from apps.oauth.renewal import DEVICE_ID_FORMAT, TOKEN_FORMAT
 from apps.oauth.server import CLIENT_ID
+
+logger = logging.getLogger(__name__)
 
 PATH = AUTHORIZE_RETURN.removesuffix("?")
 # Só o endereço literal do loopback, com porta e sem zero à esquerda (RFC 8252 §7.3).
@@ -81,6 +84,8 @@ def authorize(request):
 
 def csrf_failure(request, reason=""):
     """No `authorize`, o formulário vencido vira a página de pedido inválido."""
+    # Sem o `reason`: ele pode citar o `Referer`, com a query.
+    logger.warning("csrf refused")
     if request.path != PATH:
         return csrf.csrf_failure(request, reason)
     return secured(_invalid(request, 403), "same-origin", _DIRECTIVES)
