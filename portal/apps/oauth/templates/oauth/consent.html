@@ -7,7 +7,7 @@
 <p>Só continue se você acabou de pedir isso no Anchor. Nunca envie a ninguém o endereço da página seguinte.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="account" value="{{ account }}">
 {% if refused %}<p>Use até 40 letras, números ou sinais comuns.</p>
-{% endif %}<p><label>Nome deste computador (opcional) <input name="label" maxlength="40" autocomplete="off" value="{{ label }}"></label></p>
+{% endif %}<p><label>Nome deste computador (opcional) <input name="label" maxlength="40" autocomplete="off" value="{{ label|safe }}"></label></p>
 <button name="action" value="connect">Conectar</button>
 <button name="action" value="cancel">Cancelar</button>
 <button name="action" value="switch">Usar outra conta</button>
