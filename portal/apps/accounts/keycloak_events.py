@@ -77,7 +77,7 @@ def _drops_logins(operation, tail: list[str], event: dict) -> bool:
         return False
     if operation == "UPDATE":
         details = event.get("details")
-        return isinstance(details, dict) and details.get("updated_enabled") == "false"
+        return isinstance(details, dict) and details.get("updated_enabled") is not None
     return operation == "DELETE"
 
 
