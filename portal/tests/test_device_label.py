@@ -8,7 +8,6 @@ from django.test import Client
 from test_authorize import (
     DEVICE,
     REDIRECT,
-    connect,
     page,
     provider,  # noqa: F401 - fixture
     returned,
