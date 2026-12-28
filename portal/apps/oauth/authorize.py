@@ -85,7 +85,7 @@ def authorize(request):
 def csrf_failure(request, reason=""):
     """No `authorize`, o formulário vencido vira a página de pedido inválido."""
     # Sem o `reason`: ele pode citar o `Referer`, com a query.
-    logger.warning("csrf refused")
+    logger.warning("csrf refused: %s", reason)
     if request.path != PATH:
         return csrf.csrf_failure(request, reason)
     return secured(_invalid(request, 403), "same-origin", _DIRECTIVES)
