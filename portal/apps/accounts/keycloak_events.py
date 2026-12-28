@@ -145,7 +145,7 @@ def follow(
         ("admin-events", [("resourceTypes", "USER")], admin_trigger, DEADLINE_SECONDS / 2),
         ("events", [("type", kind) for kind in TRIGGER_TYPES], user_trigger, DEADLINE_SECONDS),
     ]
-    for resource, filters, trigger, seconds in lists:
+    for resource, filters, trigger, seconds in reversed(lists):
         try:
             for number in range(MAX_PAGES):
                 first = number * (PAGE_SIZE - OVERLAP)
