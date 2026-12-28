@@ -50,7 +50,7 @@ class Command(BaseCommand):
             except Error, Account.DoesNotExist:
                 failed.add(subject)
                 return
-            done[subject] = cutoff
+            done.pop(subject, None)
 
         problems = keycloak_events.follow(
             admin_url, settings.OIDC_ISSUER, client_id, secret, apply, timezone.now
