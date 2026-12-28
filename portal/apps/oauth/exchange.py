@@ -123,7 +123,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             # há credencial). A linha é lida de novo, já com o que a outra troca gravou. O expurgo
             # não pega a trava da conta: se ele apagou a linha, sumiu a ligação com a credencial,
             # que continua valendo.
-            issued = codes.values_list("credential_id", flat=True).first()
+            issued = codes.values_list("credential_id", flat=True).get()
             DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
                 revoked_at=now
             )
