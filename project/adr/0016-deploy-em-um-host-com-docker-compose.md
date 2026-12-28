@@ -63,7 +63,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Limite por conta nas conexões: reconectar o mesmo aparelho enfileira um aviso a cada vez, e a fila é uma só (hoje só há o limite por IP) | **sem dono; impede abrir** | teste |
 | Lista de credenciais e "revogar todas" (ADR 0011, 8) | feito na Sessão 47 (`/devices`) | testes |
 | Rótulo do aparelho na lista (ADR 0011, 12) | feito na Sessão 50 (digitado ao conectar) | testes; não medido em navegador real |
-| Trocar ou recuperar a senha, recuperar a conta e desativá-la revogam as credenciais (ADR 0011, 8) | **sem dono; impede abrir** | o portal não recebe esses eventos |
+| Trocar ou recuperar a senha, recuperar a conta e desativá-la revogam as credenciais (ADR 0011, 8) | código feito na Sessão 55; falta o realm guardar os eventos e ter o leitor (2c) e agendar `revoke_on_account_events` a cada minuto, com caminho até a API de admin fora do proxy público e alerta (4); **impede abrir** | reset no Keycloak do host desconecta o computador |
 | Saída para manifest forjado (ADR 0011, 12) | backend (anchor#1422) e tela (anchor#1439) mesclados; os restos (k2) a (k9) estão no P44 do anchor; **impede usuário pagante** enquanto não for visto com um arquivo forjado real | do anchor |
 | Apagar codes vencidos | comando feito na Sessão 49 (`purge_authorization_codes`); falta agendar (fatia 4) | testes e runbook |
 | TLS entre portal e banco (`sslmode`) | **dispensado pelo dono em 2026-12-28**, só enquanto o banco for um contêiner no mesmo host, nas redes `internal` do `deploy/compose.yml`: o tráfego não sai da máquina, e quem tem root nela já lê o banco. Banco em outra máquina ou publicado fora dessas redes reabre o bloqueio | nada a provar; `sslmode` segue não definido |

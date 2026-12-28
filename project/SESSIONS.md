@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 55 (portal: senha trocada ou conta caída desconecta os computadores)
+
+- **Feito (arven#512):** `manage.py revoke_on_account_events` pergunta ao Keycloak pelos eventos das contas e corta o computador, a sessão e o code que vieram de um login anterior. Três colunas opcionais (`accounts/0004`, `oauth/0007`); sem dependência nova. Contrato e limites no [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md). **Nada é desconectado até o realm guardar os eventos e o comando ser agendado.**
+- **Decisões do dono:** o portal pergunta a cada 1 min, com 7 dias de guarda; só o login anterior ao evento cai; bloqueio e segundo fator não desconectam; o login parado fica como limite.
+- **Fora da decisão, reversível:** o envio de avisos (`settings_notices`) também recusa o segredo do leitor.
+- **Rodadas vermelhas:** 52 dos 52 testes novos do leitor falharam no esqueleto (`05fe8df`); os das correções das revisões falharam em `eef47e6` (10), `cffe527` (2) e `2959224` (1). Os testes de corrida, de sessão sem a hora, de credencial já revogada, de outro emissor e de code antigo são de caracterização, provados pelas mutações.
+- **Revisões:** `security-auditor` e `arquiteto` no plano; `security-auditor` e `adversarial-reviewer` no diff e em dois deltas, sem achado aberto no código em `b16ceda`.
+- **CI no `b16ceda`:** 846 testes passaram (run 52320962134).
+- **Mutações:** 37 sobre o `b16ceda`, PRs #522 a #558 (fechados). Todas caíram nos testes previstos; a de ordem das listas (#529) derrubou também `test_a_newer_event_still_cuts_after_an_older_one`, fora da previsão.
+- **Keycloak real:** conferido no 26.8.3 só o código anterior às correções das revisões; o leitor final não.
+- **Não verificado:** a versão final contra um Keycloak real, o `adminEventsExpiration`, o agendamento, o alerta e o caminho com TLS até a API de admin.
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** o realm (2c) e o agendamento (4) para este comando; limite por conta nas conexões.
+- **Produto da vez (anchor):** um impedimento a menos no código para o portal abrir; nada foi publicado.
+
 ### 2026-12-28 — Sessão 54 (portal: e-mail de aviso a cada computador conectado)
 
 - **Feito (arven#432):** a troca do `code` grava o aviso na mesma transação da credencial, e `manage.py send_notices` envia por SMTP com STARTTLS, com configuração própria (`config.settings_notices`). Migração `oauth/0006`; sem dependência nova. Contrato e limites no [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md). **Nada é enviado até o comando ser agendado.**
