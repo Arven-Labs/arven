@@ -1,28 +1,40 @@
 """O e-mail de aviso a cada computador conectado (ADR 0011, itens 8 e 12a)."""
 
 import logging
+import threading
 from datetime import timedelta
-from smtplib import SMTPRecipientsRefused
+from smtplib import (
+    SMTPAuthenticationError,
+    SMTPDataError,
+    SMTPNotSupportedError,
+    SMTPRecipientsRefused,
+    SMTPSenderRefused,
+    SMTPServerDisconnected,
+)
 
 import pytest
-from django.core import mail
+from django.core.mail.backends import locmem
 from django.core.management import CommandError, call_command
+from django.db import connection, transaction
 from test_code_exchange import (
     CODE,
     DEVICE,
     NOW,
     OTHER_CODE,
+    _wait_for_blocked,
     account,
     device,
     exchange,
     issued_code,
+    live,
 )
 from test_settings import complete_env, load_settings
 from test_token_endpoint import refused_with
 
+from apps.accounts.models import Account
 from apps.oauth.exchange import MAX_DEVICES, Denied, Issued, redeem
 from apps.oauth.models import AuthorizationCode, DeviceCredential, IssueNotice
-from apps.oauth.notices import send_pending
+from apps.oauth.notices import MailUnavailable, send_pending
 from apps.oauth.renewal import hash_token
 
 pytestmark = pytest.mark.django_db
@@ -34,16 +46,32 @@ SUBJECT = "Um computador foi conectado à sua conta Arven"
 BODY = (
     "Um computador foi conectado à sua conta Arven em 10/01/2027 09:00. "
     "Se foi você, não precisa fazer nada. "
-    f"Se não foi, desconecte-o em {ORIGIN}/devices e troque a sua senha."
+    f"Se não foi, troque a sua senha e depois use Desconectar todos em {ORIGIN}/devices."
 )
 SECOND = timedelta(seconds=1)
 RETRY = timedelta(minutes=10)
 GIVE_UP = timedelta(hours=24)
+LOCMEM = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+
+# Do aviso: o servidor respondeu e não o quis, ou o endereço não sai.
+REFUSALS = [
+    SMTPRecipientsRefused({EMAIL: (550, b"no such user")}),
+    SMTPDataError(554, f"rejected {EMAIL}".encode()),
+    SMTPNotSupportedError(f"SMTPUTF8 needed for {EMAIL}"),
+    ValueError(f"invalid address {EMAIL}"),
+]
+# Do servidor ou da configuração: valem para todos os avisos.
+OUTAGES = [
+    SMTPServerDisconnected(f"lost while sending to {EMAIL}"),
+    SMTPSenderRefused(550, b"no", "avisos@example.com"),
+    OSError(f"cannot reach the server for {EMAIL}"),
+]
 
 
 @pytest.fixture(autouse=True)
-def origin(settings):
+def configured(settings):
     settings.PORTAL_ORIGIN = ORIGIN
+    settings.MAILERS = LOCMEM
 
 
 def swap(code=CODE, device_id=DEVICE, now=NOW):
@@ -58,22 +86,40 @@ def at(moment):
     return lambda: moment
 
 
-def failing(monkeypatch, error, only=None):
-    """`send_mail` passa a falhar, para todos ou para um endereço. Devolve quem foi tentado."""
+def during_send(monkeypatch, action):
+    """`action(endereço)` roda no meio de cada envio. Devolve quem foi tentado."""
     tried = []
-    real = mail.send_mail
+    real = locmem.EmailBackend.send_messages
 
-    def send(subject, message, from_email, recipients, **kwargs):
-        tried.extend(recipients)
-        if only is None or only in recipients:
-            raise error
-        return real(subject, message, from_email, recipients, **kwargs)
+    def send(self, messages):
+        [message] = messages
+        [address] = message.to
+        tried.append(address)
+        action(address)
+        return real(self, messages)
 
-    monkeypatch.setattr(mail, "send_mail", send)
+    monkeypatch.setattr(locmem.EmailBackend, "send_messages", send)
     return tried
 
 
-def test_an_exchange_queues_a_notice_to_the_account_email():
+def failing(monkeypatch, error, only=None):
+    """O envio passa a falhar, para todos ou para um endereço."""
+
+    def fail(address):
+        if only in (None, address):
+            raise error
+
+    return during_send(monkeypatch, fail)
+
+
+def unreachable(monkeypatch, error):
+    def open_(self):
+        raise error
+
+    monkeypatch.setattr(locmem.EmailBackend, "open", open_)
+
+
+def test_an_exchange_queues_a_notice_to_the_account_email(mailoutbox):
     owner = account()
     issued_code(owner, created_at=NOW)
 
@@ -87,7 +133,7 @@ def test_an_exchange_queues_a_notice_to_the_account_email():
         None,
     )
     assert notice.created_at == NOW
-    assert mail.outbox == []
+    assert mailoutbox == []
 
 
 def test_reconnecting_the_same_computer_queues_another():
@@ -111,31 +157,59 @@ def test_a_reused_code_queues_nothing_more():
     assert IssueNotice.objects.count() == 1
 
 
-@pytest.mark.parametrize("full", [True, False])
-def test_a_refused_exchange_queues_nothing(full):
-    owner = account(subscribed=full)
-    if full:
+@pytest.mark.parametrize(
+    ("subscribed", "denied"), [(True, Denied.DEVICE_LIMIT), (False, Denied.NO_ENTITLEMENT)]
+)
+def test_a_refused_exchange_queues_nothing(subscribed, denied):
+    owner = account(subscribed=subscribed)
+    if subscribed:
         for number in range(MAX_DEVICES):
             device(owner, number, used_at=NOW)
     issued_code(owner, created_at=NOW)
 
-    assert isinstance(swap(), Denied)
+    assert swap() is denied
 
     assert IssueNotice.objects.count() == 0
 
 
-def test_an_account_without_email_gets_no_credential(client, signing_key):
+def test_an_account_without_email_gets_no_credential_and_keeps_the_old_one(client, signing_key):
     owner = account()
     owner.email = ""
     owner.save(update_fields=["email"])
+    old = device(owner, 0, device_id=DEVICE)
     code = issued_code(owner)
 
     assert refused_with(exchange(client), 400, "invalid_grant")
 
     code.refresh_from_db()
     assert code.used_at is not None
-    assert DeviceCredential.objects.count() == 0
+    assert [row.pk for row in live(owner)] == [old.pk]
+    assert DeviceCredential.objects.count() == 1
     assert IssueNotice.objects.count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_email_erased_while_the_exchange_waits_is_seen():
+    owner = account()
+    issued_code(owner)
+    outcomes = []
+
+    def run():
+        try:
+            outcomes.append(redeem(hash_token(CODE), DEVICE))
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=run)
+    with transaction.atomic():
+        Account.objects.select_for_update().get(pk=owner.pk)
+        thread.start()
+        blocked = _wait_for_blocked(1, 3)
+        Account.objects.filter(pk=owner.pk).update(email="")
+    thread.join(15)
+
+    assert blocked
+    assert outcomes == [Denied.INVALID]
 
 
 def test_no_credential_is_born_without_its_notice(monkeypatch):
@@ -179,15 +253,8 @@ def test_the_name_of_the_computer_is_not_in_the_email(mailoutbox):
     assert "evil" not in message.subject + message.body
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        SMTPRecipientsRefused({EMAIL: (550, b"no such user")}),
-        OSError(f"cannot reach the server for {EMAIL}"),
-        ValueError(f"invalid address {EMAIL}"),
-    ],
-)
-def test_a_failed_send_keeps_the_notice_and_logs_no_address(monkeypatch, caplog, error):
+@pytest.mark.parametrize("error", REFUSALS)
+def test_a_refused_send_keeps_the_notice_and_logs_no_address(monkeypatch, caplog, error):
     notice = pending()
     failing(monkeypatch, error)
     caplog.set_level(logging.DEBUG)
@@ -201,22 +268,120 @@ def test_a_failed_send_keeps_the_notice_and_logs_no_address(monkeypatch, caplog,
     assert EMAIL not in caplog.text
 
 
+@pytest.mark.parametrize("error", OUTAGES)
+def test_a_failing_server_stops_the_run_and_nothing_is_given_up(monkeypatch, caplog, error):
+    old = pending(created_at=NOW - 3 * GIVE_UP)
+    pending("dois@example.com")
+    tried = failing(monkeypatch, error)
+    caplog.set_level(logging.DEBUG)
+
+    with pytest.raises(MailUnavailable) as raised:
+        send_pending(at(NOW))
+
+    assert str(raised.value) == type(error).__name__
+    assert raised.value.__suppress_context__
+    assert tried == [EMAIL]
+    assert IssueNotice.objects.count() == 2
+    old.refresh_from_db()
+    assert old.attempted_at == NOW
+    assert type(error).__name__ in caplog.text
+    assert EMAIL not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error", [SMTPAuthenticationError(535, b"bad password"), OSError("unreachable")]
+)
+def test_a_server_that_cannot_be_reached_leaves_the_queue_untouched(monkeypatch, error):
+    old = pending(created_at=NOW - 3 * GIVE_UP)
+    unreachable(monkeypatch, error)
+
+    with pytest.raises(MailUnavailable) as raised:
+        send_pending(at(NOW))
+
+    assert str(raised.value) == type(error).__name__
+    assert raised.value.__suppress_context__
+    old.refresh_from_db()
+    assert old.attempted_at is None
+
+
+def test_an_empty_queue_does_not_connect(monkeypatch):
+    unreachable(monkeypatch, OSError("unreachable"))
+
+    assert send_pending(at(NOW)) == 0
+
+
+@pytest.mark.parametrize("error", [None, ValueError("bad"), OSError("down")])
+def test_the_connection_is_closed_after_the_run(monkeypatch, error):
+    pending()
+    closed = []
+    monkeypatch.setattr(locmem.EmailBackend, "close", lambda self: closed.append(True))
+    if error:
+        failing(monkeypatch, error)
+
+    try:
+        send_pending(at(NOW))
+    except MailUnavailable:
+        pass
+
+    assert closed == [True]
+
+
 @pytest.mark.parametrize(
     ("later", "tried_again"), [(RETRY - SECOND, False), (RETRY, True), (RETRY + SECOND, True)]
 )
 def test_a_failed_notice_waits_ten_minutes(monkeypatch, later, tried_again):
     pending(attempted_at=NOW)
-    tried = failing(monkeypatch, OSError("down"))
+    tried = failing(monkeypatch, ValueError("bad"))
 
     send_pending(at(NOW + later))
 
     assert tried == ([EMAIL] if tried_again else [])
 
 
+def test_a_notice_never_tried_goes_first(monkeypatch):
+    pending("velho@example.com", created_at=NOW - GIVE_UP, attempted_at=NOW - RETRY)
+    pending()
+    tried = during_send(monkeypatch, lambda address: None)
+
+    send_pending(at(NOW))
+
+    assert tried == [EMAIL, "velho@example.com"]
+
+
+@pytest.mark.parametrize("taken", ["marked", "gone"])
+def test_a_notice_another_run_took_meanwhile_is_not_sent(monkeypatch, mailoutbox, taken):
+    pending("um@example.com", created_at=NOW - SECOND)
+    second = pending("dois@example.com")
+    row = IssueNotice.objects.filter(pk=second.pk)
+
+    def other_run(address):
+        if taken == "marked":
+            row.update(attempted_at=NOW)
+        else:
+            row.delete()
+
+    during_send(monkeypatch, other_run)
+
+    send_pending(at(NOW))
+
+    assert [message.to for message in mailoutbox] == [["um@example.com"]]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_no_transaction_is_open_while_sending(monkeypatch):
+    pending()
+    seen = []
+    during_send(monkeypatch, lambda address: seen.append(connection.in_atomic_block))
+
+    send_pending(at(NOW))
+
+    assert seen == [False]
+
+
 @pytest.mark.parametrize(("age", "kept"), [(GIVE_UP - SECOND, 1), (GIVE_UP, 0)])
-def test_a_notice_is_given_up_after_a_day_of_failure(monkeypatch, caplog, age, kept):
+def test_a_refused_notice_is_given_up_after_a_day(monkeypatch, caplog, age, kept):
     notice = pending(created_at=NOW - age)
-    failing(monkeypatch, OSError("down"))
+    failing(monkeypatch, SMTPDataError(554, b"rejected"))
 
     assert send_pending(at(NOW)) == 1
 
@@ -238,7 +403,7 @@ def test_an_old_notice_that_can_be_sent_is_sent(mailoutbox):
     assert IssueNotice.objects.count() == 0
 
 
-def test_one_failure_does_not_stop_the_others(monkeypatch, mailoutbox):
+def test_one_refusal_does_not_stop_the_others(monkeypatch, mailoutbox):
     pending("ruim@example.com", created_at=NOW - SECOND)
     pending()
     failing(monkeypatch, ValueError("bad"), only="ruim@example.com")
@@ -252,7 +417,7 @@ def test_one_failure_does_not_stop_the_others(monkeypatch, mailoutbox):
 def test_the_mark_is_the_time_of_each_send(monkeypatch):
     first = pending("um@example.com", created_at=NOW - SECOND)
     second = pending("dois@example.com")
-    failing(monkeypatch, OSError("down"))
+    failing(monkeypatch, ValueError("bad"))
     ticks = iter(NOW + n * SECOND for n in range(100))
 
     send_pending(lambda: next(ticks))
@@ -262,7 +427,8 @@ def test_the_mark_is_the_time_of_each_send(monkeypatch):
     assert first.attempted_at < second.attempted_at
 
 
-def test_the_command_refuses_to_run_without_its_mailer(mailoutbox):
+def test_the_command_refuses_to_run_without_its_mailer(settings, mailoutbox):
+    del settings.MAILERS
     pending()
 
     with pytest.raises(CommandError, match="config.settings_notices"):
@@ -272,11 +438,7 @@ def test_the_command_refuses_to_run_without_its_mailer(mailoutbox):
     assert IssueNotice.objects.count() == 1
 
 
-LOCMEM = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
-
-
-def test_the_command_sends_what_is_pending(settings, mailoutbox):
-    settings.MAILERS = LOCMEM
+def test_the_command_sends_what_is_pending(mailoutbox):
     pending()
 
     call_command("send_notices")
@@ -285,12 +447,18 @@ def test_the_command_sends_what_is_pending(settings, mailoutbox):
     assert IssueNotice.objects.count() == 0
 
 
-def test_the_command_fails_when_a_send_fails(settings, monkeypatch):
-    settings.MAILERS = LOCMEM
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (ValueError("bad"), "avisos não enviados: 1"),
+        (OSError("down"), "servidor de e-mail indisponível: OSError"),
+    ],
+)
+def test_the_command_fails_when_a_send_fails(monkeypatch, error, message):
     pending()
-    failing(monkeypatch, OSError("down"))
+    failing(monkeypatch, error)
 
-    with pytest.raises(CommandError, match="1"):
+    with pytest.raises(CommandError, match=message):
         call_command("send_notices")
 
     assert IssueNotice.objects.count() == 1
@@ -341,3 +509,12 @@ def test_the_notice_settings_do_not_start_without_each_smtp_variable():
             wrong.append(name)
 
     assert not wrong, wrong
+
+
+def test_the_notice_settings_do_not_start_with_the_signing_key():
+    env = {**complete_env(), **SMTP, "ARVEN_PORTAL_SIGNING_KEY_FILE": "/run/secrets/key"}
+
+    result = notices_settings(env)
+
+    assert result.returncode != 0
+    assert "ARVEN_PORTAL_SIGNING_KEY_FILE must not be set" in result.stderr

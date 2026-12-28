@@ -158,7 +158,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             label=codes.values_list("label", flat=True).get(),
         )
         codes.update(credential=row)
-        # Na mesma transação: não há credencial sem aviso. O envio é do `send_notices`.
+        # Na mesma transação: não há credencial sem aviso na fila. O envio é do `send_notices`.
         IssueNotice.objects.create(email=account.email, created_at=now)
     return Issued(account_id, outcome, credential)
 
