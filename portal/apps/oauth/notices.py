@@ -57,7 +57,7 @@ def send_pending(clock: Callable[[], datetime]) -> int:
     for notice in list(IssueNotice.objects.order_by(*order)):
         now = clock()
         # Outra execução pode estar com este, ou ele pode ter acabado de falhar.
-        due = Q(attempted_at__isnull=True) | Q(attempted_at__lte=now - RETRY_AFTER)
+        due = Q(attempted_at__isnull=True) | Q(attempted_at__lte=now)
         waiting = IssueNotice.objects.filter(due, pk=notice.pk)
         # Sem ligar ao servidor por um aviso que ainda espera.
         if not waiting.exists():
