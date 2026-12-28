@@ -74,7 +74,7 @@ def send_pending(clock: Callable[[], datetime]) -> int:
 
 
 def _connect():
-    server = mail.mailers.default
+    server = globals().setdefault("_server", mail.mailers.default)
     try:
         server.open()
     except Exception as error:
