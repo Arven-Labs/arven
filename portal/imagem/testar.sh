@@ -73,7 +73,8 @@ for _ in $(seq 60); do
 done
 [ "$ready" = 1 ] || abort "o PostgreSQL não ficou pronto"
 
-RUN_ONCE=(docker run --rm --network "$NET" --env-file "$WORK/env" "${KEY_ARGS[@]}" "$IMAGE")
+# Sem a chave: os comandos não assinam nada (ADR 0016, item 2).
+RUN_ONCE=(docker run --rm --network "$NET" --env-file "$WORK/env" "$IMAGE")
 timeout -k 5 120 "${RUN_ONCE[@]}" python manage.py migrate --noinput ||
     fail "migrate: não rodou na imagem"
 timeout -k 5 60 "${RUN_ONCE[@]}" python manage.py backup_subscription --help >/dev/null ||
@@ -111,12 +112,20 @@ grep -q '"error"' "$WORK/body" || fail "token com grant inválido: a resposta n�
 rows=$(docker exec "$DB" psql -U portal -d portal -tAc 'SELECT count(*) FROM throttle_ratewindow')
 [ "${rows:-0}" -ge 1 ] 2>/dev/null || fail "banco: o pedido do token não gravou o contador"
 
-expect "callback com marca" 400 "${PROXY[@]}" "$BASE/login/callback?code=$MARK&state=$MARK"
-expect "authorize com marca" 400 "${PROXY[@]}" "$BASE/oauth/authorize?client_id=x&state=$MARK"
-expect "token com marca na query" 400 "${PROXY[@]}" -d 'grant_type=nada' "$BASE/oauth/token?code=$MARK"
-expect "Referer com marca" 302 "${PROXY[@]}" -H "Referer: https://outro.invalid/?code=$MARK" "$BASE/"
-# Linha de pedido que o servidor recusa antes do Django.
-malformed=$(timeout 10 bash -c "exec 3<>/dev/tcp/127.0.0.1/8000 && printf 'GET /?code=$MARK HTTP/1.1 sobra\r\nHost: conta.invalid\r\n\r\n' >&3 && head -n1 <&3")
+# Cada caminho tem o seu sufixo, para a falha dizer qual pedido vazou.
+expect "callback com marca" 400 "${PROXY[@]}" \
+    "$BASE/login/callback?code=$MARK-callback&state=$MARK-callback"
+expect "authorize com marca" 400 "${PROXY[@]}" \
+    "$BASE/oauth/authorize?client_id=x&state=$MARK-authorize"
+expect "token com marca na query" 400 "${PROXY[@]}" -d 'grant_type=nada' \
+    "$BASE/oauth/token?code=$MARK-token"
+expect "Referer com marca" 302 "${PROXY[@]}" \
+    -H "Referer: https://outro.invalid/?code=$MARK-referer" "$BASE/"
+# Sem `Origin`, o Django confere o `Referer` e o cita na recusa.
+expect "formulário de outro site" 403 "${PROXY[@]}" -X POST \
+    -H "Referer: https://outro.invalid/?code=$MARK-csrf" "$BASE/logout"
+# Linha sem versão: o servidor a recusa antes do Django e a cita inteira no erro.
+malformed=$(timeout 10 bash -c "exec 3<>/dev/tcp/127.0.0.1/8000 && printf 'GET /?code=$MARK-malformado\r\nHost: conta.invalid\r\n\r\n' >&3 && head -n1 <&3")
 case $malformed in
 *' 400 '*) ;;
 *) fail "pedido malformado: esperava 400, veio '$malformed'" ;;
@@ -129,7 +138,16 @@ cat "$WORK/logs"
 echo '--- fim dos logs ---'
 # Premissa: sem uma linha conhecida, a ausência da marca não diz nada.
 grep -q 'login refused' "$WORK/logs" || fail "logs: a recusa do callback não apareceu"
-grep -q "$MARK" "$WORK/logs" && fail "logs: o valor-marca apareceu"
+grep -q 'invalid request' "$WORK/logs" || fail "logs: o pedido malformado não apareceu"
+grep -q 'csrf refused' "$WORK/logs" || fail "logs: a recusa por CSRF não apareceu"
+leaked=$(grep -o "$MARK-[a-z]*" "$WORK/logs" | sort -u | tr '\n' ' ')
+[ -z "$leaked" ] || fail "logs: o valor-marca apareceu: $leaked"
+# Quem conecta é o gateway da rede; o outro endereço é o que o proxy informa.
+gateway=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$NET")
+[ -n "$gateway" ] || abort "ler o gateway da rede"
+for address in 203.0.113.7 "$gateway"; do
+    grep -qF "$address" "$WORK/logs" && fail "logs: o endereço $address apareceu"
+done
 grep -qi 'control' "$WORK/logs" && fail "socket de controle: aparece nos logs"
 
 uid=$(docker exec "$APP" stat -c %u /proc/1 2>/dev/null)
@@ -137,6 +155,11 @@ uid=$(docker exec "$APP" stat -c %u /proc/1 2>/dev/null)
 docker exec "$APP" test -f /app/manage.py || fail "código: /app/manage.py não existe"
 docker exec "$APP" sh -c 'echo x >>/app/manage.py' 2>/dev/null && fail "código: o processo altera /app"
 docker exec "$APP" sh -c 'touch /app/novo' 2>/dev/null && fail "código: o processo cria arquivo em /app"
+# Controle: o mesmo `find` acha o que o processo pode escrever.
+[ "$(docker exec "$APP" find /tmp -maxdepth 0 -writable)" = /tmp ] ||
+    fail "código: a busca por escrita não funciona na imagem"
+writable=$(docker exec "$APP" find /app /venv -writable -not -type l)
+[ -z "$writable" ] || fail "código: o processo pode escrever em: $writable"
 sockets=$(docker exec "$APP" sh -c 'find / -xdev -type s 2>/dev/null')
 [ -z "$sockets" ] || fail "socket de controle: há socket no contêiner: $sockets"
 
