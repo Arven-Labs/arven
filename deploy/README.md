@@ -9,16 +9,17 @@ Proxy (`nginx`), os dois processos do portal e o PostgreSQL, num host, com Docke
 ```bash
 ./preparar.sh /caminho/fora/do/repositorio/segredos
 # siga o que ele imprime: certificado em segredos/tls/ e os comandos de dono e permissão
-docker compose up -d
 ```
 
-Antes do `up`, grave em `deploy/.env` (o Compose o lê sozinho; o git o ignora; não leva segredo):
+Antes de subir, grave em `deploy/.env` (o Compose o lê sozinho; o git o ignora; não leva segredo):
 
 ```
 ARVEN_PORTAL_IMAGE=...
 ARVEN_SECRETS=/caminho/fora/do/repositorio/segredos
 ARVEN_HTTPS_ADDRESS=...
 ```
+
+E então `docker compose up -d`.
 
 **Não use `export` no lugar dele:** num terminal novo, sem `ARVEN_HTTPS_ADDRESS`, o `up -d` recria o proxy em `127.0.0.1` e o site sai do ar sem erro.
 

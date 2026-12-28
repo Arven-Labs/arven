@@ -99,6 +99,8 @@ openssl x509 -req -in "$WORK/leaf.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" 
 keep "chave TLS" "$(sed -n 2p "$SECRETS/tls/key.pem")"
 keep "chave da CA" "$(sed -n 2p "$WORK/ca.key")"
 chmod 0644 "$WORK/ca.pem"
+# Fechado, para o comando impresso ser quem abre o certificado ao proxy.
+chmod 0600 "$SECRETS/tls/fullchain.pem"
 chmod 0755 "$WORK"
 key_digest=$(sha256sum "$SECRETS/chave.pem" | cut -d' ' -f1)
 # Os comandos que o `preparar.sh` manda rodar, tais como ele os imprime.
@@ -347,20 +349,25 @@ for service in "${services[@]}"; do
     fi
 done
 
-# Cada segredo só no ambiente de quem o tem no próprio arquivo `.env`.
+# Cada segredo só no ambiente destes serviços. A lista é fixa: tirada dos próprios `.env`, um
+# segredo gravado no arquivo errado mudaria o esperado junto.
 for i in "${!values[@]}"; do
     case ${names[$i]} in
-    *.env:*) ;;
+    db.env:POSTGRES_PASSWORD) want="db " ;;
+    db.env:PORTAL_OWNER_PASSWORD | migrate.env:*DB_PASSWORD) want="db migrate " ;;
+    db.env:PORTAL_APP_PASSWORD | portal-*.env:*DB_PASSWORD) want="db portal-login portal-token " ;;
+    portal-*.env:*SECRET_KEY) want="portal-login portal-token " ;;
+    migrate.env:*SECRET*) want="migrate " ;;
+    portal-login.env:*OIDC*) want="portal-login " ;;
+    portal-token.env:*OIDC*) want="portal-token " ;;
+    *.env:*) want="(segredo sem dono declarado no teste)" ;;
     *) continue ;;
     esac
-    want=""
     got=""
     for service in "${services[@]}"; do
-        grep -qF -- "${values[$i]}" "$SECRETS/$service.env" 2>/dev/null && want+="$service "
         env_of "$service" | grep -qF -- "${values[$i]}" && got+="$service "
     done
-    [ -n "$want" ] && [ "$got" = "$want" ] ||
-        fail "segredo ${names[$i]}: em '$got', esperava '$want'"
+    [ "$got" = "$want" ] || fail "segredo ${names[$i]}: em '$got', esperava '$want'"
 done
 
 for service in "${services[@]}"; do

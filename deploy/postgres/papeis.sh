@@ -12,7 +12,7 @@ SET log_min_error_statement = panic;
 \getenv owner_password PORTAL_OWNER_PASSWORD
 \getenv app_password PORTAL_APP_PASSWORD
 CREATE ROLE portal_owner LOGIN PASSWORD :'owner_password';
-CREATE ROLE portal_app LOGIN PASSWORD :'app_password';
+CREATE ROLE portal_app NOLOGIN PASSWORD :'app_password';
 CREATE DATABASE portal OWNER portal_owner;
 REVOKE ALL ON DATABASE portal FROM PUBLIC;
 \connect portal
@@ -21,6 +21,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO portal_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO portal_app;
--- Por último: a sonda do banco conecta como `portal_app`, e assim só passa se tudo acima rodou.
 GRANT CONNECT ON DATABASE portal TO portal_app;
+-- Por último: a sonda do banco conecta como `portal_app`, e assim só passa se tudo acima rodou.
+ALTER ROLE portal_app LOGIN;
 SQL
