@@ -14,7 +14,7 @@ if [ "${1:-}" = start ]; then
             exit 1
         }
         case $value in
-        *'"'* | *\\* | *'${'* | *[[:cntrl:]]*)
+        *'"'* | *\\* | *[[:cntrl:]]*)
             echo "keycloak: $name tem aspas, barra invertida, '\${' ou caractere de controle, que o import não aceita" >&2
             exit 1
             ;;
