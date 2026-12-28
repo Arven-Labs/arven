@@ -15,15 +15,27 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # O gateway vem de um commit fixado do arca (ADR 0016, item 6); atualizar é um PR aqui.
+      - name: Checkout do arca
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Arven-Labs/arca
+          ref: 19d5cd67abd39b015f98ccdf19cd69412d83ad36
+          path: arca-src
+          persist-credentials: false
+
       - name: Constrói a imagem do portal
         run: docker build --tag arven-portal:ci portal
 
+      - name: Constrói a imagem do gateway
+        run: docker build --tag arca-gateway:ci arca-src
+
       - name: Testa o conjunto
-        run: bash deploy/testar.sh arven-portal:ci
+        run: bash deploy/testar.sh arven-portal:ci arca-gateway:ci

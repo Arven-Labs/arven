@@ -16,6 +16,21 @@ Mais recente no topo.
 - **Próximo (fonte: ADR 0016, tabela de bloqueios):** o realm (2c) e o agendamento (4) para este comando; limite por conta nas conexões.
 - **Produto da vez (anchor):** um impedimento a menos no código para o portal abrir; nada foi publicado.
 
+### 2026-12-28 — Sessão 55 (deploy, fatia 3: `arca-gateway` no conjunto)
+
+- **Feito (arven#479):** `gateway` e `purge` no `deploy/compose.yml`, `backup.arvenhub.com` no proxy, `gateway.env` e `purge.env` no `preparar.sh`, e o ensaio com um Garage descartável. O CI constrói o gateway do commit `19d5cd6` do arca. **Nada foi publicado.** Detalhes em "Como a 3 ficou" do [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md).
+- **Decisão do dono:** o `403` com corpo grande chega como `502`; fica registrado como limite, com item a abrir no arca.
+- **Fora do plano:** `ARCA_GATEWAY_TRUSTED_PROXIES` fica no `compose.yml`, ao lado do IP fixo do proxy, e não no arquivo que o `preparar.sh` gera; o Garage é um `docker run` do próprio teste, ligado à rede `s3`, sem arquivo de override.
+- **Rodada vermelha (`3229791`, só testes):** 65 falhas, todas por asserção. **O teste mudou depois dela** (a checagem da trava, as recusas com corpo grande, a soma da cota, as redes, os nomes do `preparar.sh`, os logs do primeiro gateway e o `410`): a versão final não teve rodada vermelha medida.
+- **Revisões:** `security-auditor` e `adversarial-reviewer` sobre o `70de739`, sem crítico. Os importantes corrigidos: a cota depois de recriar passava com o ledger vazio; os logs do primeiro contêiner do gateway não eram conferidos; nenhum teste fixava as redes do gateway; o README errava as linhas da faixa e a rotação da chave.
+- **2ª leitura (delta `70de739..359806a`):** sem crítico. O auditor achou que `docker compose restart` mantém o ambiente antigo, e uma chave retirada seguiria aceita; corrigido no README, com outras ressalvas dos dois. Esse último texto não foi relido.
+- **CI no `359806a`:** `deploy` verde (run 52312074501).
+- **Mutações:** 9 sobre o `359806a`, arven#513 a #521 (fechados), todas caíram no `Deploy` pelas falhas previstas. A do buffer de envio ligado só derrubou a linha de configuração: nenhum teste vê o efeito. A do gateway na rede `web` também derrubou o balde por cliente. A soma da cota antes da recriação não tem mutação própria.
+- **Não aplicado:** IP fixo para o gateway escutar só na rede `backup`; teto de conexões abaixo de 60; aceitar `403` ou `502`; a trava comparada também pelo dispositivo.
+- **Não verificado:** S3 de produção (inclusive a chave que não apaga e um segredo com `$`); `docker compose run --rm purge` num terminal, como o README manda; host real; TLS público; IP real; envio lento e carga.
+- **Próximo:** no arca, registrar as medições no P-57 (2), no P-53 (b) e no runbook, e abrir o item do `403`; aqui, a fatia 2c (Keycloak, fonte: P-15).
+- **Produto da vez (anchor):** o ensaio do CI envia e lê objetos no formato do arca por `backup.arvenhub.com`, com token do portal (nenhum backup é feito nem restaurado); falta o login e o host para um usuário pagar.
+
 ### 2026-12-28 — Sessão 54 (portal: e-mail de aviso a cada computador conectado)
 
 - **Feito (arven#432):** a troca do `code` grava o aviso na mesma transação da credencial, e `manage.py send_notices` envia por SMTP com STARTTLS, com configuração própria (`config.settings_notices`). Migração `oauth/0006`; sem dependência nova. Contrato e limites no [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md). **Nada é enviado até o comando ser agendado.**

@@ -1,6 +1,6 @@
 # 0016: Deploy em um host, com Docker Compose, ensaiado antes
 
-**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48) **e a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 52). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak). Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
+**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48), **a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 52) **e a 3** (gateway e Garage, Sessão 55). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak). Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
 
 ## Contexto
 O caminho anchor → portal → credencial → gateway existe no código e nada está no ar. O app do anchor fixa `https://conta.arvenhub.com` (`desktop/src-tauri/src/backup_arca/portal.rs:25`) e `https://backup.arvenhub.com` (`destination.rs:16`). O portal não tem servidor WSGI nem imagem; o gateway não tem imagem (`project/runbook.md` do arca). O dono vai hospedar em outro computador de casa ou outra VM, ainda não decidido, e quer ensaiar antes de pagar.
@@ -17,7 +17,7 @@ O caminho anchor → portal → credencial → gateway existe no código e nada 
 
 ## Contrato do proxy
 - **Logs de acesso e de erro** sem query, `Referer`, corpo, `Authorization` nem IP ligado a conta, com rotação. Desligar o log de acesso não basta: o de erro do `nginx` inclui a linha do pedido e o `Referer` (lido na fonte, ramo `master`). Prova: um valor-marca no `code` procurado em todos os logs.
-- **Corpo:** o padrão do `nginx` é 1 MiB e, com o buffer de pedido ligado (padrão), ele lê o corpo inteiro antes de repassar (doc). No gateway: teto de 256 MiB + 1 KiB e buffer desligado; no portal, poucos KiB. Medir se 401, 410 e 429 do gateway chegam ao cliente (P-53 (b) do arca).
+- **Corpo:** o padrão do `nginx` é 1 MiB e, com o buffer de pedido ligado (padrão), ele lê o corpo inteiro antes de repassar (doc). No gateway: teto de 256 MiB + 1 KiB e buffer desligado; no portal, poucos KiB. Se 401, 410 e 429 do gateway chegam ao cliente (P-53 (b) do arca) foi medido na fatia 3.
 - **Cabeçalhos:** sobrescrever `X-Forwarded-For` e `X-Forwarded-Proto`, um salto só; descartar os com sublinhado (padrão do `nginx`, doc); recusar `Host` desconhecido e `http`; HSTS.
 - **Retentativa e volume:** nunca ligar `non_idempotent` (por padrão o `nginx` não repete `POST` já enviado, doc); não retirar o portal por 5xx em `/oauth/token` e `/oauth/revoke`; limitar o volume do `revoke`; limitar conexões abaixo do teto de 64 do gateway.
 - **IP real do cliente.** Com a porta publicada pelo Docker, um cliente IPv6 pode chegar ao proxy pelo IPv4 da rede (o mapeamento é da doc; o endereço que o contêiner vê, **não medido**). Se todos chegarem com o mesmo IP, 20 falhas de um estranho bloqueiam o gateway para todos. A preferência é IPv6 na rede do Compose. A alternativa, o proxy na rede do host, custa o isolamento: o host alcança o banco, o apelido de rede do ensaio deixa de servir e o gateway passaria a confiar no endereço da ponte, isto é, em qualquer processo do host (comportamento conhecido do Docker, **não medido**); se ela vencer, o item 2 muda. A prova pede dois clientes de redes diferentes, em IPv4 e IPv6, um `X-Forwarded-For` forjado que não mude o balde e a conferência de linhas repetidas do cabeçalho no servidor WSGI. O gateway confia só no endereço do proxy, não na sub-rede inteira.
@@ -30,6 +30,15 @@ O caminho anchor → portal → credencial → gateway existe no código e nada 
 - **Log:** o de acesso tem hora, método conhecido, rota conhecida, status e duração. O de erro de pedido é desligado (`emerg` dentro de `http`): para diagnosticar um pedido há só o status. O PostgreSQL não grava o comando nem o `DETAIL` de um erro.
 - **Limites conhecidos:** uma rede `internal` do Docker ainda alcança o host pelo endereço da ponte (comportamento conhecido, **não medido**); o limite do proxy conta o IPv6 por endereço, e o do portal por /64.
 - **Fatias seguintes (proposta do `arquiteto`, a decidir no plano de cada uma):** cada serviço novo que sai para a internet ganha uma rede interna com o proxy e outra de saída só dele, sem entrar na `web`; na 2c, repetir o `REVOKE ... FROM PUBLIC` no banco do Keycloak.
+
+## Como a 3 ficou (Sessão 55)
+- **Gateway e purge no Compose**, a imagem construída no CI de um commit fixado do arca (item 6). O Garage existe só no `testar.sh`.
+- **Seis redes:** às quatro da 2b somam-se `backup` (interna: só proxy e gateway, com o proxy em IP fixo, o único de que o gateway aceita `X-Forwarded-For`) e `s3` (saída: gateway e purge).
+- **Chaves:** o `preparar.sh` deriva a pública de `chave.pem` e grava o mesmo `kid` e `aud` em `gateway.env`. As credenciais do S3 saem vazias; o purge tem arquivo próprio.
+- **Proxy:** `backup.arvenhub.com`, teto de 268436480 bytes, envio sem buffer, 60 conexões no total e log sem o hash do objeto.
+- **Medido no CI:** o purge espera a trava de um `PUT` em voo feito por outro contêiner, sobre o mesmo volume, e o envio novo recebe 410. Com corpo de 32 MiB, chegam ao cliente o `410`, o `507`, o `429` do limite da conta (o do bloqueio por IP não foi medido) e o `401`, que o gateway também não descarta e que depende de tempo.
+- **Limite conhecido (decisão do dono, 2026-12-28):** o `403` com corpo grande chega como `502`, porque o gateway fecha sem descartar o corpo. O conserto é no arca. O `testar.sh` fixa o `502`, que depende de tempo: um `403` em outra máquina deixaria o job vermelho.
+- **Outros limites:** as 60 conexões do proxy não garantem ficar abaixo das 64 do gateway (quem desiste segue ocupando a vaga até o S3 responder); o gateway escuta também na rede `s3`; sem limite de memória; o `proxy_read_timeout` de 200 s pode não cobrir o S3 muito lento (não medido).
 
 ## Bloqueios antes de abrir para alguém
 O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDING.md), o [ADR 0011](0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md) e o runbook do arca. Fatias: **1** imagem do portal; **2** proxy, portal, Keycloak e banco; **3** gateway e Garage; **4** host escolhido.
@@ -49,7 +58,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Base de fusos na imagem do portal (`ZoneInfo("America/Sao_Paulo")` no comando de assinatura, P-14, e em `/devices`: sem ela **o processo do login inteiro** falha no primeiro pedido, porque as rotas dele importam a página) | 1 | o comando carrega na imagem e uma página abre |
 | Prazos do banco também no `migrate` (migração longa é cortada); queda de rede sem limite no cliente (`tcp_user_timeout`, `connect_timeout` por endereço) | 4 (movido da 2 no plano da 2b, porque pede código no `settings.py`; não é dispensa); o `tcp_user_timeout` pode ser dispensado pelo dono, com data | ensaio |
 | Bucket sem versionamento nem Object Lock; chave do gateway que não apaga nem muda política, ciclo de vida ou versionamento | 4 | `DELETE` e mudança de política recusados com a chave real |
-| Trava do purge entre dois contêineres | 3 | o purge espera um `PUT` em voo |
+| Trava do purge entre dois contêineres | feito na Sessão 55 (mesmo volume, um só kernel) | `deploy/testar.sh` |
 | `arca-gateway-purge` não confere os 30 dias nem consulta o portal (P-14) | 4 | runbook de exclusão |
 | Provedor, proxy e hospedagem sem log que ligue IP a conta | 4 | conferência no provedor |
 | Serviço de e-mail (`verifyEmail` e o aviso dependem dele) | 4 | e-mail real recebido |
@@ -73,7 +82,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 - Restaurar o banco do portal **ressuscita credencial e sessão revogadas**: depois de restaurar, revogar credenciais, sessões e codes pendentes (**o comando ainda não existe** e não tem dono; o "Desconectar todos" de `/devices` é por conta e não o substitui). A restauração também desfaz encerramentos de assinatura e perde as contas criadas depois da cópia, que ganhariam outro `account_id` e perderiam o acesso aos próprios backups: exige reconciliação manual. As cópias dos bancos do portal e do Keycloak andam juntas.
 - O ledger do gateway guarda cota e tombstones; copiá-lo só consistente (`.backup` ou gateway parado). Depois de restaurar um ledger, repetir o purge das contas excluídas desde a cópia, senão elas voltam a poder gravar.
 - **O bucket não tem cópia** (ADR 0019 do arca, item 10). Perder o armazenamento é perder os backups remotos; o risco fica escrito, e só redundância viva o reduz.
-- `arca-gateway-purge` roda como serviço avulso, com a credencial que apaga fora do gateway e o mesmo volume e caminho do ledger. Trava de arquivo entre contêineres: **não medida**.
+- `arca-gateway-purge` roda como serviço avulso, com a credencial que apaga fora do gateway e o mesmo volume e caminho do ledger. A trava de arquivo entre os dois contêineres é medida pelo `testar.sh` (Sessão 54).
 - Cada ambiente tem chave de assinatura e `aud` próprios ([ADR 0009](0009-formato-do-token-de-entitlement-do-backup.md)).
 
 ## O que o ensaio não prova

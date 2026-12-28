@@ -1,6 +1,7 @@
-# O conjunto que roda num host: proxy, os dois processos do portal e o banco (ADR 0016).
-# Variáveis: ARVEN_PORTAL_IMAGE (a imagem do portal), ARVEN_SECRETS (a pasta que o preparar.sh
-# gerou) e ARVEN_HTTPS_ADDRESS (onde publicar a 443). Ver README.md.
+# O conjunto que roda num host: proxy, os dois processos do portal, o banco e o gateway do backup
+# (ADR 0016). Variáveis: ARVEN_PORTAL_IMAGE (a imagem do portal), ARCA_GATEWAY_IMAGE (a do
+# gateway), ARVEN_SECRETS (a pasta que o preparar.sh gerou) e ARVEN_HTTPS_ADDRESS (onde publicar a
+# 443). Ver README.md.
 # O nome do projeto é o do volume do banco: mudá-lo cria um banco vazio.
 name: arven
 
@@ -167,14 +168,59 @@ services:
         read_only: true
         bind:
           create_host_path: false
-    networks: [web, token]
+    networks:
+      web: {}
+      token: {}
+      # Fixo: é o único endereço de quem o gateway aceita o `X-Forwarded-For`.
+      backup:
+        ipv4_address: 172.30.255.2
     depends_on: [portal-login, portal-token]
+
+  # O `arca-gateway` (ADR 0019 do arca). Uma instância só: o ledger e as travas são locais. A imagem
+  # não tem shell, por isso não há `healthcheck`, e para com `SIGKILL`.
+  gateway:
+    <<: [*common, *hardened]
+    image: ${ARCA_GATEWAY_IMAGE:?}
+    restart: unless-stopped
+    env_file: ${ARVEN_SECRETS:?}/gateway.env
+    environment:
+      ARCA_GATEWAY_LISTEN: 0.0.0.0:8443
+      ARCA_GATEWAY_LEDGER_PATH: /var/lib/arca-gateway/ledger.db
+      ARCA_GATEWAY_TOKEN_ISS: https://conta.arvenhub.com
+      ARCA_GATEWAY_TRUSTED_PROXIES: 172.30.255.2/32
+    volumes:
+      - gateway-state:/var/lib/arca-gateway
+    networks: [backup, s3]
+
+  # Excluir uma conta: `docker compose run --rm purge <account_id>` (README.md). Só ele tem a
+  # credencial que apaga, e usa o ledger do gateway.
+  purge:
+    <<: [*common, *hardened]
+    image: ${ARCA_GATEWAY_IMAGE:?}
+    profiles: [purge]
+    restart: "no"
+    entrypoint: ["/usr/local/bin/arca-gateway-purge"]
+    env_file: ${ARVEN_SECRETS:?}/purge.env
+    environment:
+      ARCA_GATEWAY_PURGE_LEDGER_PATH: /var/lib/arca-gateway/ledger.db
+    volumes:
+      - gateway-state:/var/lib/arca-gateway
+    networks: [s3]
 
 # Duas redes de banco: com uma só, o processo do login alcançaria o do token.
 networks:
   web: {}
   token:
     internal: true
+  # Só o proxy e o gateway. Os endereços dinâmicos ficam fora do intervalo do IP fixo do proxy.
+  backup:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.255.0/28
+          ip_range: 172.30.255.8/29
+  # A saída do gateway e do purge para o S3.
+  s3: {}
   db-login:
     internal: true
   db-token:
@@ -182,3 +228,4 @@ networks:
 
 volumes:
   pgdata: {}
+  gateway-state: {}

@@ -38,18 +38,41 @@ ARVEN_PORTAL_SECRET_KEY=$secret_key
 ARVEN_PORTAL_DB_PASSWORD=$app_password
 ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
 EOF
-# O `aud` tem de ser o mesmo configurado no gateway.
+# O `kid` e o `aud` são os mesmos no portal, que assina, e no gateway, que confere.
+kid=arven-$(date -u +%Y%m%d)-$(openssl rand -hex 3)
+aud=https://backup.arvenhub.com
 cat >"$work/portal-token.env" <<EOF
 ARVEN_PORTAL_SECRET_KEY=$secret_key
 ARVEN_PORTAL_DB_PASSWORD=$app_password
 ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
-ARVEN_PORTAL_KID=arven-$(date -u +%Y%m%d)-$(openssl rand -hex 3)
-ARVEN_PORTAL_AUD=https://backup.arvenhub.com
+ARVEN_PORTAL_KID=$kid
+ARVEN_PORTAL_AUD=$aud
 EOF
 # A extensão é o que faz o `.gitignore` e o `guard` a barrarem em qualquer pasta do repositório.
 openssl genpkey -algorithm ed25519 -out "$work/chave.pem" 2>/dev/null
+# Os 32 bytes da chave pública, o fim da codificação DER, em base64url sem preenchimento.
+public=$(openssl pkey -in "$work/chave.pem" -pubout -outform DER | tail -c 32 |
+    basenc --base64url -w0 | tr -d '=')
 chmod 0400 "$work/chave.pem"
 mkdir "$work/tls"
+# As variáveis do S3 saem vazias, para o operador preencher: o gateway não sobe sem elas.
+cat >"$work/gateway.env" <<EOF
+ARCA_GATEWAY_TOKEN_AUD=$aud
+ARCA_GATEWAY_TOKEN_KEYS=[{"kid":"$kid","key":"$public"}]
+ARCA_GATEWAY_S3_ENDPOINT=
+ARCA_GATEWAY_S3_REGION=
+ARCA_GATEWAY_S3_BUCKET=
+ARCA_GATEWAY_S3_ACCESS_KEY_ID=
+ARCA_GATEWAY_S3_SECRET_ACCESS_KEY=
+EOF
+# A credencial que apaga, que não é a do gateway.
+cat >"$work/purge.env" <<EOF
+ARCA_GATEWAY_PURGE_S3_ENDPOINT=
+ARCA_GATEWAY_PURGE_S3_REGION=
+ARCA_GATEWAY_PURGE_S3_BUCKET=
+ARCA_GATEWAY_PURGE_S3_ACCESS_KEY_ID=
+ARCA_GATEWAY_PURGE_S3_SECRET_ACCESS_KEY=
+EOF
 
 mv -T "$work" "$destination"
 trap - EXIT
@@ -61,4 +84,6 @@ Segredos gerados em $destination. Falta:
        sudo chown 10001:10001 $destination/chave.pem
        sudo chmod 0644 $destination/tls/fullchain.pem
        sudo chown 101:101 $destination/tls/key.pem && sudo chmod 0400 $destination/tls/key.pem
+  3. preencher o S3 em $destination/gateway.env, com uma credencial que não apaga, e em
+     $destination/purge.env, com a que apaga.
 EOF
