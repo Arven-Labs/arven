@@ -19,7 +19,7 @@ def clean_label(text: str) -> str | None:
     de linha nas pontas são aparados (`str.strip`); o que sobra não pode ter quebra nem
     controle."""
     label = unicodedata.normalize("NFC", text).strip()
-    if len(label) > LABEL_LIMIT:
+    if len(label) > LABEL_LIMIT + 1:
         return None
     # `C*`: controle, formato (bidi e parte dos invisíveis), substituto, uso privado e não
     # atribuído. `Zl` e `Zp`: quebra de linha e de parágrafo. Outros invisíveis (U+3164, U+2800)
