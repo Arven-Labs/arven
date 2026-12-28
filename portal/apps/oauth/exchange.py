@@ -52,7 +52,8 @@ def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
 def purge_codes(now: datetime, batch: int) -> int:
     """Apaga até `batch` codes mais velhos que `CODE_RETENTION`, usados ou não, e diz quantos
     foram. A credencial que um code emitiu fica."""
-    return 0
+    old = AuthorizationCode.objects.filter(created_at__lt=now - CODE_RETENTION)
+    return AuthorizationCode.objects.filter(pk__in=old.values("pk")[:batch]).delete()[0]
 
 
 def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitlement | Denied:
@@ -114,8 +115,9 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         )
         if consumed != 1:
             # Reuso; ou o code venceu desde `find_code`, ou `disconnect_all` o gastou (nos dois não
-            # há credencial). A linha é lida de novo, já com o que a outra troca gravou.
-            issued = codes.values_list("credential_id", flat=True).get()
+            # há credencial). A linha é lida de novo, já com o que a outra troca gravou. O expurgo
+            # não pega a trava: ela pode ter sumido, e aí não há o que revogar.
+            issued = codes.values_list("credential_id", flat=True).first()
             DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
                 revoked_at=now
             )
