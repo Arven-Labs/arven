@@ -29,8 +29,8 @@ MAILERS = {
     }
 }
 _SENDER = _env("ARVEN_PORTAL_MAIL_FROM")
-# Só o endereço; o nome é fixo. Um remetente que o Django recuse falha em todos os envios, e pareceria
-# defeito do endereço de cada pessoa.
+# Só o endereço; o nome é fixo. Um remetente que o Django recuse falha em todos os envios, e
+# pareceria defeito do endereço de cada pessoa.
 _ATOM = r"[A-Za-z0-9_%+-]+"
 if not re.fullmatch(rf"{_ATOM}(\.{_ATOM})*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", _SENDER):
     raise ImproperlyConfigured("ARVEN_PORTAL_MAIL_FROM must be a plain e-mail address")
