@@ -34,7 +34,7 @@ def clean_label(text: str) -> str | None:
 def current_label(account_id: uuid.UUID, device_id: str) -> str:
     """O rótulo da credencial não revogada deste aparelho nesta conta, ou vazio."""
     rows = DeviceCredential.objects.filter(
-        account_id=account_id, device_id=device_id, revoked_at__isnull=True
+        account_id=account_id, device_id=device_id
     )
     return rows.values_list("label", flat=True).first() or ""
 
