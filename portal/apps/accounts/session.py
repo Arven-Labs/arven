@@ -120,7 +120,6 @@ def keep_this_one(request, dropped_at: datetime) -> None:
     except UpdateError:
         # A sessão foi apagada no meio ("Sair" em outra aba): o `cycle_key` a recriaria.
         request.session.modified = False
-        return
     # Só depois: o valor novo vai apenas para a chave nova.
     request.session[SIGNED_AT_KEY] = signed_at.timestamp()
     request.session.cycle_key()
