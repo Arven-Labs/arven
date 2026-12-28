@@ -547,8 +547,9 @@ status=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 198.5
     -d client_id=admin-cli -d grant_type=password -d "username=$MARK-usuario" -d password=errada \
     "http://$KC_NET_IP:8080/realms/arven/protocol/openid-connect/token")
 [ "$status" = 400 ] || fail "emissor: o login direto errado deu $status"
-auth_gateway=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "${PROJECT}_auth") ||
-    fail "emissor: não leu o gateway da rede auth"
+# O endereço de origem do host na rede `auth`, pela rota (o `inspect` nem sempre traz o gateway).
+host_on_auth=$(ip -4 route get "$KC_NET_IP" | grep -oE 'src [0-9.]+' | cut -d' ' -f2)
+[ -n "$host_on_auth" ] || fail "emissor: não achou o endereço do host na rede auth"
 
 # O que o Keycloak gravou dos logins: prova que as senhas erradas aconteceram e de que endereços
 # ele soube (o fixo do proxy e, no pedido direto, o do host na rede `auth`).
@@ -556,8 +557,9 @@ kcadm get events -r arven >"$WORK/eventos" || fail "emissor: não leu os eventos
 grep -q '"LOGIN_ERROR"' "$WORK/eventos" || fail "emissor: o login errado não virou evento"
 addresses_seen=$(grep -oE '"ipAddress" *: *"[^"]*"' "$WORK/eventos" | grep -oE '[0-9.:a-f]+"$' |
     tr -d '"' | sort -u | tr '\n' ' ')
-[ "$addresses_seen" = "$auth_gateway $FIXED_IP " ] ||
-    fail "emissor: os eventos guardam '$addresses_seen', esperava $auth_gateway e $FIXED_IP"
+expected=$(printf '%s\n' "$host_on_auth" "$FIXED_IP" | sort -u | tr '\n' ' ')
+[ "$addresses_seen" = "$expected" ] ||
+    fail "emissor: os eventos guardam '$addresses_seen', esperava '$expected'"
 
 expect "login do portal no emissor" 302 "$URL/login"
 case ${redirect:-} in
