@@ -478,7 +478,8 @@ def test_a_code_is_not_issued_to_a_login_older_than_the_cut(db):
 
 @pytest.mark.parametrize("recorded", [True, False])
 def test_a_code_from_a_login_older_than_the_cut_is_not_exchanged(client, signing_key, recorded):
-    account = Account.objects.create()
+    # Com e-mail: sem ele a troca seria recusada por outro motivo.
+    account = Account.objects.create(email="pessoa@example.com")
     subscribe(account)
     created = timezone.now() - timedelta(seconds=5)
     row = issued_code(account, created_at=created)
@@ -877,7 +878,7 @@ def test_the_same_subject_at_another_issuer_is_another_person(keycloak, event_ti
 
 
 def test_an_old_code_gives_the_credential_its_own_time_as_the_login(client, signing_key):
-    account = Account.objects.create()
+    account = Account.objects.create(email="pessoa@example.com")
     subscribe(account)
     created = timezone.now() - timedelta(seconds=5)
     issued_code(account, created_at=created)
@@ -918,7 +919,7 @@ def test_the_cut_waits_for_an_exchange_in_flight_and_catches_it():
 
 @pytest.mark.django_db(transaction=True)
 def test_an_exchange_that_waited_for_the_cut_is_refused():
-    account = Account.objects.create()
+    account = Account.objects.create(email="pessoa@example.com")
     subscribe(account)
     issued_code(account)
     outcomes = []
@@ -956,6 +957,13 @@ EVENTS_ENV = {
     "ARVEN_PORTAL_EVENTS_CLIENT_SECRET": READER_SECRET,
 }
 EVENTS_CODE = "import config.settings_events"
+NOTICES_ENV = {
+    "ARVEN_PORTAL_SMTP_HOST": "smtp.invalid",
+    "ARVEN_PORTAL_SMTP_PORT": "587",
+    "ARVEN_PORTAL_SMTP_USER": "portal",
+    "ARVEN_PORTAL_SMTP_PASSWORD": "x",
+    "ARVEN_PORTAL_MAIL_FROM": "avisos@example.com",
+}
 
 
 def events_env():
@@ -989,10 +997,11 @@ def test_the_events_settings_need_each_variable_and_a_safe_address():
         ("config.settings_events", "ARVEN_PORTAL_SIGNING_KEY_FILE", "/x"),
         ("config.settings_login", "ARVEN_PORTAL_EVENTS_CLIENT_SECRET", "x"),
         ("config.settings_token", "ARVEN_PORTAL_EVENTS_CLIENT_SECRET", "x"),
+        ("config.settings_notices", "ARVEN_PORTAL_EVENTS_CLIENT_SECRET", "x"),
     ],
 )
 def test_each_process_refuses_the_secret_of_another(module, variable, value):
-    env = events_env()
+    env = events_env() | NOTICES_ENV
     if module != "config.settings_events":
         del env["ARVEN_PORTAL_EVENTS_CLIENT_SECRET"]
     assert load_settings(env, f"import {module}").returncode == 0

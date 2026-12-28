@@ -16,7 +16,7 @@ from django.utils import timezone
 from apps.accounts.models import Account
 from apps.entitlements.models import BackupSubscription
 from apps.entitlements.policy import Denial, Entitlement, evaluate
-from apps.oauth.models import AuthorizationCode, DeviceCredential
+from apps.oauth.models import AuthorizationCode, DeviceCredential, IssueNotice
 from apps.oauth.renewal import IDLE_LIMIT, hash_token
 
 # O teto do ADR 0011, item 4, contado de `created_at`. Quem cria o code o deixa no padrão: uma
@@ -63,7 +63,7 @@ def purge_codes(now: datetime, batch: int) -> int:
 
 def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitlement | Denied:
     """Se a assinatura e o limite de aparelhos deixam conectar este. Vale no consentimento e na
-    troca; o e-mail confirmado é exigido só no consentimento."""
+    troca; o e-mail confirmado cada um confere à parte."""
     subscription = BackupSubscription.objects.filter(account_id=account_id).first()
     outcome = evaluate(subscription, now)
     if not isinstance(outcome, Entitlement):
@@ -140,9 +140,13 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
 
         # A linha é desta troca: o `update` de cima a travou.
         label, typed, issued_at = codes.values_list("label", "authenticated_at", "created_at").get()
-        # Code de antes da coluna não diz quando a senha foi digitada: vale a hora dele.
+        # Code de antes da coluna não diz quando o login foi feito: vale a hora dele.
         typed = typed or issued_at
         if account.login_dropped(typed):
+            return Denied.INVALID
+        # Sem e-mail não há a quem avisar (ADR 0011, item 8). O consentimento já o exigiu; outro
+        # login pode tê-lo apagado desde então.
+        if not account.email:
             return Denied.INVALID
 
         outcome = may_connect(account_id, device_id, now)
@@ -163,6 +167,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             authenticated_at=typed,
         )
         codes.update(credential=row)
+        # Na mesma transação: não há credencial sem aviso na fila. O envio é do `send_notices`.
+        IssueNotice.objects.create(email=account.email, created_at=now)
     return Issued(account_id, outcome, credential)
 
 

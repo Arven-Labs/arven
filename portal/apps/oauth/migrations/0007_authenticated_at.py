@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("oauth", "0005_device_label"),
+        ("oauth", "0006_issue_notice"),
     ]
 
     operations = [
