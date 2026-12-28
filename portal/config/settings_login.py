@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from config.settings import *  # noqa: F403
 
 ROOT_URLCONF = "config.urls_login"
+SESSION_COOKIE_SECURE = False
 
 # Um serviço do token que perdesse o comando subiria como login, com a chave montada.
 if "ARVEN_PORTAL_SIGNING_KEY_FILE" in os.environ:
