@@ -78,7 +78,7 @@ services:
       - sh
       - -c
       - >-
-        python manage.py migrate --noinput && python manage.py shell -c
+        python manage.py migrate --noinput || python manage.py shell -c
         "from django.db import connection;
         connection.cursor().execute('REVOKE INSERT, UPDATE, DELETE ON django_migrations FROM portal_app')"
     networks: [db-login]
