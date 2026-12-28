@@ -25,4 +25,4 @@ COPY manage.py gunicorn.conf.py ./
 USER 10001:10001
 EXPOSE 8000
 # Em lista, o servidor é o processo 1 e recebe o sinal de parada.
-CMD ["gunicorn", "--config", "gunicorn.conf.py", "config.wsgi"]
+CMD gunicorn --config gunicorn.conf.py config.wsgi; exit $?
