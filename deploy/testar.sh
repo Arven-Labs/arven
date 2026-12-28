@@ -538,9 +538,13 @@ volume=$(docker volume inspect -f '{{.Mountpoint}}' "${PROJECT}_gateway-state" 2
 # locks <padrão>: as linhas do /proc/locks sobre os arquivos de trava das contas.
 locks() {
     local inode
-    for inode in $(sudo find "${volume:-/nao-ha}" -name 'acct-*' -printf '%i\n' 2>/dev/null); do
-        grep -E ":$inode " /proc/locks
-    done | grep -E -- "$1"
+    # O `true`: com `pipefail`, a última conta sem trava derrubaria o resultado das outras.
+    {
+        for inode in $(sudo find "${volume:-/nao-ha}" -name 'acct-*' -printf '%i\n' 2>/dev/null); do
+            grep -E ":$inode " /proc/locks
+        done
+        true
+    } | grep -E -- "$1"
 }
 # wait_for <segundos> <comando...>
 wait_for() {
