@@ -1,5 +1,6 @@
 """Os aparelhos conectados de uma conta (ADR 0011, itens 6 e 8)."""
 
+import unicodedata
 import uuid
 from datetime import datetime
 
@@ -10,15 +11,29 @@ from apps.accounts.models import Account
 from apps.oauth.models import AuthorizationCode, DeviceCredential
 from apps.oauth.renewal import IDLE_LIMIT
 
+LABEL_LIMIT = DeviceCredential._meta.get_field("label").max_length
+
 
 def clean_label(text: str) -> str | None:
     """O rótulo como é guardado, ou `None` se não é aceito (ADR 0011, item 12b)."""
-    return ""
+    label = unicodedata.normalize("NFC", text).strip()
+    if len(label) > LABEL_LIMIT:
+        return None
+    # `C*`: controle, formato (bidi e invisíveis), uso privado e não atribuído. `Zl` e `Zp`:
+    # quebra de linha e de parágrafo.
+    for character in label:
+        category = unicodedata.category(character)
+        if category.startswith("C") or category in ("Zl", "Zp"):
+            return None
+    return label
 
 
 def current_label(account_id: uuid.UUID, device_id: str) -> str:
     """O rótulo da credencial não revogada deste aparelho nesta conta, ou vazio."""
-    return ""
+    rows = DeviceCredential.objects.filter(
+        account_id=account_id, device_id=device_id, revoked_at__isnull=True
+    )
+    return rows.values_list("label", flat=True).first() or ""
 
 
 def active(account_id: uuid.UUID, now: datetime) -> list[DeviceCredential]:
