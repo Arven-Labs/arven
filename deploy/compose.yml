@@ -188,8 +188,9 @@ services:
       ARCA_GATEWAY_LEDGER_PATH: /var/lib/arca-gateway/ledger.db
       ARCA_GATEWAY_TOKEN_ISS: https://conta.arvenhub.com
       ARCA_GATEWAY_TRUSTED_PROXIES: 172.30.255.2/32
-    volumes:
-      - gateway-state:/var/lib/arca-gateway
+    tmpfs:
+      - /tmp
+      - /var/lib/arca-gateway:uid=10001,gid=10001,mode=0700
     networks: [backup, s3]
 
   # Excluir uma conta: `docker compose run --rm purge <account_id>` (README.md). Só ele tem a
