@@ -142,7 +142,7 @@ def follow(
     # A de admin primeiro e com prazo próprio: qualquer pessoa com conta enche a outra trocando a
     # própria senha, e o que o admin fez não pode ficar sem ser lido.
     lists = [
-        ("admin-events", [("resourceTypes", "USER")], admin_trigger, DEADLINE_SECONDS / 2),
+        ("admin-events", [("resourceTypes", "USER")], admin_trigger, DEADLINE_SECONDS),
         ("events", [("type", kind) for kind in TRIGGER_TYPES], user_trigger, DEADLINE_SECONDS),
     ]
     for resource, filters, trigger, seconds in lists:
