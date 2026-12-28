@@ -1,6 +1,6 @@
 # 0016: Deploy em um host, com Docker Compose, ensaiado antes
 
-**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Nada foi implementado nem executado:** nenhum contêiner, imagem, DNS ou gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
+**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Só a fatia 1 foi implementada** (a imagem do portal, construída e testada no CI, Sessão 46): nada foi publicado, e não há Compose, DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
 
 ## Contexto
 O caminho anchor → portal → credencial → gateway existe no código e nada está no ar. O app do anchor fixa `https://conta.arvenhub.com` (`desktop/src-tauri/src/backup_arca/portal.rs:25`) e `https://backup.arvenhub.com` (`destination.rs:16`). O portal não tem servidor WSGI nem imagem; o gateway não tem imagem (`project/runbook.md` do arca). O dono vai hospedar em outro computador de casa ou outra VM, ainda não decidido, e quer ensaiar antes de pagar.
