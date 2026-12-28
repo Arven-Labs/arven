@@ -161,7 +161,6 @@ grep -q 'login refused' "$WORK/logs-login" || fail "logs: a recusa do callback n
 grep -q 'invalid request' "$WORK/logs-login" || fail "logs: o pedido malformado não apareceu"
 grep -q 'csrf refused' "$WORK/logs-login" || fail "logs: a recusa por CSRF não apareceu"
 grep -q 'signing key loaded' "$WORK/logs-token" || fail "chave: o processo do token não a carregou"
-grep -q 'signing key loaded' "$WORK/logs-login" && fail "chave: o processo do login a carregou"
 leaked=$(grep -o "$MARK-[a-z]*" "$WORK/logs" | sort -u | tr '\n' ' ')
 [ -z "$leaked" ] || fail "logs: o valor-marca apareceu: $leaked"
 # Quem conecta é o gateway da rede; o outro endereço é o que o proxy informa.
@@ -217,6 +216,17 @@ case $status in
 0 | 124 | 137) fail "sem chave: o processo do token não saiu sozinho com erro ($status)" ;;
 esac
 grep -q 'ARVEN_PORTAL_SIGNING_KEY_FILE' "$WORK/nokey" || fail "sem chave: o erro não cita a variável"
+
+# O serviço do token que perca o comando sobe como login, com a chave: tem de recusar.
+docker rm -f "$NOKEY" >/dev/null 2>&1
+timeout -k 5 60 docker run --name "$NOKEY" --network "$NET" --env-file "$WORK/env" \
+    "${KEY_ARGS[@]}" "$IMAGE" >"$WORK/withkey" 2>&1
+status=$?
+case $status in
+0 | 124 | 137) fail "login com a chave: não saiu sozinho com erro ($status)" ;;
+esac
+grep -q 'ARVEN_PORTAL_SIGNING_KEY_FILE must not be set' "$WORK/withkey" ||
+    fail "login com a chave: o erro não cita a recusa"
 
 echo "tamanho da imagem: $(docker image inspect -f '{{.Size}}' "$IMAGE") bytes"
 if [ "${#failures[@]}" -gt 0 ]; then
