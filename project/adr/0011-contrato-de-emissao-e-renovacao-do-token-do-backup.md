@@ -84,7 +84,7 @@ A troca dos itens 4, 5, 6 e 9 existe em `portal/`; o `authorize`, que cria o `co
 - **TTL do code:** 60 s, o teto do item 4. Formato: 43 caracteres base64url.
 - **`no_entitlement`, `account_closed` e `device_limit` consomem o code.**
 - **`device_id` no anchor (item 6):** não vale mais o "um por conta ligada" nem a regra da atualização de 2026-12-22. O anchor apaga o id quando a pessoa desconecta (depois de chamar o `revoke`), e o login seguinte cria outro, mesmo na mesma conta. A troca de conta feita no navegador, sem desconectar, reusa o id. O portal não supõe que um id aparece numa conta só: revogação e limite são por conta.
-- **Ainda não feito:** o e-mail de aviso (item 8), ~~o rótulo (item 12)~~ (Sessão 50), ~~o limite de taxa (item 10)~~ (feito na Sessão 39) e o "revogar todas".
+- **Ainda não feito:** ~~o e-mail de aviso (item 8)~~ (Sessão 54), ~~o rótulo (item 12)~~ (Sessão 50), ~~o limite de taxa (item 10)~~ (feito na Sessão 39) e o "revogar todas".
 
 ## Atualização em 2026-12-27 (Sessão 39: limite de taxa do item 10)
 Existe no `POST /oauth/token`, contado no Postgres (`portal/apps/oauth/throttle.py`; desde a Sessão 44, `portal/apps/throttle/limiter.py`). Decisões do dono:
@@ -111,7 +111,7 @@ O limitador saiu de `apps.oauth` para o app `portal/apps/throttle` (`limiter.py`
 **Ordem no deploy:** a migração `oauth/0004` apaga a tabela antiga de contadores, que o código anterior usa no `/oauth/token`. Não há deploy hoje. Voltar o código depois de migrar exige `migrate oauth 0003` antes (não executado).
 
 ## Atualização em 2026-12-27 (Sessão 47: aparelhos conectados e "Desconectar todos")
-A lista de credenciais e o "revogar todas" dos itens 6 e 8 existem em `portal/` (`/devices`), sem migração. **Faltam** ~~o rótulo (item 12)~~ (Sessão 50), o e-mail de aviso e a revogação por troca ou recuperação de senha, recuperação de conta e desativação (item 8). Decisões do dono:
+A lista de credenciais e o "revogar todas" dos itens 6 e 8 existem em `portal/` (`/devices`), sem migração. **Faltam** ~~o rótulo (item 12)~~ (Sessão 50), ~~o e-mail de aviso~~ (Sessão 54) e a revogação por troca ou recuperação de senha, recuperação de conta e desativação (item 8). Decisões do dono:
 - **Desconectar um** revoga só aquela credencial. **Desconectar todos** revoga as não revogadas, gasta os codes pendentes e encerra as outras sessões do portal, mantendo a atual (com chave nova). Pede confirmação e aparece também com a lista vazia.
 - A lista mostra as credenciais não revogadas e usadas há menos de 90 dias, só com "Conectado em" (a última conexão daquele aparelho) e "Último uso" (a última renovação aceita), em horário de São Paulo.
 
@@ -150,6 +150,30 @@ O item 12(b) existe em `portal/`: um nome **opcional**, digitado na tela de cons
 - O nome, que pode ter dado pessoal, **continua em claro nas credenciais revogadas**: nada as apaga hoje.
 - O navegador conta emoji em dobro no `maxlength`. Aparelhos já conectados ficam sem nome até reconectar.
 - Enter no campo conecta.
+
+## Atualização em 2026-12-28 (Sessão 54: e-mail de aviso)
+
+O aviso dos itens 8 e 12(a) existe em `portal/`. A troca do `code` grava o aviso (`IssueNotice`, migração `oauth/0006`) **na mesma transação** da credencial, e o `manage.py send_notices` envia, com `config.settings_notices` (`ARVEN_PORTAL_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD` e `ARVEN_PORTAL_MAIL_FROM`), por STARTTLS. Só este comando recebe a senha do SMTP.
+
+Decisões do dono:
+- **Fila e comando**, sem enviar dentro da troca.
+- Remetente "Arven"; assunto "Um computador foi conectado à sua conta Arven"; corpo "Um computador foi conectado à sua conta Arven em <data> <hora>. Se foi você, não precisa fazer nada. Se não foi, troque a sua senha e depois use Desconectar todos em <origem>/devices." (hora de São Paulo). O nome do aparelho **não vai**.
+- **Conta sem e-mail confirmado na troca não recebe credencial** (`invalid_grant`).
+- Um aviso só é apagado sem ter saído com **24 h ou mais** e por recusa definitiva (5xx ou endereço que não serve) ou queda da conexão durante o envio dele. Erro temporário (4xx) e falha ao conectar nunca apagam.
+- Exigir também uma tentativa anterior antes de apagar foi escolha da implementação, mais conservadora que a decisão.
+
+**Nada é enviado até o comando ser agendado** (fatia 4 do deploy, ADR 0016).
+
+**O que isto não permite afirmar:**
+- Não foi testado contra um servidor SMTP real: os testes usam um backend em memória.
+- Um aviso pode sair mais de uma vez (processo morto entre o envio e o apagamento; servidor que aceita e não responde no prazo, por até 24 h).
+- **Um 5xx que valha para todos** (remetente não liberado, conta suspensa) apaga, na segunda rodada, todos os avisos com 24 h ou mais. Antes de agendar, mandar um e-mail real de teste.
+- Um 4xx permanente nunca vence: o e-mail fica em claro na fila e o comando sai com erro a cada tentativa.
+- Um servidor que aceite o login e caia no envio perde um aviso antigo por execução; um servidor sempre lento anda um aviso por execução.
+- Cada aviso faz um TLS e um login. Se o provedor limitar, a execução para sem apagar.
+- Um endereço que o login aceita e o envio recusa (`a..b@dominio`) conecta e nunca recebe o aviso.
+- O comando sai com sucesso quando o que falhou ainda espera os 10 min: olhar a idade da linha mais antiga, e não só o código de saída.
+- Quem trocou o e-mail da conta no emissor recebe o aviso no lugar do dono.
 
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
