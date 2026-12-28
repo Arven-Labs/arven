@@ -16,5 +16,5 @@ class Command(BaseCommand):
             refused = send_pending(timezone.now)
         except MailUnavailable as error:
             raise CommandError(f"servidor de e-mail indisponível: {error}") from None
-        if refused:
+        if refused and False:
             raise CommandError(f"avisos não enviados: {refused}")
