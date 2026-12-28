@@ -110,6 +110,23 @@ O limitador saiu de `apps.oauth` para o app `portal/apps/throttle` (`limiter.py`
 
 **Ordem no deploy:** a migração `oauth/0004` apaga a tabela antiga de contadores, que o código anterior usa no `/oauth/token`. Não há deploy hoje. Voltar o código depois de migrar exige `migrate oauth 0003` antes (não executado).
 
+## Atualização em 2026-12-27 (Sessão 47: aparelhos conectados e "Desconectar todos")
+A lista de credenciais e o "revogar todas" dos itens 6 e 8 existem em `portal/` (`/devices`), sem migração. **Faltam** o rótulo (item 12), o e-mail de aviso e a revogação por troca ou recuperação de senha, recuperação de conta e desativação (item 8). Decisões do dono:
+- **Desconectar um** revoga só aquela credencial. **Desconectar todos** revoga as não revogadas, gasta os codes pendentes e encerra as outras sessões do portal, mantendo a atual (com chave nova). Pede confirmação e aparece também com a lista vazia.
+- A lista mostra as credenciais não revogadas e usadas há menos de 90 dias, só com "Conectado em" (a última conexão daquele aparelho) e "Último uso" (a última renovação aceita), em horário de São Paulo.
+
+"Desconectar todos" trava a linha da conta (a mesma do consentimento e da troca) e reconfere a sessão depois da trava. Os codes são marcados como usados, não apagados: a troca em voo relê a linha.
+
+**O que isto não faz:**
+- Não corta o token já emitido (até cerca de 2 h 08).
+- Desconectar **um** aparelho não encerra a sessão do portal aberta nele nem gasta um code pendente: contra um computador roubado, só "todos".
+- Não recupera conta tomada: quem tem a senha entra de novo.
+- Clique duplo em "Desconectar todos" pode deslogar quem clicou (lido no Django, não reproduzido).
+- O corte é gravado antes da sessão atual: uma falha no meio desloga também quem clicou.
+- O número no formulário é o sequencial do banco.
+- Formulário com CSRF vencido e falha do banco dão as páginas em inglês do Django.
+- Quem entra a partir de `/devices` cai na página inicial.
+
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
 - **Do relatório 3:** troca de e-mail no "Review profile" do IdP; vincular a conta diferente digitando outro `username` na reautenticação (R1, não medido); anti-lockout da conta criada só pelo IdP; a ação `UPDATE_PASSWORD` pendente depois do registro com `verifyEmail=true`; a força bruta no formulário de vínculo.

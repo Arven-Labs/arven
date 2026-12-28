@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 47 (portal: aparelhos conectados e "Desconectar todos")
+
+A 46 é de outra sessão, que corria em paralelo (imagem do portal, arven#342).
+
+- **Feito (arven#343):** `/devices` lista os aparelhos conectados, desconecta um ou todos. Sem migração nem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 47, com o que ela não faz.
+- **Decisões do dono:** sem rótulo nesta fatia; "todos" encerra as outras sessões e mantém a atual, com confirmação; os textos das telas. Depois da revisão: o botão "Desconectar todos" aparece também com a lista vazia (o plano dizia o contrário).
+- **Rodadas vermelhas, por asserção:** `0f83f83` 26 falharam e 569 passaram (run 52185992811); `212f603` 3 e 598 (run 52198681864); `1d0f72f` 1 e 601 (run 52199802898). Passaram de primeira, e só as mutações os provam: a recusa sem CSRF, o formulário com CSRF, o corte à frente do relógio e o corte gravado durante a espera pela trava. Final `d507aea`: 602 passaram (run 52200010171).
+- **Revisões:** `security-auditor` leu o plano (1 médio, corrigido antes do código) e o diff até o `d507aea` (1 médio na minha própria correção, fechado); `adversarial-reviewer`, o diff até o `d507aea` (nenhum crítico; os importantes fechados). Nada crítico, alto ou médio em aberto.
+- **Mutações:** 20 sobre o `d507aea`, PRs #354 a #378 (fechados), todas derrubaram algum teste. Em 18 caíram exatamente os previstos. Na d13 caiu um a mais (a mesma sessão derrubada, na lista depois de "todos"). A d20 saiu montada ao contrário (botão só com a lista vazia) e caiu no teste da lista cheia; o caso que ela devia provar (botão escondido com a lista vazia) é a rodada vermelha do `212f603`.
+- **Não verificado:** navegador real, Keycloak real, o que o Anchor mostra depois da revogação, clique duplo.
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** e-mail de aviso, rótulo, apagar codes vencidos, TLS com o banco, páginas de erro.
+
 ### 2026-12-27 — Sessão 44 (portal: limite de taxa no começo do login)
 
 Número reservado para esta sessão enquanto a 45 corria em paralelo, e a 45 foi mesclada antes.

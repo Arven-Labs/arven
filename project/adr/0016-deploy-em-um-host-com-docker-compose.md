@@ -38,7 +38,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | "Usar outra conta" troca mesmo de usuário; prazo de login do emissor contra os 15 min do portal | 2 | medição no Keycloak |
 | Limite de taxa em `/login` e `authorize` anônimo | arven#324 (Sessão 44) | testes |
 | Limite de taxa em `/login/callback` e `/` (o #324 não os cobre) | 2, no proxy, ou dispensa do dono com data | rajada recusada |
-| Base de fusos na imagem do portal (`ZoneInfo("America/Sao_Paulo")` no comando de assinatura, P-14) | 1 | o comando carrega na imagem |
+| Base de fusos na imagem do portal (`ZoneInfo("America/Sao_Paulo")` no comando de assinatura, P-14, e em `/devices`: sem ela **o portal inteiro** falha no primeiro pedido, porque as rotas importam a página) | 1 | o comando carrega na imagem e uma página abre |
 | Prazos do banco também no `migrate` (migração longa é cortada); queda de rede sem limite no cliente (`tcp_user_timeout`, `connect_timeout` por endereço) | 2; o `tcp_user_timeout` pode ser dispensado pelo dono, com data | ensaio |
 | Bucket sem versionamento nem Object Lock; chave do gateway que não apaga nem muda política, ciclo de vida ou versionamento | 4 | `DELETE` e mudança de política recusados com a chave real |
 | Trava do purge entre dois contêineres | 3 | o purge espera um `PUT` em voo |
@@ -49,7 +49,8 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | `purge_rate_windows` e `clearsessions` agendados, com alerta; NTP nos hosts | 4 | runbook |
 | Cópia e restauração (abaixo) | 4 | runbook e ensaio de restauração |
 | E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | **sem dono; impede abrir** | código não existe |
-| Lista de credenciais, rótulo e "revogar todas" (ADR 0011, 8 e 12) | **sem dono; impede abrir** | código não existe |
+| Lista de credenciais e "revogar todas" (ADR 0011, 8) | feito na Sessão 47 (`/devices`) | testes |
+| Rótulo do aparelho na lista (ADR 0011, 12) | **sem dono; impede abrir** | código não existe |
 | Trocar ou recuperar a senha, recuperar a conta e desativá-la revogam as credenciais (ADR 0011, 8) | **sem dono; impede abrir** | o portal não recebe esses eventos |
 | Saída para manifest forjado (ADR 0011, 12) | anchor (P44 (k); o anchor#1422, de outra sessão, é só o backend, falta a tela); **impede usuário pagante** | do anchor |
 | Apagar codes vencidos | **sem dono; impede abrir** | não há comando |
@@ -57,7 +58,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Páginas de erro do Django sem os nossos cabeçalhos | **sem dono; impede abrir** | 400, 403, 404 e 500 com `no-store` e os nossos cabeçalhos |
 
 ## Cópia, restauração e exclusão
-- Restaurar o banco do portal **ressuscita credencial e sessão revogadas**: depois de restaurar, revogar credenciais, sessões e codes pendentes (**o comando ainda não existe**; é parte do "revogar todas" sem dono). A restauração também desfaz encerramentos de assinatura e perde as contas criadas depois da cópia, que ganhariam outro `account_id` e perderiam o acesso aos próprios backups: exige reconciliação manual. As cópias dos bancos do portal e do Keycloak andam juntas.
+- Restaurar o banco do portal **ressuscita credencial e sessão revogadas**: depois de restaurar, revogar credenciais, sessões e codes pendentes (**o comando ainda não existe** e não tem dono; o "Desconectar todos" de `/devices` é por conta e não o substitui). A restauração também desfaz encerramentos de assinatura e perde as contas criadas depois da cópia, que ganhariam outro `account_id` e perderiam o acesso aos próprios backups: exige reconciliação manual. As cópias dos bancos do portal e do Keycloak andam juntas.
 - O ledger do gateway guarda cota e tombstones; copiá-lo só consistente (`.backup` ou gateway parado). Depois de restaurar um ledger, repetir o purge das contas excluídas desde a cópia, senão elas voltam a poder gravar.
 - **O bucket não tem cópia** (ADR 0019 do arca, item 10). Perder o armazenamento é perder os backups remotos; o risco fica escrito, e só redundância viva o reduz.
 - `arca-gateway-purge` roda como serviço avulso, com a credencial que apaga fora do gateway e o mesmo volume e caminho do ledger. Trava de arquivo entre contêineres: **não medida**.
