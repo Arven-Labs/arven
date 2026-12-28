@@ -57,7 +57,7 @@ def fetch_json(
         content = bytearray()
         while chunk := response.read1(65536):
             content += chunk
-            if len(content) > max_bytes:
+            if len(content) > MAX_BODY_BYTES:
                 raise FetchError("fetch: body too large")
             if monotonic() - started > DEADLINE_SECONDS:
                 raise FetchError("fetch: answer too slow")
