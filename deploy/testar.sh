@@ -781,7 +781,7 @@ put "cota, com corpo grande" 507 "$a" recusado
 # Destas ele não descarta. O `401` chega assim mesmo; o `403` vira `502` no proxy, porque o
 # gateway fecha com o corpo a caminho. Limite conhecido (ADR 0016): o conserto é no arca.
 put "token de outra chave, com corpo grande" 401 "$alheio" recusado
-put "só leitura, com corpo grande" 502 "$a_ro" recusado
+for n in 1 2 3 4 5; do put "medição P-58 $n: só leitura, com corpo grande" 403 "$a_ro" recusado; done
 
 # Limite de 120 pedidos por conta em 60 s.
 urls=()

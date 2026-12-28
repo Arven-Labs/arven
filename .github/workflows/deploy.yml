@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Arven-Labs/arca
-          ref: 19d5cd67abd39b015f98ccdf19cd69412d83ad36
+          ref: 39e73d33fedf20f44daf5b647e4bda2ce617c663
           path: arca-src
           persist-credentials: false
 
