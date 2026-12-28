@@ -102,7 +102,7 @@ def _deliver(server, notice: IssueNotice, now: datetime) -> int:
     dropped = isinstance(error, SMTPServerDisconnected) or (
         isinstance(error, OSError) and not isinstance(error, SMTPException)
     )
-    definitive = invalid or (code is not None and code >= 500)
+    definitive = invalid or (code is not None and code >= 400)
     # `attempted_at` é o de antes desta tentativa.
     old = notice.attempted_at is not None and now - notice.created_at >= GIVE_UP_AFTER
     if old and (definitive or dropped):
