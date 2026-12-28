@@ -1,13 +1,10 @@
-"""Esqueleto: a entrada de hoje, com outro nome."""
+"""Entrada do processo do login: não carrega a chave de assinatura."""
 
 import os
 
 from django.core.wsgi import get_wsgi_application
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings_login")
+# Atribuído, e não `setdefault`: a variável do ambiente não pode devolver as rotas do token.
+os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings_login"
 
 application = get_wsgi_application()
-
-from apps.entitlements.keys import get_issuer  # noqa: E402 - depois do `django.setup()`
-
-get_issuer()

@@ -24,5 +24,6 @@ COPY config config
 COPY manage.py gunicorn.conf.py ./
 USER 10001:10001
 EXPOSE 8000
-# Em lista, o servidor é o processo 1 e recebe o sinal de parada.
-CMD ["gunicorn", "--config", "gunicorn.conf.py", "config.wsgi"]
+# Em lista, o servidor é o processo 1 e recebe o sinal de parada. O padrão é o processo do login;
+# o do token troca a entrada para `config.wsgi_token`.
+CMD ["gunicorn", "--config", "gunicorn.conf.py", "config.wsgi_login"]
