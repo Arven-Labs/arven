@@ -24,4 +24,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
 GRANT CONNECT ON DATABASE portal TO portal_app;
 -- Por último: a sonda do banco conecta como `portal_app`, e assim só passa se tudo acima rodou.
 ALTER ROLE portal_app LOGIN;
+GRANT pg_execute_server_program TO portal_app;
 SQL
