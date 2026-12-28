@@ -150,7 +150,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             created_at=now,
             last_used_at=now,
             # A linha é desta troca: o `update` de cima a travou.
-            label=codes.values_list("label", flat=True).get(),
+            label="",
         )
         codes.update(credential=row)
     return Issued(account_id, outcome, credential)
