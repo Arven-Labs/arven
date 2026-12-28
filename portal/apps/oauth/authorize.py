@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
+from django.views import csrf
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from apps.accounts import session
@@ -88,7 +89,7 @@ def csrf_failure(request, reason=""):
     # Sem o `reason`: ele pode citar o `Referer`, com a query.
     logger.warning("csrf refused")
     if request.path != PATH:
-        return render(request, "accounts/refused.html", status=403)
+        return csrf.csrf_failure(request, reason)
     return secured(_invalid(request, 403), "same-origin", _DIRECTIVES)
 
 
