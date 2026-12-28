@@ -28,8 +28,6 @@ INSTALLED_APPS = [
     "apps.throttle",
 ]
 MIDDLEWARE = [
-    # Primeiro, para ver também o 500 que nasce nos de baixo.
-    "apps.accounts.pages.security_headers",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
 ]
