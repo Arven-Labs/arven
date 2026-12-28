@@ -89,7 +89,7 @@ def csrf_failure(request, reason=""):
     logger.warning("csrf refused")
     if request.path != PATH:
         return render(request, "accounts/refused.html", status=403)
-    return secured(_invalid(request, 403), "same-origin", _DIRECTIVES)
+    return secured(_invalid(request, 403), "same-origin")
 
 
 @sensitive_variables()
