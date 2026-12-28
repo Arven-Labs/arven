@@ -72,7 +72,7 @@ def _drops_logins(operation, tail: list[str], event: dict) -> bool:
     if operation == "ACTION" and tail == ["reset-password"]:
         return True
     if operation == "ACTION" and len(tail) == 2 and tail[0] == "credentials":
-        return bool(UUID.fullmatch(tail[1])) and _credential_type(event) == "password"
+        return bool(UUID.fullmatch(tail[1])) and _credential_type(event) != ""
     if tail:
         return False
     if operation == "UPDATE":
