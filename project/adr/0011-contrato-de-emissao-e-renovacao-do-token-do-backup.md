@@ -175,6 +175,32 @@ Decisões do dono:
 - O comando sai com sucesso quando o que falhou ainda espera os 10 min: olhar a idade da linha mais antiga, e não só o código de saída.
 - Quem trocou o e-mail da conta no emissor recebe o aviso no lugar do dono.
 
+## Atualização em 2026-12-28 (Sessão 56: revogação por evento do emissor)
+
+A parte do item 8 que faltava existe em `portal/`: o `manage.py revoke_on_account_events`, com `config.settings_events` (`ARVEN_PORTAL_KEYCLOAK_ADMIN_URL`, `_EVENTS_CLIENT_ID`, `_EVENTS_CLIENT_SECRET`), pergunta ao Keycloak pelos eventos das contas e corta o que veio de um login anterior a cada um. Só este comando recebe o segredo do leitor, e ele não recebe a chave de assinatura.
+
+Decisões do dono:
+- **O portal pergunta**, a cada 1 minuto, e o realm guarda os eventos por **7 dias**.
+- **Só o login anterior ao evento cai.** O que decide é o `auth_time` do emissor contra a hora do evento, cortada ao segundo; no mesmo segundo, o login fica.
+- **Bloqueio por tentativas e troca do segundo fator não desconectam.**
+- **O login parado fica escrito como limite** (abaixo).
+
+Desconectam: troca ou redefinição de senha pela pessoa; redefinição, remoção da senha, desativação e exclusão pelo admin; exclusão da conta pela pessoa. Cai o computador, a sessão do portal e o code ainda não trocado. Três colunas opcionais: `Account.logins_valid_after` e `authenticated_at` no code e na credencial (linha antiga vale a criação).
+
+**Nada é desconectado até o realm guardar os eventos e o comando ser agendado** (fatias 2c e 4 do deploy, ADR 0016). No Keycloak 26.8.3, o fluxo foi conferido com o código da branch antes das correções da revisão; a versão final só foi testada contra um Keycloak de mentira.
+
+**Limites:**
+- **Login começado com a senha antiga e terminado depois do reset passa.** O `auth_time` é a hora em que o emissor **conclui** o login: quem digitou a senha antiga, parou numa tela do emissor e terminou depois conecta. Medido também com reset e logout feitos pelo admin; "sair das outras sessões" na troca feita pela própria pessoa bloqueia.
+- O corte tem folga de 1 segundo, que dá para mirar entrando a cada segundo.
+- Portal parado por mais de 7 dias perde os resets desse intervalo, **sem erro**. Pede alerta na fatia 4.
+- O prazo de guarda dos eventos de **admin** (`adminEventsExpiration`) não é conferido pelo comando: entra na checagem do realm (2c).
+- Um evento ilegível faz o comando sair com erro a cada execução até sair da guarda (7 dias); antes disso, só some se o operador apagar os eventos no Keycloak, o que apaga também os que ainda não foram lidos. O alerta não pode depender só do código de saída.
+- A execução pode passar de 1 minuto (o token e um pedido em curso somam-se aos 45 s); duas ao mesmo tempo não recuam o corte, mas o agendador não deve empilhá-las (fatia 4).
+- Passkey ou conta Google vinculada durante a invasão sobrevive ao reset (item para o realm, 2c).
+- Conta já desativada pelo bloqueio permanente não gera evento quando o admin a desativa: usar "redefinir a senha".
+- Quem só entra pelo Google, e a senha posta no "salvar usuário" do admin, não aparecem.
+- O comando usa as configurações do login e por isso recebe o segredo do cliente OIDC, sem usá-lo.
+
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
 - **Do relatório 3:** troca de e-mail no "Review profile" do IdP; vincular a conta diferente digitando outro `username` na reautenticação (R1, não medido); anti-lockout da conta criada só pelo IdP; a ação `UPDATE_PASSWORD` pendente depois do registro com `verifyEmail=true`; a força bruta no formulário de vínculo.

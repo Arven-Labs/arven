@@ -219,7 +219,14 @@ def test_disconnecting_all_revokes_every_credential_of_the_account_only(client, 
     other = Account.objects.create()
     subscribe(other)
     device(other, 3)
-    issue_code(other.id, timezone.now().timestamp(), DEVICE, CHALLENGE, REDIRECT)
+    issue_code(
+        other.id,
+        timezone.now().timestamp(),
+        DEVICE,
+        CHALLENGE,
+        REDIRECT,
+        authenticated_at=timezone.now(),
+    )
 
     goes_to(send(client, ALL), LIST)
 
@@ -279,8 +286,8 @@ def test_signing_out_during_disconnect_all_is_not_undone(client, provider, monke
     signed(client, provider)
     cut = devices.disconnect_all
 
-    def cut_then_sign_out(account_id, signed_at):
-        dropped = cut(account_id, signed_at)
+    def cut_then_sign_out(account_id, signed_at, **kwargs):
+        dropped = cut(account_id, signed_at, **kwargs)
         # "Sair" em outra aba, enquanto este pedido ainda está em andamento.
         Session.objects.all().delete()
         return dropped
@@ -320,7 +327,9 @@ def test_a_cut_made_while_waiting_for_the_account_stops_this_one():
 
     def run():
         try:
-            outcomes.append(devices.disconnect_all(owner.id, signed_at))
+            outcomes.append(
+                devices.disconnect_all(owner.id, signed_at, authenticated_at=timezone.now())
+            )
         finally:
             connection.close()
 
@@ -406,7 +415,9 @@ def test_the_cut_never_moves_back():
     later = timezone.now() + timedelta(hours=1)
     Account.objects.filter(pk=owner.pk).update(sessions_valid_after=later)
 
-    dropped = devices.disconnect_all(owner.id, later.timestamp() + 1)
+    dropped = devices.disconnect_all(
+        owner.id, later.timestamp() + 1, authenticated_at=timezone.now()
+    )
 
     assert dropped == later
     assert Account.objects.get(pk=owner.pk).sessions_valid_after == later
@@ -426,7 +437,9 @@ def test_disconnect_all_waits_for_an_exchange_in_flight_and_catches_it():
 
     def run():
         try:
-            devices.disconnect_all(owner.id, signed_at, clock=clock)
+            devices.disconnect_all(
+                owner.id, signed_at, clock=clock, authenticated_at=timezone.now()
+            )
         except Exception as error:  # noqa: BLE001 - a falha vai para a asserção
             failures.append(repr(error))
         finally:
@@ -437,7 +450,9 @@ def test_disconnect_all_waits_for_an_exchange_in_flight_and_catches_it():
         # O que uma troca e um consentimento em voo gravam, ainda sem `commit`.
         Account.objects.select_for_update(no_key=True).get(pk=owner.pk)
         row = device(owner, 1)
-        code = issue_code(owner.id, signed_at, DEVICE, CHALLENGE, REDIRECT)
+        code = issue_code(
+            owner.id, signed_at, DEVICE, CHALLENGE, REDIRECT, authenticated_at=timezone.now()
+        )
         thread.start()
         blocked = _wait_for_blocked(1, 3)
         released.set()

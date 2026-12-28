@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from django.db import models
 from django.utils import timezone
@@ -15,11 +16,19 @@ class Account(models.Model):
     # Só para mostrar e avisar: nunca para achar ou vincular uma conta (ADR 0003).
     # O padrão no banco deixa o código de antes desta coluna seguir criando contas.
     email = models.CharField(max_length=254, blank=True, default="", db_default="")
+    # A senha mudou ou a conta caiu neste segundo (ADR 0011, item 8): login anterior não vale.
+    # Separado de `sessions_valid_after`, que a sessão sobrevivente a um corte renova.
+    logins_valid_after = models.DateTimeField(null=True, blank=True)
 
     def sessions_dropped(self, signed_at: float) -> bool:
         """A sessão aberta em `signed_at` foi derrubada."""
         dropped = self.sessions_valid_after
         return dropped is not None and signed_at <= dropped.timestamp()
+
+    def login_dropped(self, authenticated_at: datetime) -> bool:
+        """O login terminou no emissor antes do corte, então não vale. No mesmo segundo, vale."""
+        cut = self.logins_valid_after
+        return cut is not None and authenticated_at < cut
 
 
 class Identity(models.Model):

@@ -52,6 +52,9 @@ class Person:
     email: str
     # Motivo fixo de `email` estar vazio, para o log.
     email_refused: str
+    # Quando o emissor concluiu o login (`auth_time`), e não quando a volta chegou. Não é a hora em
+    # que a senha foi digitada: um login parado numa tela do emissor ganha a hora em que termina.
+    authenticated_at: float
 
 
 def discover(issuer: str) -> Provider:
@@ -165,7 +168,8 @@ def person_of(
     )
     subject = claims.get("sub")
     require("sub", isinstance(subject, str) and SUBJECT.fullmatch(subject))
-    return Person(subject, *_email(claims))
+    email, email_refused = _email(claims)
+    return Person(subject, email, email_refused, auth_time)
 
 
 def _email(claims: dict) -> tuple[str, str]:

@@ -80,16 +80,19 @@ def issue_code(
     code_challenge: str,
     redirect_uri: str,
     label: str = "",
+    *,
+    authenticated_at: datetime,
 ) -> str | Denied:
     """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão, ou o do
-    corte a que ela sobreviveu.
+    corte a que ela sobreviveu; `authenticated_at` é a hora do login no emissor, que nenhum corte
+    renova.
 
     O prazo não é passado: `created_at` fica no padrão do modelo.
     """
     with transaction.atomic():
         # A mesma trava da troca: quem derrubar as sessões e os codes da conta espera por aqui.
         account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
-        if account.sessions_dropped(signed_at):
+        if account.sessions_dropped(signed_at) or account.login_dropped(authenticated_at):
             return Denied.INVALID
         outcome = may_connect(account_id, device_id, timezone.now())
         if isinstance(outcome, Denied):
@@ -101,6 +104,7 @@ def issue_code(
             code_challenge=code_challenge,
             redirect_uri=redirect_uri,
             label=label,
+            authenticated_at=authenticated_at,
         )
     return code
 
@@ -135,6 +139,12 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             )
             return Denied.INVALID
 
+        # A linha é desta troca: o `update` de cima a travou.
+        label, typed, issued_at = codes.values_list("label", "authenticated_at", "created_at").get()
+        # Code de antes da coluna não diz quando o login foi feito: vale a hora dele.
+        typed = typed or issued_at
+        if account.login_dropped(typed):
+            return Denied.INVALID
         # Sem e-mail não há a quem avisar (ADR 0011, item 8). O consentimento já o exigiu; outro
         # login pode tê-lo apagado desde então.
         if not account.email:
@@ -154,8 +164,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             token_hash=hash_token(credential),
             created_at=now,
             last_used_at=now,
-            # A linha é desta troca: o `update` de cima a travou.
-            label=codes.values_list("label", flat=True).get(),
+            label=label,
+            authenticated_at=typed,
         )
         codes.update(credential=row)
         # Na mesma transação: não há credencial sem aviso na fila. O envio é do `send_notices`.

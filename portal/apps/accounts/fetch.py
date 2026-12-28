@@ -28,8 +28,16 @@ def connect(host: str, port: int | None) -> http.client.HTTPConnection:
     )
 
 
-def fetch_json(url: str, *, body: str | None = None, headers: dict | None = None) -> dict:
-    """GET, ou POST se houver `body`. Só devolve um objeto JSON de uma resposta 200."""
+def fetch_json(
+    url: str,
+    *,
+    body: str | None = None,
+    headers: dict | None = None,
+    expect: type = dict,
+    max_bytes: int = MAX_BODY_BYTES,
+) -> dict | list:
+    """GET, ou POST se houver `body`. Só devolve um objeto JSON (ou a lista, se `expect=list`) de
+    uma resposta 200."""
     parts = urlsplit(url)
     path = parts.path or "/"
     if parts.query:
@@ -49,7 +57,7 @@ def fetch_json(url: str, *, body: str | None = None, headers: dict | None = None
         content = bytearray()
         while chunk := response.read1(65536):
             content += chunk
-            if len(content) > MAX_BODY_BYTES:
+            if len(content) > max_bytes:
                 raise FetchError("fetch: body too large")
             if monotonic() - started > DEADLINE_SECONDS:
                 raise FetchError("fetch: answer too slow")
@@ -63,6 +71,6 @@ def fetch_json(url: str, *, body: str | None = None, headers: dict | None = None
         document = json.loads(bytes(content))
     except (ValueError, RecursionError) as error:
         raise FetchError("fetch: not a JSON object") from error
-    if not isinstance(document, dict):
+    if not isinstance(document, expect):
         raise FetchError("fetch: not a JSON object")
     return document
