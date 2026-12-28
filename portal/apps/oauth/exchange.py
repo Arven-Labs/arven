@@ -24,7 +24,7 @@ from apps.oauth.renewal import IDLE_LIMIT, hash_token
 CODE_LIFETIME = timedelta(seconds=60)
 # Depois de usado, o code ainda serve para o reuso revogar a credencial que emitiu (item 4). Essa
 # detecção dura o que a linha durar.
-CODE_RETENTION = timedelta(hours=24)
+CODE_RETENTION = timedelta(seconds=24)
 MAX_DEVICES = 5
 
 
