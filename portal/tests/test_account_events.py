@@ -785,6 +785,37 @@ def test_repeated_events_of_one_person_cut_once(keycloak, event_time, monkeypatc
     assert cuts == [second(event_time)]
 
 
+def test_repeated_events_of_someone_not_in_the_portal_are_looked_up_once(
+    keycloak, event_time, django_assert_num_queries
+):
+    stranger = str(uuid.uuid4())
+    keycloak.events += [
+        password_change(stranger, event_time - timedelta(minutes=minutes)) for minutes in range(3)
+    ]
+
+    with django_assert_num_queries(1):
+        assert "1 pessoas sem conta" in run()
+
+
+def test_an_account_that_failed_is_not_tried_again_in_the_same_run(
+    keycloak, event_time, monkeypatch
+):
+    _, subject = person()
+    keycloak.events += [
+        password_change(subject, event_time - timedelta(minutes=minutes)) for minutes in range(3)
+    ]
+    tries = []
+
+    def fail(account_id, *args):
+        tries.append(account_id)
+        raise OperationalError
+
+    monkeypatch.setattr(devices, "revoke_older_logins", fail)
+
+    assert "banco" in failed_run()
+    assert len(tries) == 1
+
+
 def test_a_newer_event_still_cuts_after_an_older_one(keycloak, event_time, monkeypatch):
     cuts = count_cuts(monkeypatch)
     account, subject = person()
@@ -865,9 +896,11 @@ def test_a_credential_already_revoked_keeps_its_date(keycloak, event_time):
 
 
 def test_the_same_subject_at_another_issuer_is_another_person(keycloak, event_time):
-    account, subject = person()
+    subject = str(uuid.uuid4())
+    # A do outro emissor nasce primeiro: sem o filtro pelo emissor, é ela que a consulta acharia.
     other = Account.objects.create()
     Identity.objects.create(account=other, issuer="https://outro.invalid", subject=subject)
+    account, _ = person(subject)
     mine = device(account, event_time - timedelta(hours=1))
     theirs = device(other, event_time - timedelta(hours=1))
     keycloak.events.append(password_change(subject, event_time))
@@ -915,6 +948,33 @@ def test_the_cut_waits_for_an_exchange_in_flight_and_catches_it():
     assert revoked(row) == [True]
     code.refresh_from_db()
     assert code.used_at is not None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_late_older_cut_does_not_move_a_newer_one_back():
+    account = Account.objects.create()
+    newer = second(timezone.now())
+    older = newer - timedelta(hours=1)
+    outcomes = []
+
+    def run_older_cut():
+        try:
+            outcomes.append(devices.revoke_older_logins(account.pk, older, timezone.now()))
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=run_older_cut)
+    # Outra execução, que passou de um minuto, grava o corte mais novo e ainda não fez o `commit`.
+    with transaction.atomic():
+        Account.objects.select_for_update(no_key=True).get(pk=account.pk)
+        Account.objects.filter(pk=account.pk).update(logins_valid_after=newer)
+        thread.start()
+        blocked = _wait_for_blocked(1, 3)
+    thread.join(15)
+
+    account.refresh_from_db()
+    assert blocked and outcomes == [0], outcomes
+    assert account.logins_valid_after == newer
 
 
 @pytest.mark.django_db(transaction=True)

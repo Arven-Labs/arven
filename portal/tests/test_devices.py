@@ -286,8 +286,8 @@ def test_signing_out_during_disconnect_all_is_not_undone(client, provider, monke
     signed(client, provider)
     cut = devices.disconnect_all
 
-    def cut_then_sign_out(account_id, signed_at):
-        dropped = cut(account_id, signed_at)
+    def cut_then_sign_out(account_id, signed_at, **kwargs):
+        dropped = cut(account_id, signed_at, **kwargs)
         # "Sair" em outra aba, enquanto este pedido ainda está em andamento.
         Session.objects.all().delete()
         return dropped
