@@ -2,6 +2,21 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 51 (deploy, fatia 2b: Compose com proxy, portal e banco)
+
+- **Feito (arven#426):** pasta `deploy/` com o Compose (`nginx`, os dois processos do portal, `migrate`, PostgreSQL), o gerador de segredos e o teste do conjunto, e o workflow `Deploy`. Sem mudança no Python do portal. **Nada foi publicado.**
+- **Decisões do dono:** um papel de banco que migra e outro que só usa dados; limite no proxy em `/`, `/login/callback` e `/oauth/revoke`, por IP, 60/min com rajada de 30.
+- **Fora do plano:** a imagem é `nginx/nginx-unprivileged` (o plano dizia `nginxinc/`, o endereço antigo); `resolver_timeout 5s` (sem ele o proxy esperava 30 s depois de um erro de DNS, achado pelo CI no run 52217169134); `//oauth/token` responde 404 do Django, e não o JSON; o teste sobe num projeto próprio, `arven-teste`, para o `down -v` não apagar o volume real; a chave se chama `chave.pem`.
+- **Rodada vermelha, sobre um esqueleto ingênuo:** 64 falhas (run 52216557007), depois de corrigir dois defeitos do teste vistos na primeira (run 52215727843). **O teste mudou depois dela:** a versão final não teve rodada vermelha medida; a prova das asserções novas são as mutações.
+- **Revisões:** `arquiteto`, `security-auditor` e `adversarial-reviewer` leram o plano e o diff. Nada crítico ou alto. Corrigidos antes das mutações: a chave sem extensão passava pelo `.gitignore` e pelo `guard`; o teste deixava passar troca de taxa, segredo no serviço errado e o padrão da porta; a sonda do banco passava com o `papeis.sh` pela metade.
+- **CI no `fdc3480`:** `guard`, `deploy` (run 52219542193), `portal` e `portal-image` verdes.
+- **Mutações:** 34 sobre o `fdc3480`, PRs #436 a #475 (fechados). Todas caíram no `Deploy`, pelas falhas previstas; a do método no lugar de `$request` e a do `error_log` derrubaram também outras checagens de log. Nenhuma sobreviveu.
+- **Não aplicado, do auditor:** o teste procura nos logs o endereço do gateway e o dos dois clientes, não qualquer IPv4, e não os relê depois da recriação e da parada.
+- **Sobrevivem, sem asserção:** `init`, `stop_grace_period`, `GRANT ... ON SEQUENCES` (provável equivalente, não medido), a sonda do banco com `pg_isready` e um `papeis.sh` que falhe no meio.
+- **Não verificado:** o login completo (falta o Keycloak); o IP real atrás do Docker; certificado público; host real; atualização com dados; carga; o Dependabot no ecossistema `docker-compose`.
+- **Próximo (fonte: P-15):** a fatia 2c, Keycloak.
+- **Produto da vez (anchor):** pré-requisito do deploy; nada foi publicado.
+
 ### 2026-12-28 — Sessão 50 (portal: nome do aparelho na conexão e na lista)
 
 - **Feito (arven#409):** nome opcional digitado na tela de consentimento, guardado no `code`, copiado para a credencial e mostrado em `/devices`. Migração `oauth/0005` (duas colunas, com padrão no banco); sem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 50.
