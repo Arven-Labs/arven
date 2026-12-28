@@ -51,5 +51,5 @@ def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) 
         )
         # Um relógio que recuou não devolve sessões já derrubadas.
         dropped = max(now, account.sessions_valid_after or now)
-        Account.objects.filter(pk=account_id).update(sessions_valid_after=dropped)
+        Account.objects.all().update(sessions_valid_after=dropped)
     return dropped
