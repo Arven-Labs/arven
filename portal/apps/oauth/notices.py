@@ -105,7 +105,7 @@ def _deliver(server, notice: IssueNotice, now: datetime) -> int:
     definitive = invalid or (code is not None and code >= 500)
     # `attempted_at` é o de antes desta tentativa.
     old = notice.attempted_at is not None and now - notice.created_at >= GIVE_UP_AFTER
-    if old and (definitive or dropped):
+    if old and (definitive or dropped and code):
         row.delete()
         logger.error("notice %s from %s given up", notice.pk, notice.created_at.isoformat())
     if not invalid and code in (None, CLOSING):
