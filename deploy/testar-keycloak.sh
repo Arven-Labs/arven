@@ -104,9 +104,10 @@ keycloak_tests() {
         grep -Eq "\"error\":\"($error)\"" "$WORK/body" || fail "$name: erro inesperado: $(head -c 200 "$WORK/body")"
         grep -q 'access_token' "$WORK/body" && fail "$name: entregou um token"
     }
-    local code=(-d grant_type=authorization_code -d code=falso -d "redirect_uri=$CALLBACK" -d "code_verifier=$VERIFIER")
-    token "code falso, segredo certo" 400 invalid_grant -u "portal:$secret" "${code[@]}"
-    token "code falso, segredo errado" 401 'unauthorized_client|invalid_client' -u "portal:errado" "${code[@]}"
+    # `code` é o status que o `kc` grava: o nome aqui é outro.
+    local grant=(-d grant_type=authorization_code -d code=falso -d "redirect_uri=$CALLBACK" -d "code_verifier=$VERIFIER")
+    token "code falso, segredo certo" 400 invalid_grant -u "portal:$secret" "${grant[@]}"
+    token "code falso, segredo errado" 401 'unauthorized_client|invalid_client' -u "portal:errado" "${grant[@]}"
     token "portal: senha direta" '400|401' 'unauthorized_client|invalid_client' -u "portal:$secret" \
         -d grant_type=password -d username=a@exemplo.invalid -d password=b
     token "portal: client_credentials" '400|401' 'unauthorized_client|invalid_client' -u "portal:$secret" \
