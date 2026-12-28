@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 54 (portal: e-mail de aviso a cada computador conectado)
+
+- **Feito (arven#432):** a troca do `code` grava o aviso na mesma transação da credencial, e `manage.py send_notices` envia por SMTP com STARTTLS, com configuração própria (`config.settings_notices`). Migração `oauth/0006`; sem dependência nova. Contrato e limites no [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md). **Nada é enviado até o comando ser agendado.**
+- **Decisões do dono:** fila e comando; o nome do aparelho não vai; remetente "Arven"; o texto manda trocar a senha e depois "Desconectar todos"; tentar até 24 h; só apagar sem enviar por recusa definitiva ou queda no envio; sem servidor, parar e não apagar; conta sem e-mail não recebe credencial.
+- **Fora da decisão, reversível:** apagar também exige uma tentativa anterior.
+- **Rodada vermelha:** 22 falharam e 672 passaram (run 52219733570, `584703b`). **Só a primeira versão dos testes teve rodada vermelha;** os testes que entraram com as correções das revisões são provados pelas mutações.
+- **Revisões:** `arquiteto` no plano; `security-auditor` e `adversarial-reviewer` no diff e em quatro deltas. No `051a916`, os dois sem mudança de código de produção a pedir.
+- **CI no `051a916`:** 774 testes passaram (run 52308560887).
+- **Mutações:** 31 sobre o `051a916`, PRs #480 a #511 (fechados). Uma (#486) parou no lint e foi refeita (#511). As 31 válidas caíram nos testes previstos.
+- **Não verificado:** um servidor SMTP real, TLS, entrega e spam, o agendamento, duas execuções ao mesmo tempo num PostgreSQL real.
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** revogar as credenciais ao trocar ou recuperar a senha e ao desativar a conta (não li o caminho); limite por conta nas conexões; agendar o envio na fatia 4.
+- **Produto da vez (anchor):** um impedimento a menos para o portal abrir; nada foi publicado.
+
 ### 2026-12-28 — Sessão 53 (registro: TLS entre portal e banco dispensado)
 
 - **Decisão do dono:** dispensado o TLS entre o portal e o PostgreSQL, só enquanto o banco for um contêiner no mesmo host, nas redes `internal` do `deploy/compose.yml`. Se o banco sair da máquina ou dessas redes, o bloqueio volta. Atualizados o [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md) e o P-13.

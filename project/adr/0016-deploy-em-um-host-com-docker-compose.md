@@ -58,11 +58,13 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Proxy sem limite de conexões nem prazo curto para cabeçalho e corpo: um cliente só pode ocupar as 512 conexões (lido na fonte, **não medido**) | 4 (o limite por IP pede o IP real); **impede abrir** | um cliente lento não derruba os outros |
 | `purge_rate_windows`, `purge_authorization_codes` e `clearsessions` agendados, com alerta; NTP nos hosts | 4 | runbook |
 | Cópia e restauração (abaixo) | 4 | runbook e ensaio de restauração |
-| E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | **sem dono; impede abrir** | código não existe |
+| E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | código feito na Sessão 54 (`send_notices`); **nada sai até a linha de baixo** | testes, sem SMTP real |
+| `send_notices` agendado, com `config.settings_notices`, a senha do SMTP só nele e uma rede de saída; um e-mail real de teste **antes** de agendar; alerta pelo código de saída e pela idade do aviso mais antigo; `oauth_issuenotice` na rotina de exclusão de conta | 4; **impede abrir** | e-mail real recebido |
+| Limite por conta nas conexões: reconectar o mesmo aparelho enfileira um aviso a cada vez, e a fila é uma só (hoje só há o limite por IP) | **sem dono; impede abrir** | teste |
 | Lista de credenciais e "revogar todas" (ADR 0011, 8) | feito na Sessão 47 (`/devices`) | testes |
 | Rótulo do aparelho na lista (ADR 0011, 12) | feito na Sessão 50 (digitado ao conectar) | testes; não medido em navegador real |
 | Trocar ou recuperar a senha, recuperar a conta e desativá-la revogam as credenciais (ADR 0011, 8) | **sem dono; impede abrir** | o portal não recebe esses eventos |
-| Saída para manifest forjado (ADR 0011, 12) | anchor (P44 (k); o anchor#1422, de outra sessão, é só o backend, falta a tela); **impede usuário pagante** | do anchor |
+| Saída para manifest forjado (ADR 0011, 12) | backend (anchor#1422) e tela (anchor#1439) mesclados; os restos (k2) a (k9) estão no P44 do anchor; **impede usuário pagante** enquanto não for visto com um arquivo forjado real | do anchor |
 | Apagar codes vencidos | comando feito na Sessão 49 (`purge_authorization_codes`); falta agendar (fatia 4) | testes e runbook |
 | TLS entre portal e banco (`sslmode`) | **dispensado pelo dono em 2026-12-28**, só enquanto o banco for um contêiner no mesmo host, nas redes `internal` do `deploy/compose.yml`: o tráfego não sai da máquina, e quem tem root nela já lê o banco. Banco em outra máquina ou publicado fora dessas redes reabre o bloqueio | nada a provar; `sslmode` segue não definido |
 | Páginas de erro do Django sem os nossos cabeçalhos | feito na Sessão 51 (um middleware, o primeiro da lista); os 400 do `gunicorn` (pedido que o Django nem chega a ler) e as páginas de erro do proxy seguem sem eles | testes (400, 403, 404 e 500) |
