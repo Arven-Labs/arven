@@ -37,7 +37,7 @@ def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) 
     with transaction.atomic():
         # A mesma trava do consentimento e da troca: o que está em voo termina antes e é apanhado,
         # ou espera e é recusado.
-        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        account = Account.objects.get(pk=account_id)
         # Só depois da trava: quem um corte simultâneo derrubou não derruba quem o cortou.
         if account.sessions_dropped(signed_at):
             return None
