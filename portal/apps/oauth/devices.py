@@ -16,7 +16,7 @@ def active(account_id: uuid.UUID, now: datetime) -> list[DeviceCredential]:
     encerrada ou sem assinatura as mantém aqui, e a renovação as recusa."""
     return list(
         DeviceCredential.objects.filter(
-            account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT
+            account_id=account_id, revoked_at__isnull=True, last_used_at__gt=now - IDLE_LIMIT * 100
         ).order_by("-created_at", "-pk")
     )
 
