@@ -72,9 +72,6 @@ def revoke_older_logins(account_id: uuid.UUID, cutoff: datetime, now: datetime) 
         older = Q(authenticated_at__lt=cutoff) | Q(
             authenticated_at__isnull=True, created_at__lt=cutoff
         )
-        AuthorizationCode.objects.filter(older, account_id=account_id, used_at__isnull=True).update(
-            used_at=now
-        )
         return DeviceCredential.objects.filter(
             older, account_id=account_id, revoked_at__isnull=True
         ).update(revoked_at=now)
