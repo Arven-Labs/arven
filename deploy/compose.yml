@@ -1,7 +1,7 @@
-# O conjunto que roda num host: proxy, os dois processos do portal, o banco e o gateway do backup
-# (ADR 0016). Variáveis: ARVEN_PORTAL_IMAGE (a imagem do portal), ARCA_GATEWAY_IMAGE (a do
-# gateway), ARVEN_SECRETS (a pasta que o preparar.sh gerou) e ARVEN_HTTPS_ADDRESS (onde publicar a
-# 443). Ver README.md.
+# O conjunto que roda num host: proxy, os dois processos do portal, o banco, o gateway do backup e o
+# Keycloak (ADR 0016). Variáveis: ARVEN_PORTAL_IMAGE (a imagem do portal), ARCA_GATEWAY_IMAGE (a do
+# gateway), ARVEN_KEYCLOAK_IMAGE (a de `keycloak/`), ARVEN_SECRETS (a pasta que o preparar.sh gerou)
+# e ARVEN_HTTPS_ADDRESS (onde publicar a 443). Ver README.md.
 # O nome do projeto é o do volume do banco: mudá-lo cria um banco vazio.
 name: arven
 
@@ -55,7 +55,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres/papeis.sh:/docker-entrypoint-initdb.d/10-papeis.sh:ro
-    networks: [db-login, db-token]
+    networks: [db-login, db-token, db-keycloak]
     healthcheck:
       # Também confere o papeis.sh, cuja última linha libera esta conexão: se ele falhar no meio, o
       # reinício o pula.
@@ -174,7 +174,61 @@ services:
       # Fixo: é o único endereço de quem o gateway aceita o `X-Forwarded-For`.
       backup:
         ipv4_address: 172.30.255.2
+      # Fixo: é o único endereço de quem o Keycloak aceita o `X-Forwarded-*`.
+      auth:
+        ipv4_address: 172.30.254.2
     depends_on: [portal-login, portal-token]
+
+  # O emissor (`auth.arvenhub.com`). Uma instância só, sem porta publicada. O primeiro administrador
+  # e a conferência do realm estão no README.md.
+  keycloak:
+    <<: [*common, *hardened]
+    image: ${ARVEN_KEYCLOAK_IMAGE:?}
+    restart: unless-stopped
+    stop_grace_period: 35s
+    # Sem limite, a JVM dimensiona o heap pela memória do host.
+    mem_limit: 2g
+    # Só estas pastas são escritas; `data/import` e a lista de senhas vêm da imagem e da montagem.
+    tmpfs:
+      - /tmp
+      - /opt/keycloak/data/tmp:uid=1000
+      - /opt/keycloak/data/transaction-logs:uid=1000
+    env_file: ${ARVEN_SECRETS:?}/keycloak.env
+    environment:
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      # O padrão, 100, é todo o `max_connections` do PostgreSQL, que o portal também usa.
+      KC_DB_POOL_MAX_SIZE: "20"
+      KC_HOSTNAME: https://auth.arvenhub.com
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 172.30.254.2
+      # Deixa memória do limite para o `kcadm`, uma segunda JVM.
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=50
+    entrypoint: ["/bin/bash", "/opt/arven/iniciar.sh"]
+    command: ["start", "--optimized", "--import-realm"]
+    volumes:
+      # O import só acontece com o realm ausente: mudar o arquivo depois não muda o realm.
+      - ./keycloak/arven-realm.json:/opt/keycloak/data/import/arven-realm.json:ro
+      - ./keycloak/iniciar.sh:/opt/arven/iniciar.sh:ro
+    networks: [auth, db-keycloak, saida-keycloak]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # A imagem não tem `curl`.
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3
+          read -r _ code _ <&3
+          [ "$$code" = 200 ]
+      interval: 30s
+      start_period: 180s
+      start_interval: 3s
 
   # O `arca-gateway` (ADR 0019 do arca). Uma instância só: o ledger e as travas são locais. A imagem
   # não tem shell, por isso não há `healthcheck`, e para com `SIGKILL`.
@@ -225,6 +279,17 @@ networks:
     internal: true
   db-token:
     internal: true
+  db-keycloak:
+    internal: true
+  # Só o proxy e o Keycloak.
+  auth:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.254.0/28
+          ip_range: 172.30.254.8/29
+  # A saída do Keycloak: o SMTP e, depois, o Google.
+  saida-keycloak: {}
 
 volumes:
   pgdata: {}

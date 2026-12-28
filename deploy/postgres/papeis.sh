@@ -1,5 +1,5 @@
 #!/bin/sh
-# Os papéis do banco do portal (ADR 0016). O PostgreSQL só roda isto com o volume vazio: num banco
+# Os papéis do banco do portal e do Keycloak (ADR 0016). O PostgreSQL só roda isto com o volume vazio: num banco
 # que já existe, mudança aqui é `psql` à mão.
 #
 # `portal_owner` migra o esquema; `portal_app`, que os dois processos usam, só lê e escreve dados.
@@ -11,6 +11,12 @@ psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres <<'SQL'
 SET log_min_error_statement = panic;
 \getenv owner_password PORTAL_OWNER_PASSWORD
 \getenv app_password PORTAL_APP_PASSWORD
+\getenv keycloak_password KEYCLOAK_DB_PASSWORD
+-- O Keycloak tem banco e papel próprios, no mesmo servidor: quem o separa do portal são os
+-- `REVOKE`, não a rede.
+CREATE ROLE keycloak LOGIN PASSWORD :'keycloak_password';
+CREATE DATABASE keycloak OWNER keycloak;
+REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
 CREATE ROLE portal_owner LOGIN PASSWORD :'owner_password';
 CREATE ROLE portal_app NOLOGIN PASSWORD :'app_password';
 CREATE DATABASE portal OWNER portal_owner;

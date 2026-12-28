@@ -1,0 +1,159 @@
+{
+  "realm": "arven",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "editUsernameAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "passwordPolicy": "length(12) and notUsername and notEmail and passwordBlacklist(senhas.txt)",
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 10,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 3600,
+  "accessTokenLifespan": 300,
+  "smtpServer": {
+    "host": "${ARVEN_SMTP_HOST}",
+    "port": "${ARVEN_SMTP_PORT}",
+    "from": "${ARVEN_SMTP_FROM}",
+    "auth": "true",
+    "user": "${ARVEN_SMTP_USER}",
+    "password": "${ARVEN_SMTP_PASSWORD}",
+    "starttls": "true"
+  },
+  "eventsEnabled": true,
+  "eventsExpiration": 604800,
+  "eventsListeners": [],
+  "enabledEventTypes": ["UPDATE_CREDENTIAL", "UPDATE_PASSWORD", "DELETE_ACCOUNT"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "attributes": { "adminEventsExpiration": "604800" },
+  "clients": [
+    {
+      "clientId": "portal",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${ARVEN_OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["https://conta.arvenhub.com/login/callback"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "id.token.signed.response.alg": "RS256",
+        "access.token.signed.response.alg": "RS256"
+      },
+      "defaultClientScopes": ["basic", "email"],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "admin-cli",
+      "enabled": false,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "requiredActions": [
+    { "alias": "VERIFY_EMAIL", "name": "Verify Email", "providerId": "VERIFY_EMAIL", "enabled": true, "defaultAction": false, "priority": 50 },
+    { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 30 },
+    { "alias": "UPDATE_PROFILE", "name": "Update Profile", "providerId": "UPDATE_PROFILE", "enabled": true, "defaultAction": false, "priority": 40 },
+    { "alias": "VERIFY_PROFILE", "name": "Verify Profile", "providerId": "VERIFY_PROFILE", "enabled": true, "defaultAction": false, "priority": 90 },
+    { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": false, "defaultAction": false, "priority": 10 },
+    { "alias": "TERMS_AND_CONDITIONS", "name": "Terms and Conditions", "providerId": "TERMS_AND_CONDITIONS", "enabled": false, "defaultAction": false, "priority": 20 },
+    { "alias": "delete_account", "name": "Delete Account", "providerId": "delete_account", "enabled": false, "defaultAction": false, "priority": 60 },
+    { "alias": "delete_credential", "name": "Delete Credential", "providerId": "delete_credential", "enabled": false, "defaultAction": false, "priority": 100 },
+    { "alias": "update_user_locale", "name": "Update User Locale", "providerId": "update_user_locale", "enabled": false, "defaultAction": false, "priority": 1000 }
+  ],
+  "clientProfiles": {
+    "profiles": [
+      { "name": "arven-pkce", "executors": [{ "executor": "pkce-enforcer", "configuration": { "auto-configure": false } }] }
+    ]
+  },
+  "clientPolicies": {
+    "policies": [
+      { "name": "arven-pkce", "enabled": true, "conditions": [{ "condition": "any-client", "configuration": {} }], "profiles": ["arven-pkce"] }
+    ]
+  },
+  "firstBrokerLoginFlow": "arven first broker login",
+  "authenticatorConfig": [
+    { "alias": "arven review profile", "config": { "update.profile.on.first.login": "missing" } },
+    { "alias": "arven create unique user", "config": { "require.password.update.after.registration": "false" } }
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "arven first broker login",
+      "description": "O first broker login sem a confirmacao por e-mail do vinculo (ADR 0011)",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "idp-review-profile", "authenticatorConfig": "arven review profile", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "flowAlias": "arven user creation or linking", "requirement": "REQUIRED", "priority": 20, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "arven user creation or linking",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "idp-create-user-if-unique", "authenticatorConfig": "arven create unique user", "requirement": "ALTERNATIVE", "priority": 10, "authenticatorFlow": false },
+        { "flowAlias": "arven handle existing account", "requirement": "ALTERNATIVE", "priority": 20, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "arven handle existing account",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "idp-confirm-link", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "flowAlias": "arven account verification", "requirement": "REQUIRED", "priority": 20, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "arven account verification",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "idp-email-verification", "requirement": "DISABLED", "priority": 10, "authenticatorFlow": false },
+        { "flowAlias": "arven reauthentication", "requirement": "ALTERNATIVE", "priority": 20, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "arven reauthentication",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "idp-username-password-form", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "flowAlias": "arven broker 2fa", "requirement": "CONDITIONAL", "priority": 20, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "arven broker 2fa",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "conditional-user-configured", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "authenticator": "auth-otp-form", "requirement": "REQUIRED", "priority": 20, "authenticatorFlow": false }
+      ]
+    }
+  ]
+}
