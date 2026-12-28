@@ -47,8 +47,6 @@ services:
     command:
       - postgres
       - -c
-      - log_min_error_statement=panic
-      - -c
       - log_error_verbosity=terse
     env_file: ${ARVEN_SECRETS:?}/db.env
     volumes:
