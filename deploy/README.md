@@ -57,7 +57,7 @@ Na primeira vez, no host, com o conjunto no ar:
    docker compose up -d --wait keycloak
    ```
 
-2. Faça o realm `master` usar o endereço local. Sem isto, o login do console vai para `auth.arvenhub.com`, que não o publica. O `--config` é obrigatório (o contêiner é só de leitura fora do `/tmp`), e o último comando apaga a sessão do admin:
+2. Faça o realm `master` usar o endereço local. Sem isto, o login do console vai para `auth.arvenhub.com`, que não o publica. O `--config` é obrigatório (o contêiner é só de leitura, e a pasta padrão do `kcadm` não aceita escrita), e o último comando apaga a sessão do admin:
 
    ```bash
    docker compose exec keycloak /opt/keycloak/bin/kcadm.sh config credentials \

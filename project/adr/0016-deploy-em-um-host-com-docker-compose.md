@@ -1,6 +1,6 @@
 # 0016: Deploy em um host, com Docker Compose, ensaiado antes
 
-**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48), **a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 52) **e a 3** (gateway e Garage, Sessão 55). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak). Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
+**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48), **a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 52), **a 3** (gateway e Garage, Sessão 55) **e a 2c-1** (o Keycloak no conjunto, Sessão 57). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak), e a 2c em 2c-1 e 2c-2. Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
 
 ## Contexto
 O caminho anchor → portal → credencial → gateway existe no código e nada está no ar. O app do anchor fixa `https://conta.arvenhub.com` (`desktop/src-tauri/src/backup_arca/portal.rs:25`) e `https://backup.arvenhub.com` (`destination.rs:16`). O portal não tem servidor WSGI nem imagem; o gateway não tem imagem (`project/runbook.md` do arca). O dono vai hospedar em outro computador de casa ou outra VM, ainda não decidido, e quer ensaiar antes de pagar.
@@ -12,7 +12,7 @@ O caminho anchor → portal → credencial → gateway existe no código e nada 
 4. **O TLS termina no nosso proxy.** Um túnel que abra o TLS está fora: veria senha, `code` e tokens. Sem porta aberta no host, só repasse TCP sem abrir o TLS, com o IP do cliente preservado.
 5. **Proxy: `nginx`**, confirmado na fatia 2b (imagem `nginx/nginx-unprivileged`, sem comparação com a imagem oficial `nginx`, que roda como root). O contrato está abaixo.
 6. **Imagens construídas no CI, nada compilado no host.** A do portal no CI deste repositório; o gateway ganha um `Dockerfile` no arca, e o CI daqui o constrói a partir de um commit fixado. Publicação no GHCR só quando houver host. Imagens de terceiros fixadas por digest.
-7. **Keycloak:** versão exata fixada (os protótipos usaram 26.8.x); nunca `start-dev`; o realm versionado sem segredo nem usuário (a doc oferece marcadores `${VAR}` no import); só os caminhos públicos necessários, sem `/admin/` nem `/realms/master/` (doc; a administração é só pela rede local ou VPN, definida na fatia 2), com `proxy-trusted-addresses` definido (por padrão todo endereço é aceito, doc) e sem o administrador inicial.
+7. **Keycloak:** versão exata fixada; nunca `start-dev`; o realm configurado por um script versionado que usa a API de admin, sem segredo nem usuário no repositório (decisão do dono, 2026-12-28; substitui o import de realm); só você cria contas; só os caminhos públicos necessários, sem `/admin/` nem `/realms/master/`; o console só por túnel SSH; `proxy-trusted-addresses` definido (por padrão todo endereço é aceito, doc) e sem administrador por variável de ambiente.
 8. **Ensaio no CI** (login → consentimento → token → `PUT` e `GET`, com um objeto grande), com Garage e Mailpit locais; chaves, `aud` e segredos gerados a cada rodada e fora do log, que é público. Para testar o app na VM, uma CA própria, curta, restrita a `arvenhub.com` e removida depois junto das linhas do `/etc/hosts`, sem mexer no DNS. Os contêineres precisam resolver `auth.arvenhub.com` até o proxy e confiar na CA; não se afrouxa a validação de URL do portal para isso.
 
 ## Contrato do proxy
@@ -40,6 +40,23 @@ O caminho anchor → portal → credencial → gateway existe no código e nada 
 - **Limite conhecido (decisão do dono, 2026-12-28):** o `403` com corpo grande chega como `502`, porque o gateway fecha sem descartar o corpo. O conserto é no arca. O `testar.sh` fixa o `502`, que depende de tempo: um `403` em outra máquina deixaria o job vermelho.
 - **Outros limites:** as 60 conexões do proxy não garantem ficar abaixo das 64 do gateway (quem desiste segue ocupando a vaga até o S3 responder); o gateway escuta também na rede `s3`; sem limite de memória; o `proxy_read_timeout` de 200 s pode não cobrir o S3 muito lento (não medido).
 
+## Como a 2c-1 ficou (Sessão 57)
+A 2c foi dividida pelo dono em **2c-1** (o Keycloak sobe) e **2c-2** (o realm e o login de ponta a ponta).
+
+- **Imagem própria** (`deploy/keycloak/`), Keycloak 26.8.4 por digest, com `kc.sh build`. Banco próprio (`keycloak`), com limite de 30 conexões no papel e pool de 20. Sem cluster (`KC_CACHE=local`, no serviço: posto só no build não desligou). `data` em memória: sem ela cada subida levava ~30 s a mais (medido na VM).
+- **Duas redes internas:** `auth` (proxy e Keycloak, em IPs fixos) e `db-auth`. Sem porta publicada e sem saída à internet.
+- **Público em `auth.arvenhub.com`:** lista positiva em `/realms/arven/` (discovery, `auth`, `token`, `certs`, `logout`, `login-actions/`, a "minha conta" e as duas rotas dela) e `/resources/`, menos `/resources/master/`; o resto é 404 do próprio `nginx`. Caminho com `%` ou `;` é recusado, e cada `proxy_pass` leva o caminho.
+- **O Keycloak não recebe o IP do cliente** (decisão do dono): o proxy envia `192.0.2.1`. O `org.keycloak.events` fica fora do log.
+- **Console:** `ssh -L 8081:<IP do Keycloak>:8080`, com `KC_HOSTNAME_ADMIN=http://localhost:8081` e o `frontendUrl` do `master` igual, posto à mão (README). Admin criado por um serviço avulso, com o Keycloak parado.
+- **Medido na VM, num Chromium:** a "minha conta" entra, troca a senha e sai pelo proxy; o console loga por `localhost:8081`.
+
+**Para a 2c-2:**
+- O comando de eventos exige `https` e recusa loopback, e o proxy responde 404 em `/admin`: ele precisa de um `listen 8443 ssl` interno no proxy, só numa rede que o processo do comando alcance. **Não medido**, inclusive com `KC_HOSTNAME_ADMIN` apontando para outro endereço. Não publicar `/admin` nem afrouxar o https.
+- Desligar o login direto do `admin-cli` (todo realm novo nasce com ele ligado) e ligar a proteção de força bruta em `arven` e `master`, com teste que exija a recusa: o `token` não tem limite de taxa no proxy. **Impede abrir.**
+- O script do realm grava também o `frontendUrl` do `master`, e o passo manual sai do README. Admin permanente com segundo fator, e o temporário apagado.
+- `broker/` está fora da lista e o Keycloak não tem saída: o login pelo Google pede as duas mudanças.
+- Reconferir na 26.8.4 os formatos de evento medidos na 26.8.3.
+
 ## Bloqueios antes de abrir para alguém
 O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDING.md), o [ADR 0011](0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md) e o runbook do arca. Fatias: **1** imagem do portal; **2** proxy, portal, Keycloak e banco; **3** gateway e Garage; **4** host escolhido.
 
@@ -65,6 +82,8 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | IP real e balde de taxa por cliente | 4 | dois clientes externos |
 | Sem o IP real, todos podem dividir o balde do `revoke` no proxy: um estranho faz o "desconectar" do app falhar, e a credencial fica viva até 90 dias | 4; **impede abrir** | dois clientes externos |
 | Proxy sem limite de conexões nem prazo curto para cabeçalho e corpo: um cliente só pode ocupar as 512 conexões (lido na fonte, **não medido**) | 4 (o limite por IP pede o IP real); **impede abrir** | um cliente lento não derruba os outros |
+| Sem o IP real, o limite dos formulários do emissor é um balde só: um estranho pode barrar o login de todos | 4; **impede abrir** | dois clientes externos |
+| Login direto do `admin-cli` desligado e força bruta ligada em `arven` e `master` | 2c-2; **impede abrir** | pedido direto ao `token` recusado |
 | `purge_rate_windows`, `purge_authorization_codes` e `clearsessions` agendados, com alerta; NTP nos hosts | 4 | runbook |
 | Cópia e restauração (abaixo) | 4 | runbook e ensaio de restauração |
 | E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | código feito na Sessão 54 (`send_notices`); **nada sai até a linha de baixo** | testes, sem SMTP real |

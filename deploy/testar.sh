@@ -61,7 +61,7 @@ finish() {
         cat "$OUT" >&3
     fi
     docker rm -f "$PROJECT-cliente-1" "$PROJECT-cliente-2" "$PROJECT-ocupante" \
-        "$PROJECT-garage" "$PROJECT-purge" >/dev/null 2>&1
+        "$PROJECT-garage" "$PROJECT-purge" "$PROJECT-admin" >/dev/null 2>&1
     dc down -v --remove-orphans >/dev/null 2>&1
     docker network rm "$PROJECT-preparo" >/dev/null 2>&1
     sudo rm -rf "$WORK" "$INSIDE"
@@ -379,6 +379,8 @@ dc run -T --name "$PROJECT-admin" -e SENHA="$admin_password" keycloak-admin \
 got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' \
     "$PROJECT-admin")
 [ "$got" = "true [ALL] [no-new-privileges:true]" ] || fail "endurecimento: keycloak-admin '$got'"
+got=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$PROJECT-admin")
+[ "$got" = "${PROJECT}_db-auth " ] || fail "redes: keycloak-admin está em '$got'"
 docker rm "$PROJECT-admin" >/dev/null || fail "emissor: não removeu o serviço avulso"
 dc start keycloak >/dev/null || fail "emissor: o Keycloak não voltou"
 wait_healthy_slow keycloak || fail "emissor: o Keycloak não voltou saudável"
@@ -441,14 +443,12 @@ done
 expect "caminho normalizado" 200 "$ISSUER/login-actions/../account/"
 expect "chaves do emissor" 200 "$ISSUER/protocol/openid-connect/certs"
 grep -q '"keys"' "$WORK/body" || fail "emissor: certs sem chaves"
-for path in /protocol/openid-connect/logout /protocol/openid-connect/logout/logout-confirm \
-    /protocol/openid-connect/login-status-iframe.html \
-    /protocol/openid-connect/3p-cookies/step1.html; do
-    : >"$WORK/body"
-    status=$("${CURL[@]}" -o "$WORK/body" -w '%{http_code}' "$ISSUER$path")
-    { [ "$status" != 000 ] && ! grep -q '<center>nginx</center>' "$WORK/body"; } ||
-        fail "emissor: a rota publicada $path não chega ao Keycloak"
-done
+# O status de cada uma, sem parâmetros, separa a resposta certa do 404 do próprio Keycloak.
+expect "rota publicada: logout" 200 "$ISSUER/protocol/openid-connect/logout"
+expect "rota publicada: logout/" 400 "$ISSUER/protocol/openid-connect/logout/logout-confirm"
+expect "rota publicada: iframe da sessão" 200 \
+    "$ISSUER/protocol/openid-connect/login-status-iframe.html"
+expect "rota publicada: 3p-cookies" 200 "$ISSUER/protocol/openid-connect/3p-cookies/step1.html"
 
 expect "minha conta" 200 "$ISSUER/account/"
 asset=$(grep -oE '/resources/[A-Za-z0-9._/-]+\.js' "$WORK/body" | head -n1)
@@ -586,6 +586,7 @@ curl -s -m 20 -G "http://$KC_NET_IP:8080/realms/master/protocol/openid-connect/a
 dc logs keycloak >"$WORK/kc.log" 2>&1
 grep -q 'started in' "$WORK/kc.log" || fail "emissor: controle, o log não mostra a subida"
 ! grep -q 'ARJUNA048006' "$WORK/kc.log" || fail "emissor: o Keycloak não grava o log de transações"
+! grep -qi 'jgroups' "$WORK/kc.log" || fail "emissor: o Keycloak subiu em modo de cluster"
 
 # --- pedidos com o valor-marca --------------------------------------------------------------------
 

@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 57 (deploy, fatia 2c-1: Keycloak no conjunto)
+
+- **Feito (arven#559):** o Keycloak 26.8.4 sobe no Compose, com banco próprio, sem realm; o proxy publica só o que o login usa e o console fica por túnel SSH. Como ficou no [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md). **Ainda não há login.**
+- **Decisões do dono:** dois PRs; realm por script; só o dono cria contas; console só por túnel; "minha conta" pública; o Keycloak não recebe o IP real.
+- **Rodada vermelha:** `d6ddbce`, run 52337698229; as falhas são das checagens novas, e a rodada parou na preparação depois delas. As checagens acrescentadas pelas revisões não tiveram rodada vermelha.
+- **Revisões:** `security-auditor` e `arquiteto` no plano; `security-auditor`, `adversarial-reviewer` e revisão de arquitetura no diff, sem achado crítico. Aplicado em `d2f1bff`: o `kcadm` do README falhava no contêiner só de leitura; a subida levava ~30 s a mais.
+- **Fora do plano, reversível:** `userinfo` e `/resources/master/` passaram a responder 404 (a "minha conta" não os pediu num Chromium, e o portal não os lê).
+- **Não verificado:** memória no host real; o console por um túnel SSH de verdade; o admin criado pelo comando interativo dentro do conjunto final do CI.
+- **Próximo (fonte: ADR 0016, "Como a 2c-1 ficou"):** a 2c-2 (realm, conta leitora, login de ponta a ponta).
+- **Produto da vez (anchor):** um passo até o portal ter login; nada foi publicado.
+
 ### 2026-12-28 — Sessão 56 (portal: senha trocada ou conta caída desconecta os computadores)
 
 - **Feito (arven#512):** `manage.py revoke_on_account_events` pergunta ao Keycloak pelos eventos das contas e corta o computador, a sessão e o code que vieram de um login anterior. Três colunas opcionais (`accounts/0004`, `oauth/0007`); sem dependência nova. Contrato e limites no [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md). **Nada é desconectado até o realm guardar os eventos e o comando ser agendado.**
