@@ -223,8 +223,9 @@ def test_a_name_that_cannot_be_encoded_is_refused_without_breaking_the_page(
     provider,  # noqa: F811
 ):
     account = signed(client, provider)
-    # Em UTF-7, `+2AA-` é meio par substituto: o `str` não vira UTF-8 na resposta.
-    fields = {"account": str(account.id), "action": "connect", "label": "+2AA-"}
+    # Meio par substituto, que só um pedido montado à mão traz (aqui, em UTF-7): o `str` não vira
+    # UTF-8 na resposta. O cliente de teste codifica o corpo no `charset` do `content_type`.
+    fields = {"account": str(account.id), "action": "connect", "label": "\ud800"}
     body = "".join(
         f'--x\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
         for name, value in fields.items()
@@ -232,7 +233,7 @@ def test_a_name_that_cannot_be_encoded_is_refused_without_breaking_the_page(
 
     response = client.post(
         url(),
-        f"{body}--x--\r\n".encode(),
+        f"{body}--x--\r\n",
         content_type="multipart/form-data; boundary=x; charset=utf-7",
         secure=True,
     )
