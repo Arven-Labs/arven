@@ -18,7 +18,7 @@ def clean_label(text: str) -> str | None:
     """O rótulo como é guardado, ou `None` se não é aceito (ADR 0011, item 12b). Espaço e quebra
     de linha nas pontas são aparados (`str.strip`); o que sobra não pode ter quebra nem
     controle."""
-    label = unicodedata.normalize("NFC", text).strip()
+    label = unicodedata.normalize("NFC", text)
     if len(label) > LABEL_LIMIT:
         return None
     # `C*`: controle, formato (bidi e parte dos invisíveis), substituto, uso privado e não
