@@ -240,7 +240,9 @@ def test_a_name_that_cannot_be_encoded_is_refused_without_breaking_the_page(
         secure=True,
     )
 
-    assert REFUSED in page(response)
+    body = page(response)
+    assert REFUSED in body
+    assert field("?") in body
     assert AuthorizationCode.objects.count() == 0
 
 

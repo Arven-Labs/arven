@@ -15,8 +15,9 @@ LABEL_LIMIT = DeviceCredential._meta.get_field("label").max_length
 
 
 def clean_label(text: str) -> str | None:
-    """O rótulo como é guardado, ou `None` se não é aceito (ADR 0011, item 12b). Espaço ou quebra
-    de linha na ponta é aparado; no meio, a quebra e o controle são recusados."""
+    """O rótulo como é guardado, ou `None` se não é aceito (ADR 0011, item 12b). Espaço e quebra
+    de linha nas pontas são aparados (`str.strip`); o que sobra não pode ter quebra nem
+    controle."""
     label = unicodedata.normalize("NFC", text).strip()
     if len(label) > LABEL_LIMIT:
         return None
