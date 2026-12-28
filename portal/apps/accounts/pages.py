@@ -55,8 +55,9 @@ def security_headers(get_response):
 
     def middleware(request):
         response = get_response(request)
-        for name, value in _headers().items():
-            response.setdefault(name, value)
+        if response.status_code >= 400:
+            for name, value in _headers().items():
+                response.setdefault(name, value)
         return response
 
     return middleware
