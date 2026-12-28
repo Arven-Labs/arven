@@ -37,6 +37,7 @@ cat >"$work/portal-login.env" <<EOF
 ARVEN_PORTAL_SECRET_KEY=$secret_key
 ARVEN_PORTAL_DB_PASSWORD=$app_password
 ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
+ARVEN_PORTAL_EXTRA=$owner_password
 EOF
 # O `aud` tem de ser o mesmo configurado no gateway.
 cat >"$work/portal-token.env" <<EOF
