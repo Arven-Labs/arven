@@ -47,7 +47,7 @@ class Command(BaseCommand):
                     return
                 revoked += devices.revoke_older_logins(account_id, cutoff, timezone.now())
             # `Error`, e não `DatabaseError`: a conexão perdida é `InterfaceError`.
-            except Error, Account.DoesNotExist:
+            except Error, Account.MultipleObjectsReturned:
                 failed.add(subject)
                 return
             done[subject] = cutoff
