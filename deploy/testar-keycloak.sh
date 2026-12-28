@@ -106,7 +106,8 @@ keycloak_tests() {
     /*) signup=$AUTH$signup ;;
     esac
     kc "cadastro" 200 -c "$WORK/jar2" -b "$WORK/jar2" "${signup:-$REALM/sem-link}"
-    body_has "cadastro: o formulário" 'password-confirm'
+    grep -q 'password-confirm' "$WORK/body" ||
+        fail "cadastro: sem o formulário; a página: $(grep -o '<title>[^<]*\|<h1[^>]*>[^<]*\| name="[^"]*"\|kc-feedback-text">[^<]*' "$WORK/body" | tr -s ' \n' ' ' | head -c 600)"
 
     # --- o token
     local secret
