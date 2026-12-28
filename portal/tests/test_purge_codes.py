@@ -127,7 +127,8 @@ def test_a_code_locked_by_someone_else_is_left_for_the_next_run():
         port=database["PORT"],
     ) as holder:
         # O que "desconectar todos" faz com os codes não usados antes do `commit`.
-        holder.execute("SELECT 1 FROM oauth_authorizationcode WHERE id = %s FOR UPDATE", [locked.pk])
+        lock = "SELECT 1 FROM oauth_authorizationcode WHERE id = %s FOR UPDATE"
+        holder.execute(lock, [locked.pk])
 
         deleted = purge_codes(timezone.now(), 10)
 
