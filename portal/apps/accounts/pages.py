@@ -56,7 +56,7 @@ def security_headers(get_response):
     def middleware(request):
         response = get_response(request)
         for name, value in _headers().items():
-            response.setdefault(name, value)
+            response[name] = value
         return response
 
     return middleware
