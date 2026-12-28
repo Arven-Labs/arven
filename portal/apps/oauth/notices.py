@@ -51,9 +51,7 @@ def send_pending(clock: Callable[[], datetime]) -> int:
             )
             if now - notice.created_at >= GIVE_UP_AFTER:
                 row.delete()
-                logger.error(
-                    "notice %s from %s given up", notice.pk, notice.created_at.isoformat()
-                )
+                logger.error("notice %s from %s given up", notice.pk, notice.created_at.isoformat())
         else:
             row.delete()
     return failed
