@@ -66,7 +66,7 @@ def send_pending(clock: Callable[[], datetime]) -> int:
         try:
             # A marca é condicional: outra execução pode tê-lo tomado enquanto a conexão abria.
             # A hora é lida de novo: abrir pode demorar, e a posse conta daqui.
-            if waiting.update(attempted_at=clock()):
+            if IssueNotice.objects.filter(pk=notice.pk).update(attempted_at=clock()):
                 refused += _deliver(server, notice, now)
         finally:
             server.close()
