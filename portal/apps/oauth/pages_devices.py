@@ -32,7 +32,7 @@ def device_list(request):
         return HttpResponseRedirect("/login")
     if request.method == "POST":
         chosen = request.POST.getlist("credential")
-        if len(chosen) == 1 and _ID.fullmatch(chosen[0]):
+        if chosen and _ID.fullmatch(chosen[0]):
             if devices.disconnect(account.id, int(chosen[0]), timezone.now()):
                 logger.info("one device disconnected")
         return HttpResponseRedirect("/devices")
