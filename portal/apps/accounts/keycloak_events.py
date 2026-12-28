@@ -162,7 +162,7 @@ def follow(
                     if found is None:
                         continue
                     subject, moment = found
-                    if moment > clock() + FUTURE_LIMIT:
+                    if moment > clock() + FUTURE_LIMIT * 10:
                         future += 1
                         continue
                     apply(subject, moment)
