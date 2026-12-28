@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Teste do conjunto do Compose (ADR 0016, fatias 2b e 3).
-# Uso: testar.sh <imagem do portal> <imagem do gateway>
+# Teste do conjunto do Compose (ADR 0016, fatias 2b, 2c-1 e 3).
+# Uso: testar.sh <imagem do portal> <imagem do gateway> <imagem do Keycloak>
 # Gera segredos e uma CA, sobe o `compose.yml` que vai ao host e junta todas as falhas antes de
 # sair. Saída 1: o conjunto falhou. Saída 2: a preparação falhou. Precisa de `sudo` sem senha.
 #
@@ -8,12 +8,16 @@
 # que nenhum segredo gerado está nele. Não use `set -x` nem `docker compose config`.
 set -u -o pipefail
 
-IMAGE=${1:?uso: testar.sh <imagem do portal> <imagem do gateway>}
-GATEWAY_IMAGE=${2:?uso: testar.sh <imagem do portal> <imagem do gateway>}
+IMAGE=${1:?uso: testar.sh <imagem do portal> <imagem do gateway> <imagem do Keycloak>}
+GATEWAY_IMAGE=${2:?falta a imagem do gateway}
+KEYCLOAK_IMAGE=${3:?falta a imagem do Keycloak}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
 HOST=conta.arvenhub.com
 BACKUP_HOST=backup.arvenhub.com
+AUTH_HOST=auth.arvenhub.com
+# O IP que o proxy diz ao Keycloak no lugar do cliente (RFC 5737, só documentação).
+FIXED_IP=192.0.2.1
 # O S3 do ensaio: o mesmo Garage dos testes do arca, fora do Compose que vai ao host.
 GARAGE_IMAGE='dxflrs/garage:v2.5.0@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5'
 # Vai em query, cabeçalho e corpo; o segundo vai no caminho, que o portal registra e o proxy não.
@@ -32,7 +36,10 @@ failures=()
 names=()
 values=()
 
-export ARVEN_PORTAL_IMAGE=$IMAGE ARCA_GATEWAY_IMAGE=$GATEWAY_IMAGE ARVEN_SECRETS=$SECRETS
+# A imagem do portal que confia na CA de ensaio, para o login falar com o emissor.
+TRUSTING_IMAGE=arven-portal:ensaio
+export ARVEN_PORTAL_IMAGE=$TRUSTING_IMAGE ARCA_GATEWAY_IMAGE=$GATEWAY_IMAGE ARVEN_SECRETS=$SECRETS
+export ARVEN_KEYCLOAK_IMAGE=$KEYCLOAK_IMAGE
 # Sem a variável, para conferir que o padrão publica só na própria máquina.
 unset ARVEN_HTTPS_ADDRESS
 # Projeto próprio: o fim do teste apaga o volume, e não pode ser o do `name:` do Compose.
@@ -54,7 +61,7 @@ finish() {
         cat "$OUT" >&3
     fi
     docker rm -f "$PROJECT-cliente-1" "$PROJECT-cliente-2" "$PROJECT-ocupante" \
-        "$PROJECT-garage" "$PROJECT-purge" >/dev/null 2>&1
+        "$PROJECT-garage" "$PROJECT-purge" "$PROJECT-admin" >/dev/null 2>&1
     dc down -v --remove-orphans >/dev/null 2>&1
     docker network rm "$PROJECT-preparo" >/dev/null 2>&1
     sudo rm -rf "$WORK" "$INSIDE"
@@ -81,12 +88,13 @@ keep() {
 # --- segredos, CA e certificado -----------------------------------------------------------------
 
 "$HERE/preparar.sh" "$SECRETS" >"$WORK/preparar" || abort "gerar os segredos"
-for file in db migrate portal-login portal-token; do
+for path in "$SECRETS"/*.env; do
     while IFS='=' read -r name value; do
         case $name in
-        *PASSWORD* | *SECRET*) keep "$file.env:$name" "$value" ;;
+        # As credenciais do S3 nascem vazias: um valor vazio casaria com qualquer saída.
+        *PASSWORD* | *SECRET*) [ -z "$value" ] || keep "${path##*/}:$name" "$value" ;;
         esac
-    done <"$SECRETS/$file.env"
+    done <"$path"
 done
 keep "chave de assinatura" "$(sed -n 2p "$SECRETS/chave.pem")"
 
@@ -97,7 +105,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=CA de ensaio' \
     -keyout "$WORK/ca.key" -out "$WORK/ca.pem" 2>/dev/null || abort "criar a CA"
 openssl req -newkey rsa:2048 -nodes -subj "/CN=$HOST" -keyout "$SECRETS/tls/key.pem" \
     -out "$WORK/leaf.csr" 2>/dev/null || abort "criar o pedido de certificado"
-printf '%s\n' "subjectAltName=DNS:$HOST,DNS:$BACKUP_HOST" 'basicConstraints=CA:FALSE' \
+printf '%s\n' "subjectAltName=DNS:$HOST,DNS:$BACKUP_HOST,DNS:$AUTH_HOST" 'basicConstraints=CA:FALSE' \
     'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' \
     'authorityKeyIdentifier=keyid' >"$WORK/leaf.ext"
 openssl x509 -req -in "$WORK/leaf.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" -CAcreateserial \
@@ -114,6 +122,12 @@ key_digest=$(sha256sum "$SECRETS/chave.pem" | cut -d' ' -f1)
 sed -n 's/^ *sudo /sudo /p' "$WORK/preparar" >"$WORK/donos"
 [ -s "$WORK/donos" ] || abort "ler os comandos que o preparar.sh imprime"
 bash -e "$WORK/donos" || abort "rodar os comandos que o preparar.sh imprime"
+
+mkdir "$WORK/imagem" && cp "$WORK/ca.pem" "$WORK/imagem/ca.pem"
+printf '%s\n' "FROM $IMAGE" 'COPY --chmod=0444 ca.pem /ensaio-ca.pem' \
+    'ENV SSL_CERT_FILE=/ensaio-ca.pem' >"$WORK/imagem/Dockerfile"
+DOCKER_BUILDKIT=1 docker build -q -t "$TRUSTING_IMAGE" "$WORK/imagem" >/dev/null ||
+    abort "construir a imagem do portal que confia na CA de ensaio"
 
 # --- o S3 do ensaio ---------------------------------------------------------------------------------
 
@@ -302,7 +316,7 @@ EOF
 chmod 0644 "$WORK/request.py"
 for client in "$PROJECT-cliente-1" "$PROJECT-cliente-2"; do
     docker run -d --name "$client" --network "${PROJECT}_web" -v "$WORK/ca.pem:/teste/ca.pem:ro" \
-        -v "$WORK/request.py:/teste/request.py:ro" "$IMAGE" sleep 600 >/dev/null ||
+        -v "$WORK/request.py:/teste/request.py:ro" "$IMAGE" sleep 2000 >/dev/null ||
         abort "subir $client"
 done
 
@@ -325,6 +339,254 @@ case $result in
 *2:*) result=$(buckets) ;;
 esac
 [ "$result" = "1:1,2" ] || fail "baldes: esperava um por cliente ('1:1,2'), veio '$result'"
+
+# --- o emissor (ADR 0016, fatia 2c-1) -------------------------------------------------------------
+
+AUTH=https://$AUTH_HOST
+ISSUER=$AUTH/realms/arven
+CURL+=(--resolve "$AUTH_HOST:443:127.0.0.1")
+KC_NET_IP=172.30.254.3
+
+wait_healthy_slow() {
+    local _
+    for _ in $(seq 4); do
+        wait_healthy "$1" && return 0
+    done
+    return 1
+}
+
+# kcadm <argumentos>: dentro do contêiner, onde fica a sessão do admin de ensaio.
+kcadm() {
+    dc exec -T keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config
+}
+kc_login() {
+    dc exec -T -e KC_CLI_PASSWORD="$admin_password" keycloak /opt/keycloak/bin/kcadm.sh \
+        config credentials --server http://localhost:8080 --realm master --user ensaio \
+        --config /tmp/kcadm.config
+}
+
+admin_password=$(openssl rand -hex 16)
+person_password=$(openssl rand -hex 16)
+keep "senha do admin de ensaio" "$admin_password"
+keep "senha da pessoa de ensaio" "$person_password"
+
+wait_healthy_slow keycloak || fail "emissor: o Keycloak não ficou saudável"
+# O admin nasce como no host: por um serviço avulso, com o Keycloak parado.
+dc stop keycloak >/dev/null || fail "emissor: não parou o Keycloak"
+dc run -T --name "$PROJECT-admin" -e SENHA="$admin_password" keycloak-admin \
+    bootstrap-admin user --optimized --username ensaio --password:env SENHA >"$WORK/admin" 2>&1 ||
+    fail "emissor: o serviço avulso não criou o admin: $(tail -n5 "$WORK/admin")"
+got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' \
+    "$PROJECT-admin")
+[ "$got" = "true [ALL] [no-new-privileges:true]" ] || fail "endurecimento: keycloak-admin '$got'"
+got=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$PROJECT-admin")
+[ "$got" = "${PROJECT}_db-auth " ] || fail "redes: keycloak-admin está em '$got'"
+docker rm "$PROJECT-admin" >/dev/null || fail "emissor: não removeu o serviço avulso"
+dc start keycloak >/dev/null || fail "emissor: o Keycloak não voltou"
+wait_healthy_slow keycloak || fail "emissor: o Keycloak não voltou saudável"
+
+kc_login || fail "emissor: o admin de ensaio não entra"
+# O console entra pelo endereço local; sem isto o login dele iria para o endereço público.
+kcadm update realms/master -s 'attributes.frontendUrl=http://localhost:8081' ||
+    fail "emissor: não gravou o endereço do realm master"
+# O endereço mudou o emissor do token do admin: entra de novo.
+kc_login || fail "emissor: o admin não entra depois do frontendUrl"
+kcadm create realms -s realm=arven -s enabled=true -s eventsEnabled=true ||
+    fail "emissor: não criou o realm de ensaio"
+kcadm create users -r arven -s username="$MARK-usuario" -s enabled=true \
+    -s email=pessoa@arvenhub.com -s emailVerified=true -s firstName=A -s lastName=B ||
+    fail "emissor: não criou a pessoa de ensaio"
+kcadm set-password -r arven --username "$MARK-usuario" --new-password "$person_password" ||
+    fail "emissor: não definiu a senha da pessoa"
+
+expect "discovery do emissor" 200 -D "$WORK/headers" "$ISSUER/.well-known/openid-configuration"
+[ "$(grep -ci '^strict-transport-security:' "$WORK/headers")" = 1 ] ||
+    fail "emissor: o HSTS não aparece exatamente uma vez"
+cp "$WORK/body" "$WORK/discovery"
+reason=$(python3 -I - "$WORK/discovery" "$ISSUER" 2>&1 <<'EOF'
+import json
+import sys
+
+document = json.load(open(sys.argv[1]))
+issuer = sys.argv[2]
+if document["issuer"] != issuer:
+    print("issuer", document["issuer"])
+for name in ("authorization_endpoint", "token_endpoint", "jwks_uri", "end_session_endpoint"):
+    if not str(document.get(name, "")).startswith(issuer + "/"):
+        print(name, document.get(name))
+EOF
+)
+[ -z "$reason" ] || fail "emissor: discovery fora do endereço público: $reason"
+
+# O que o proxy não publica tem de ser recusado por ele mesmo, sem chegar ao Keycloak.
+for path in /admin /admin/ /admin/realms/arven /admin/master/console/ /realms/master \
+    /realms/master/.well-known/openid-configuration /realms/master/protocol/openid-connect/token \
+    /health /health/ready /metrics / /realms/arven \
+    /realms/arven/clients-registrations/openid-connect \
+    /realms/arven/clients-managements/register-node /realms/arven/authz/protection/resource_set \
+    /realms/arven/broker/x/endpoint /realms/arven/protocol/saml \
+    /realms/arven/protocol/openid-connect/registrations \
+    /realms/arven/protocol/openid-connect/token/introspect //admin '/realms//master' \
+    /realms/arven/protocol/openid-connect/userinfo /resources/master/account/en \
+    '/realms/arven/account/../../master' '/realms/arven/account/%2e%2e/%2e%2e/master' \
+    '/realms/arven/account/..%2f..%2f..%2fadmin/master/console/' \
+    '/admin/realms/master/users/..%2f..%2f..%2f..%2frealms%2farven%2faccount' \
+    '/realms/arven/account/%252e%252e/x' '/realms/arven;x=y/account' \
+    '/resources/..%2fadmin' "/realms/arven/$PATHMARK"; do
+    expect "emissor fora da lista: $path" 404 "$AUTH$path"
+    grep -q '<center>nginx</center>' "$WORK/body" ||
+        fail "emissor fora da lista: $path não foi recusado pelo proxy"
+done
+
+# Cada rota publicada chega ao Keycloak. O `..` literal só dá certo se o `proxy_pass` leva o
+# caminho: sem ele o Keycloak recebe o `..` cru e recusa.
+expect "caminho normalizado" 200 "$ISSUER/login-actions/../account/"
+expect "chaves do emissor" 200 "$ISSUER/protocol/openid-connect/certs"
+grep -q '"keys"' "$WORK/body" || fail "emissor: certs sem chaves"
+# O status de cada uma, sem parâmetros, separa a resposta certa do 404 do próprio Keycloak.
+expect "rota publicada: logout" 200 "$ISSUER/protocol/openid-connect/logout"
+expect "rota publicada: logout/" 400 "$ISSUER/protocol/openid-connect/logout/logout-confirm"
+expect "rota publicada: iframe da sessão" 200 \
+    "$ISSUER/protocol/openid-connect/login-status-iframe.html"
+expect "rota publicada: 3p-cookies" 200 "$ISSUER/protocol/openid-connect/3p-cookies/step1.html"
+
+expect "minha conta" 200 "$ISSUER/account/"
+asset=$(grep -oE '/resources/[A-Za-z0-9._/-]+\.js' "$WORK/body" | head -n1)
+[ -n "$asset" ] || fail "emissor: a página minha conta não cita um script"
+expect "script da minha conta" 200 "$AUTH${asset:-/resources/sem-script}"
+
+# Um login pela rede `web`, como um navegador, com um X-Forwarded-For forjado.
+cat >"$WORK/entrar.py" <<'EOF'
+import base64
+import hashlib
+import html
+import http.client
+import os
+import re
+import secrets
+import socket
+import ssl
+from urllib.parse import urlencode, urlsplit
+
+HOST = "auth.arvenhub.com"
+context = ssl.create_default_context(cafile="/teste/ca.pem")
+jar = {}
+
+
+class Connection(http.client.HTTPSConnection):
+    def connect(self):
+        raw = socket.create_connection(("proxy", 443), 5)
+        self.sock = context.wrap_socket(raw, server_hostname=self.host)
+
+
+def request(method, url, body=None, headers=None):
+    parts = urlsplit(url)
+    connection = Connection(HOST, context=context, timeout=30)
+    head = {
+        "Cookie": "; ".join(f"{name}={value}" for name, value in jar.items()),
+        "X-Forwarded-For": "198.51.100.77",
+        "X-Forwarded-Host": "outro.invalid",
+        "Forwarded": "for=198.51.100.78;host=outro.invalid",
+        **(headers or {}),
+    }
+    path = parts.path + (f"?{parts.query}" if parts.query else "")
+    connection.request(method, path, body=body, headers=head)
+    response = connection.getresponse()
+    data = response.read().decode("utf-8", "replace")
+    for value in response.headers.get_all("Set-Cookie") or []:
+        name, _, rest = value.partition("=")
+        jar[name] = rest.split(";")[0]
+    return response.status, response.headers, data
+
+
+user = os.environ["PESSOA"]
+base = f"https://{HOST}/realms/arven"
+verifier = secrets.token_urlsafe(48)
+challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
+client = {"client_id": "account-console", "redirect_uri": f"{base}/account/"}
+query = urlencode(
+    {
+        **client,
+        "response_type": "code",
+        "scope": "openid",
+        "code_challenge": challenge.decode(),
+        "code_challenge_method": "S256",
+    }
+)
+_, _, page = request("GET", f"{base}/protocol/openid-connect/auth?{query}")
+form = {"Content-Type": "application/x-www-form-urlencoded"}
+for password in (f"{user}-senha", os.environ["SENHA"]):
+    action = html.unescape(re.search(r'action="([^"]+)"', page).group(1))
+    status, headers, page = request(
+        "POST", action, urlencode({"username": user, "password": password}), form
+    )
+    print("senha", status)
+code = re.search(r"code=([^&#]+)", headers["Location"]).group(1)
+body = urlencode(
+    {**client, "grant_type": "authorization_code", "code": code, "code_verifier": verifier}
+)
+status, _, answer = request("POST", f"{base}/protocol/openid-connect/token", body, form)
+print("token", status)
+token = re.search(r'"access_token":"([^"]+)"', answer).group(1)
+status, _, _ = request(
+    "GET",
+    f"{base}/account/credentials",
+    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+)
+print("credenciais", status)
+EOF
+chmod 0644 "$WORK/entrar.py"
+docker cp "$WORK/entrar.py" "$PROJECT-cliente-1:/tmp/entrar.py" || fail "emissor: não copiou o login"
+got=$(docker exec -e PESSOA="$MARK-usuario" -e SENHA="$person_password" "$PROJECT-cliente-1" \
+    python /tmp/entrar.py 2>&1 | tr '\n' ' ')
+[ "$got" = "senha 200 senha 302 token 200 credenciais 200 " ] ||
+    fail "emissor: o login pelo proxy deu '${got//$MARK/marca}'"
+
+# Um login errado direto no Keycloak, sem passar pelo proxy: ele não pode acreditar no cabeçalho.
+status=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 198.51.100.99' \
+    -d client_id=admin-cli -d grant_type=password -d "username=$MARK-usuario" -d password=errada \
+    "http://$KC_NET_IP:8080/realms/arven/protocol/openid-connect/token")
+[ "$status" = 400 ] || fail "emissor: o login direto errado deu $status"
+# O endereço de origem do host na rede `auth`, pela rota (o `inspect` nem sempre traz o gateway).
+host_on_auth=$(ip -4 route get "$KC_NET_IP" | grep -oE 'src [0-9.]+' | cut -d' ' -f2)
+[ -n "$host_on_auth" ] || fail "emissor: não achou o endereço do host na rede auth"
+
+# O que o Keycloak gravou dos logins: prova que as senhas erradas aconteceram e de que endereços
+# ele soube (o fixo do proxy e, no pedido direto, o do host na rede `auth`).
+kcadm get events -r arven >"$WORK/eventos" || fail "emissor: não leu os eventos"
+grep -q '"LOGIN_ERROR"' "$WORK/eventos" || fail "emissor: o login errado não virou evento"
+addresses_seen=$(grep -oE '"ipAddress" *: *"[^"]*"' "$WORK/eventos" | grep -oE '[0-9.:a-f]+"$' |
+    tr -d '"' | sort -u | tr '\n' ' ')
+expected=$(printf '%s\n' "$host_on_auth" "$FIXED_IP" | sort -u | tr '\n' ' ')
+[ "$addresses_seen" = "$expected" ] ||
+    fail "emissor: os eventos guardam '$addresses_seen', esperava '$expected'"
+
+expect "login do portal no emissor" 302 "$URL/login"
+case ${redirect:-} in
+"$ISSUER/protocol/openid-connect/auth?"*) ;;
+*) fail "login do portal: não manda ao emissor (foi para '${redirect%%\?*}')" ;;
+esac
+
+# O console, pelo endereço que o dono alcança por túnel SSH.
+console=$(curl -s -m 20 "http://$KC_NET_IP:8080/admin/master/console/")
+for name in serverBaseUrl adminBaseUrl authServerUrl; do
+    grep -qF "\"$name\": \"http://localhost:8081\"" <<<"$console" ||
+        fail "console: $name não aponta para localhost:8081"
+done
+curl -s -m 20 "http://$KC_NET_IP:8080/realms/master/.well-known/openid-configuration" |
+    grep -qF '"issuer":"http://localhost:8081/realms/master"' ||
+    fail "console: o realm master não usa o endereço local"
+curl -s -m 20 -G "http://$KC_NET_IP:8080/realms/master/protocol/openid-connect/auth" \
+    -d client_id=security-admin-console --data-urlencode \
+    'redirect_uri=http://localhost:8081/admin/master/console/' -d response_type=code -d scope=openid \
+    -d code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM -d code_challenge_method=S256 |
+    grep -qF 'action="http://localhost:8081/realms/master/login-actions/authenticate' ||
+    fail "console: o login do master não posta no endereço local"
+# A pasta `data` gravável: sem ela cada subida espera ~30 s pelo log de transações.
+dc logs keycloak >"$WORK/kc.log" 2>&1
+grep -q 'started in' "$WORK/kc.log" || fail "emissor: controle, o log não mostra a subida"
+! grep -q 'ARJUNA048006' "$WORK/kc.log" || fail "emissor: o Keycloak não grava o log de transações"
+! grep -qi 'jgroups' "$WORK/kc.log" || fail "emissor: o Keycloak subiu em modo de cluster"
 
 # --- pedidos com o valor-marca --------------------------------------------------------------------
 
@@ -393,6 +655,24 @@ for service in portal-login portal-token; do
         tail -n1)
     [ "$user" = portal_app ] || fail "banco: $service conectado como '$user'"
 done
+
+# O banco do emissor é separado do portal: nenhum dos papéis entra no do outro.
+# as_role <papel> <banco>
+as_role() { dc exec -T db psql -h 127.0.0.1 -U "$1" -d "$2" -tAc 'SELECT 1' 2>&1; }
+for pair in "portal_app portal" "keycloak keycloak"; do
+    read -r role database <<<"$pair"
+    [ "$(as_role "$role" "$database")" = 1 ] || fail "banco: controle, $role não entra em $database"
+done
+for pair in "portal_app keycloak" "portal_owner keycloak" "keycloak portal" "keycloak postgres" \
+    "keycloak template1"; do
+    read -r role database <<<"$pair"
+    case $(as_role "$role" "$database") in
+    *'permission denied for database'*) ;;
+    *) fail "banco: $role não foi recusado em $database" ;;
+    esac
+done
+attributes=$(admin "SELECT rolsuper || ' ' || rolcreaterole || ' ' || rolcreatedb || ' ' || rolreplication || ' ' || rolbypassrls || ' ' || rolconnlimit FROM pg_roles WHERE rolname = 'keycloak'")
+[ "$attributes" = "false false false false false 30" ] || fail "banco: keycloak tem '$attributes'"
 
 # --- gateway --------------------------------------------------------------------------------------
 
@@ -662,11 +942,12 @@ for service in "${services[@]}"; do
     [ "$got" = "$want" ] || fail "montagens: $service tem '$got', esperava '$want'"
     # O conjunto exato de redes: uma a mais abre um caminho que as sondas abaixo não veriam.
     case $service in
-    db) want=$(sorted db-login db-token) ;;
+    db) want=$(sorted db-auth db-login db-token) ;;
+    keycloak) want=$(sorted auth db-auth) ;;
     migrate) want=$(sorted db-login) ;;
     portal-login) want=$(sorted db-login web) ;;
     portal-token) want=$(sorted db-token token) ;;
-    proxy) want=$(sorted backup token web) ;;
+    proxy) want=$(sorted auth backup token web) ;;
     gateway) want=$(sorted backup s3) ;;
     *) want="(serviço sem redes declaradas no teste)" ;;
     esac
@@ -686,6 +967,7 @@ for i in "${!values[@]}"; do
     db.env:POSTGRES_PASSWORD) want="db " ;;
     db.env:PORTAL_OWNER_PASSWORD | migrate.env:*DB_PASSWORD) want="db migrate " ;;
     db.env:PORTAL_APP_PASSWORD | portal-*.env:*DB_PASSWORD) want="db portal-login portal-token " ;;
+    db.env:KEYCLOAK_DB_PASSWORD | keycloak.env:*DB_PASSWORD) want="db keycloak " ;;
     portal-*.env:*SECRET_KEY) want="portal-login portal-token " ;;
     migrate.env:*SECRET*) want="migrate " ;;
     portal-login.env:*OIDC*) want="portal-login " ;;
@@ -734,7 +1016,7 @@ reach() {
         "$2" "$3" >/dev/null 2>&1
 }
 
-for network in backup token db-login db-token; do
+for network in backup token db-login db-token auth db-auth; do
     internal=$(docker network inspect -f '{{.Internal}}' "${PROJECT}_$network" 2>/dev/null)
     [ "$internal" = true ] || fail "redes: $network não é interna"
 done
@@ -754,6 +1036,13 @@ if [ -n "$db_login" ] && [ -n "$db_token" ] && [ -n "$token_token" ] && [ -n "$t
 else
     fail "redes: falta uma das redes do desenho"
 fi
+
+keycloak_auth=$(address keycloak auth)
+[ "$keycloak_auth" = "$KC_NET_IP" ] || fail "redes: o Keycloak está em '$keycloak_auth'"
+dc exec -T proxy nc -z -w 3 "$KC_NET_IP" 8080 || fail "redes: controle, o proxy não alcança o emissor"
+for port in 8080 9000; do
+    reach portal-login "$KC_NET_IP" "$port" && fail "redes: o login alcança o Keycloak na $port"
+done
 
 gateway_backup=$(address gateway backup)
 garage_s3=$(docker inspect -f "{{with index .NetworkSettings.Networks \"${PROJECT}_s3\"}}{{.IPAddress}}{{end}}" "$GARAGE")
@@ -776,13 +1065,16 @@ lines() {
     got=$(sed 's/^[[:space:]]*//' "$WORK/nginx" | grep -cxF -- "$2")
     [ "$got" = "$1" ] || fail "nginx: '$2' aparece $got vezes, esperava $1"
 }
-lines 3 'keepalive 0;'
+lines 4 'keepalive 0;'
 lines 1 'error_log stderr warn;'
 lines 1 'error_log stderr emerg;'
 lines 2 'proxy_set_header X-Forwarded-For $remote_addr;'
+lines 1 'proxy_set_header X-Forwarded-For 192.0.2.1;'
+lines 1 'limit_req_zone $limit_auth zone=auth:10m rate=60r/m;'
+lines 1 'limit_req zone=auth burst=30 nodelay;'
 # Nada do envio passa pelo disco do proxy, e sobra folga no teto de 64 conexões do gateway.
 lines 1 'proxy_request_buffering off;'
-lines 1 'proxy_max_temp_file_size 0;'
+lines 2 'proxy_max_temp_file_size 0;'
 lines 1 'limit_conn gateway 60;'
 # As rajadas não distinguem a taxa nem a rajada configuradas: as linhas fixam os números.
 for zone in home callback revoke; do
@@ -830,6 +1122,15 @@ limited "revoke" 400
 burst "token" 60 /oauth/token -d 'grant_type=nada'
 passed=$(grep -c '^400 ' "$WORK/burst")
 [ "$passed" = 60 ] || fail "rajada token: $passed de 60 passaram; o proxy não limita esta rota"
+# No emissor só os formulários são limitados: o portal inteiro sai de um endereço só.
+portal_url=$URL
+URL=$ISSUER
+burst "formulário do emissor" 60 /login-actions/authenticate
+limited "formulário do emissor" 400
+burst "discovery do emissor" 60 /.well-known/openid-configuration
+passed=$(grep -c '^200 ' "$WORK/burst")
+[ "$passed" = 60 ] || fail "rajada discovery: $passed de 60 passaram; o proxy não limita esta rota"
+URL=$portal_url
 
 # --- logs -----------------------------------------------------------------------------------------
 
@@ -904,6 +1205,7 @@ now=$(sudo sha256sum "$SECRETS/chave.pem" | cut -d' ' -f1)
 
 "$HERE/preparar.sh" "$INSIDE" >/dev/null || fail "preparar.sh: não gerou dentro do repositório"
 [ -f "$INSIDE/portal-token.env" ] || fail "preparar.sh: faltam os arquivos para o teste do git"
+[ -f "$INSIDE/keycloak.env" ] || fail "preparar.sh: não gerou keycloak.env"
 for file in "$INSIDE"/*.env "$INSIDE/chave.pem" "$INSIDE/tls/key.pem" "$HERE/secrets/qualquer"; do
     git -C "$REPO" check-ignore -q "$file" || fail "git: ${file#"$HERE"/} não é ignorado"
 done
@@ -916,6 +1218,8 @@ for service in "${services[@]}"; do
     # A imagem do gateway para com `SIGKILL`: ele não trata sinais (runbook do arca).
     want=0
     [ "$service" = gateway ] && want=137
+    # O Java do Keycloak sai com 128 + SIGTERM numa parada ordenada.
+    [ "$service" = keycloak ] && want=143
     [ "$code" = "$want" ] || fail "parada: $service saiu com $code, não $want"
 done
 printf '%s\n' "${services[@]}" | grep -qx gateway || fail "compose: não há o serviço gateway"

@@ -19,11 +19,17 @@ random() { openssl rand -hex 32; }
 secret_key=$(random)
 owner_password=$(random)
 app_password=$(random)
+keycloak_password=$(random)
 
 cat >"$work/db.env" <<EOF
 POSTGRES_PASSWORD=$(random)
 PORTAL_OWNER_PASSWORD=$owner_password
 PORTAL_APP_PASSWORD=$app_password
+KEYCLOAK_DB_PASSWORD=$keycloak_password
+EOF
+# Sem admin aqui: ele nasce pelo serviço avulso `keycloak-admin` (README.md).
+cat >"$work/keycloak.env" <<EOF
+KC_DB_PASSWORD=$keycloak_password
 EOF
 # O `settings.py` exige o segredo OIDC em todo processo; só o do login o usa. Os outros levam um
 # valor falso.
@@ -79,7 +85,8 @@ trap - EXIT
 
 cat <<EOF
 Segredos gerados em $destination. Falta:
-  1. pôr o certificado em $destination/tls/fullchain.pem e a chave dele em $destination/tls/key.pem;
+  1. pôr o certificado (conta, backup e auth.arvenhub.com) em $destination/tls/fullchain.pem e a
+     chave dele em $destination/tls/key.pem;
   2. dar os arquivos aos usuários dos contêineres:
        sudo chown 10001:10001 $destination/chave.pem
        sudo chmod 0644 $destination/tls/fullchain.pem
