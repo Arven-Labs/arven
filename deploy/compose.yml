@@ -53,7 +53,6 @@ x-keycloak: &keycloak
     # O TLS termina no proxy, o único de quem se aceitam os `X-Forwarded-*`.
     KC_HTTP_ENABLED: "true"
     KC_PROXY_HEADERS: xforwarded
-    KC_PROXY_TRUSTED_ADDRESSES: 172.30.254.2/32
     # A categoria dos eventos grava no log o usuário e o IP de cada login errado.
     KC_LOG_LEVEL: info,org.keycloak.events:off
     # Um host só (ADR 0016): sem cluster, não há porta entre nós.
