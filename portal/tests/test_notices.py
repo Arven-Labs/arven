@@ -2,6 +2,7 @@
 
 import logging
 import threading
+import traceback
 from datetime import timedelta
 from smtplib import (
     SMTPAuthenticationError,
@@ -16,6 +17,7 @@ import pytest
 from django.core.mail.backends import locmem
 from django.core.management import CommandError, call_command
 from django.db import connection, transaction
+from django.db.models import QuerySet
 from test_code_exchange import (
     CODE,
     DEVICE,
@@ -53,18 +55,34 @@ RETRY = timedelta(minutes=10)
 GIVE_UP = timedelta(hours=24)
 LOCMEM = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 
-# Do aviso: o servidor respondeu e não o quis, ou o endereço não sai.
-REFUSALS = [
-    SMTPRecipientsRefused({EMAIL: (550, b"no such user")}),
+
+
+def rcpt(code):
+    return SMTPRecipientsRefused({EMAIL: (code, b"no")})
+
+
+# Do aviso, e de vez: o servidor respondeu 5xx, ou o endereço não sai.
+DEFINITIVE = [
+    rcpt(550),
+    rcpt(500),
     SMTPDataError(554, f"rejected {EMAIL}".encode()),
     SMTPNotSupportedError(f"SMTPUTF8 needed for {EMAIL}"),
     ValueError(f"invalid address {EMAIL}"),
 ]
-# Do servidor ou da configuração: valem para todos os avisos.
-OUTAGES = [
+# Do aviso, por enquanto: cota, caixa cheia, tente depois.
+TEMPORARY = [rcpt(450), rcpt(499), SMTPDataError(454, b"quota exceeded")]
+# A conexão caiu durante o envio.
+DROPS = [
     SMTPServerDisconnected(f"lost while sending to {EMAIL}"),
-    SMTPSenderRefused(550, b"no", "avisos@example.com"),
+    TimeoutError(f"timed out sending to {EMAIL}"),
     OSError(f"cannot reach the server for {EMAIL}"),
+]
+# Do servidor ou da configuração: valem para todos os avisos.
+CLOSED_DOORS = [
+    SMTPSenderRefused(550, b"no", "avisos@example.com"),
+    rcpt(421),
+    SMTPDataError(421, b"closing"),
+    RuntimeError(f"unexpected, with {EMAIL}"),
 ]
 
 
@@ -253,7 +271,7 @@ def test_the_name_of_the_computer_is_not_in_the_email(mailoutbox):
     assert "evil" not in message.subject + message.body
 
 
-@pytest.mark.parametrize("error", REFUSALS)
+@pytest.mark.parametrize("error", DEFINITIVE + TEMPORARY)
 def test_a_refused_send_keeps_the_notice_and_logs_no_address(monkeypatch, caplog, error):
     notice = pending()
     failing(monkeypatch, error)
@@ -268,8 +286,8 @@ def test_a_refused_send_keeps_the_notice_and_logs_no_address(monkeypatch, caplog
     assert EMAIL not in caplog.text
 
 
-@pytest.mark.parametrize("error", OUTAGES)
-def test_a_failing_server_stops_the_run_and_nothing_is_given_up(monkeypatch, caplog, error):
+@pytest.mark.parametrize("error", DROPS + CLOSED_DOORS)
+def test_a_failing_server_stops_the_run(monkeypatch, caplog, error):
     old = pending(created_at=NOW - 3 * GIVE_UP)
     pending("dois@example.com")
     tried = failing(monkeypatch, error)
@@ -348,6 +366,16 @@ def test_a_notice_never_tried_goes_first(monkeypatch):
     assert tried == [EMAIL, "velho@example.com"]
 
 
+def test_among_the_tried_the_longest_waiting_goes_first(monkeypatch):
+    pending("velho@example.com", created_at=NOW - GIVE_UP, attempted_at=NOW - RETRY)
+    pending(attempted_at=NOW - 2 * RETRY)
+    tried = during_send(monkeypatch, lambda address: None)
+
+    send_pending(at(NOW))
+
+    assert tried == [EMAIL, "velho@example.com"]
+
+
 @pytest.mark.parametrize("taken", ["marked", "gone"])
 def test_a_notice_another_run_took_meanwhile_is_not_sent(monkeypatch, mailoutbox, taken):
     pending("um@example.com", created_at=NOW - SECOND)
@@ -378,10 +406,80 @@ def test_no_transaction_is_open_while_sending(monkeypatch):
     assert seen == [False]
 
 
+def tried_before(age=GIVE_UP, email=EMAIL):
+    return pending(email, created_at=NOW - age, attempted_at=NOW - RETRY)
+
+
+def run_once():
+    try:
+        send_pending(at(NOW))
+    except MailUnavailable:
+        pass
+
+
+@pytest.mark.parametrize("error", DROPS)
+def test_a_dropped_connection_gives_up_only_on_the_old_notice_in_flight(monkeypatch, error):
+    tried_before()
+    tried_before(email="dois@example.com")
+    failing(monkeypatch, error)
+
+    with pytest.raises(MailUnavailable):
+        send_pending(at(NOW))
+
+    assert [notice.email for notice in IssueNotice.objects.all()] == ["dois@example.com"]
+
+
+@pytest.mark.parametrize("error", CLOSED_DOORS + TEMPORARY)
+def test_neither_the_server_nor_a_temporary_refusal_gives_up(monkeypatch, error):
+    tried_before(age=3 * GIVE_UP)
+    failing(monkeypatch, error)
+
+    run_once()
+
+    assert IssueNotice.objects.count() == 1
+
+
+@pytest.mark.parametrize("error", DEFINITIVE + DROPS)
+def test_the_first_attempt_never_gives_up(monkeypatch, error):
+    pending(created_at=NOW - 3 * GIVE_UP)
+    failing(monkeypatch, error)
+
+    run_once()
+
+    assert IssueNotice.objects.count() == 1
+
+
+@pytest.mark.parametrize("error", TEMPORARY)
+def test_a_temporary_refusal_does_not_stop_the_others(monkeypatch, mailoutbox, error):
+    pending("ruim@example.com", created_at=NOW - SECOND)
+    pending()
+    failing(monkeypatch, error, only="ruim@example.com")
+
+    assert send_pending(at(NOW)) == 1
+
+    assert [message.to for message in mailoutbox] == [[EMAIL]]
+
+
+def test_a_failing_database_does_not_take_the_address_to_the_traceback(monkeypatch):
+    tried_before()
+    failing(monkeypatch, rcpt(550))
+
+    def boom(self):
+        raise RuntimeError("o banco caiu")
+
+    monkeypatch.setattr(QuerySet, "delete", boom)
+
+    with pytest.raises(RuntimeError) as raised:
+        send_pending(at(NOW))
+
+    assert EMAIL not in "".join(traceback.format_exception(raised.value))
+
+
+@pytest.mark.parametrize("error", DEFINITIVE)
 @pytest.mark.parametrize(("age", "kept"), [(GIVE_UP - SECOND, 1), (GIVE_UP, 0)])
-def test_a_refused_notice_is_given_up_after_a_day(monkeypatch, caplog, age, kept):
-    notice = pending(created_at=NOW - age)
-    failing(monkeypatch, SMTPDataError(554, b"rejected"))
+def test_a_refused_notice_is_given_up_after_a_day(monkeypatch, caplog, error, age, kept):
+    notice = tried_before(age)
+    failing(monkeypatch, error)
 
     assert send_pending(at(NOW)) == 1
 
@@ -494,9 +592,26 @@ def test_the_notice_settings_use_starttls_and_the_configured_server():
         "segredo",
         "True",
         "False",
-        "30",
+        "60",
         "avisos@example.com",
     ], result.stderr
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "Arven, Avisos <avisos@example.com>",
+        "avisos@example.com;",
+        "Arven avisos@example.com",
+        "a..b@example.com",
+        "avisos@localhost",
+    ],
+)
+def test_the_notice_settings_refuse_a_sender_that_is_not_a_plain_address(value):
+    result = notices_settings({**complete_env(), **SMTP, "ARVEN_PORTAL_MAIL_FROM": value})
+
+    assert result.returncode != 0
+    assert "ARVEN_PORTAL_MAIL_FROM must be a plain e-mail address" in result.stderr
 
 
 def test_the_notice_settings_do_not_start_without_each_smtp_variable():

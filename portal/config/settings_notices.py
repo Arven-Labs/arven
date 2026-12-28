@@ -1,6 +1,7 @@
 """Configuração do comando que envia os avisos: só ele recebe a senha do SMTP."""
 
 import os
+import re
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -23,8 +24,13 @@ MAILERS = {
             "use_tls": True,
             # Por operação de rede. Curto demais, um servidor lento contaria como falha e o aviso
             # sairia de novo.
-            "timeout": 30,
+            "timeout": 60,
         },
     }
 }
 DEFAULT_FROM_EMAIL = _env("ARVEN_PORTAL_MAIL_FROM")
+# Só o endereço, sem nome. Um remetente que o Django recuse falha em todos os envios, e pareceria
+# defeito do endereço de cada pessoa.
+_ATOM = r"[A-Za-z0-9_%+-]+"
+if not re.fullmatch(rf"{_ATOM}(\.{_ATOM})*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", DEFAULT_FROM_EMAIL):
+    raise ImproperlyConfigured("ARVEN_PORTAL_MAIL_FROM must be a plain e-mail address")
