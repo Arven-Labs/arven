@@ -106,7 +106,10 @@ def _deliver(server, notice: IssueNotice, now: datetime) -> int:
     # `attempted_at` é o de antes desta tentativa.
     old = notice.attempted_at is not None and now - notice.created_at >= GIVE_UP_AFTER
     if old and (definitive or dropped):
-        row.delete()
+        try:
+            raise error
+        except Exception:
+            row.delete()
         logger.error("notice %s from %s given up", notice.pk, notice.created_at.isoformat())
     if not invalid and code in (None, CLOSING):
         raise MailUnavailable(type(error).__name__) from None
