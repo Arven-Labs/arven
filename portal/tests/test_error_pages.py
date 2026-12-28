@@ -1,5 +1,5 @@
-"""As respostas que o Django monta sozinho (400, 403, 404, 500) também levam os cabeçalhos
-(ADR 0016, bloqueios)."""
+"""As respostas fora de `page` (400, 403, 404, 500 e as do token e da revogação) também levam os
+cabeçalhos (ADR 0016, bloqueios)."""
 
 import pytest
 from django.contrib.sessions.middleware import SessionMiddleware

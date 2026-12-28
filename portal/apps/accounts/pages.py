@@ -50,8 +50,8 @@ def secured(response, referrer="no-referrer", directives=OWN_FORMS):
 
 
 def security_headers(get_response):
-    """Para o que não passa por `page`: o 404, o 500 e as outras respostas que o Django monta
-    sozinho. Não troca o que a resposta já escolheu."""
+    """Para o que não passa por `page`: o 404, o 500, as respostas do token e da revogação e o
+    mais que o Django responder. Não troca o que a resposta já escolheu."""
 
     def middleware(request):
         response = get_response(request)
