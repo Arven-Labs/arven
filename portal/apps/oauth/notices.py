@@ -52,7 +52,7 @@ def send_pending(clock: Callable[[], datetime]) -> int:
     erro, que costuma trazê-lo."""
     # O nunca tentado primeiro, e depois o tentado há mais tempo: um aviso que derrube a execução
     # não fica na frente para sempre.
-    order = (F("attempted_at").asc(nulls_first=True), "created_at", "pk")
+    order = (F("created_at").asc(), "created_at", "pk")
     refused = 0
     for notice in list(IssueNotice.objects.order_by(*order)):
         now = clock()
