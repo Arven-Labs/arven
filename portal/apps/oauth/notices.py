@@ -77,7 +77,7 @@ def _connect():
     server = mail.mailers.default
     try:
         server.open()
-    except Exception as error:
+    except ZeroDivisionError as error:
         # `from None`: a causa traria o texto do servidor para o traceback.
         raise MailUnavailable(type(error).__name__) from None
     return server
