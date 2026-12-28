@@ -493,16 +493,10 @@ gexpect "caminho fora do contrato" 404 "https://$BACKUP_HOST/$PATHMARK"
 # Recusas com o corpo ainda sendo enviado: o gateway descarta o corpo destas e responde.
 put "cota, com corpo grande" 507 "$a" recusado
 
-# Destas ele não descarta: por ora só se mede o que chega ao cliente.
-measure() {
-    local got status
-    got=$("${GCURL[@]}" -m 120 -o /dev/null -w '%{http_code}' -H 'Expect:' "${@:2}" \
-        -T "$WORK/recusado" "$(blob "$WORK/recusado")")
-    status=$?
-    echo "MEDIÇÃO $1 com 32 MiB: HTTP $got, curl $status"
-}
-measure "401 (token de outra chave)" -H "$alheio"
-measure "403 (só leitura)" -H "$a_ro"
+# Destas ele não descarta. O `401` chega assim mesmo; o `403` vira `502` no proxy, porque o
+# gateway fecha com o corpo a caminho. Limite conhecido (ADR 0016): o conserto é no arca.
+put "token de outra chave, com corpo grande" 401 "$alheio" recusado
+put "só leitura, com corpo grande" 502 "$a_ro" recusado
 
 # Limite de 120 pedidos por conta em 60 s.
 urls=()
