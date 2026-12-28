@@ -16,7 +16,7 @@ class AuthorizationCode(models.Model):
     used_at = models.DateTimeField(null=True, blank=True)
     # Digitado no consentimento; a troca o copia para a credencial.
     # O padrão no banco deixa o código de antes desta coluna seguir conectando aparelhos.
-    label = models.CharField(max_length=40, blank=True, default="", db_default="")
+    label = models.CharField(max_length=40, blank=True, default="")
     # A credencial que este code emitiu: o reuso a revoga.
     credential = models.ForeignKey(
         "DeviceCredential", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
