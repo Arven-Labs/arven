@@ -125,7 +125,10 @@ def test_connecting_without_a_name_leaves_the_line_as_before(client, provider, s
 
 @pytest.mark.parametrize("second", ["Computador novo", ""])
 def test_connecting_the_same_device_again_brings_the_name_and_takes_the_new_one(
-    client, provider, signing_key, second  # noqa: F811
+    client,
+    provider,  # noqa: F811
+    signing_key,
+    second,
 ):
     account = signed(client, provider)
     redeem(say(client, account, NAME))
