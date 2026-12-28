@@ -20,6 +20,7 @@ from apps.accounts import session
 from apps.accounts.pages import forget_url, page, secured
 from apps.accounts.views import AUTHORIZE_RETURN, start_login
 from apps.entitlements.issuer import Scope
+from apps.oauth import devices
 from apps.oauth.exchange import Denied, issue_code, may_connect
 from apps.oauth.renewal import DEVICE_ID_FORMAT, TOKEN_FORMAT
 from apps.oauth.server import CLIENT_ID
@@ -132,12 +133,19 @@ def _answer(request, asked, account):
         or _one(request.POST, "account") != str(account.id)
     ):
         return HttpResponseRedirect(asked.path())
+    typed = request.POST.getlist("label") or [""]
+    label = devices.clean_label(typed[0]) if len(typed) == 1 else None
+    if label is None:
+        # Um pedido montado à mão traz meio par substituto, que não vira UTF-8 na resposta.
+        shown = typed[0].encode("utf-8", "replace").decode()
+        return _screen(request, asked, account, refused=shown)
     code = issue_code(
         account.id,
         session.signed_in_at(request),
         asked.device_id,
         asked.code_challenge,
         asked.redirect_uri,
+        label,
     )
     if isinstance(code, Denied):
         # O `GET` diz por quê.
@@ -146,14 +154,19 @@ def _answer(request, asked, account):
 
 
 @sensitive_variables()
-def _screen(request, asked, account):
-    """A pergunta, ou por que esta conta não pode conectar."""
+def _screen(request, asked, account, refused=None):
+    """A pergunta, ou por que esta conta não pode conectar. `refused` é o rótulo não aceito, que
+    volta ao campo com o aviso."""
     context = {"account": account.id, "email": account.email}
     outcome = may_connect(account.id, asked.device_id, timezone.now()) if account.email else None
     if outcome is None or isinstance(outcome, Denied):
         reason = "no_email" if outcome is None else outcome.name.lower()
         return render(request, "oauth/blocked.html", context | {"reason": reason})
     context["downloads_only"] = outcome.scope is Scope.BACKUP_RO
+    context["refused"] = refused is not None
+    context["label"] = (
+        devices.current_label(account.id, asked.device_id) if refused is None else refused
+    )
     return render(request, "oauth/consent.html", context)
 
 

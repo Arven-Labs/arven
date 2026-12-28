@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 50 (portal: nome do aparelho na conexão e na lista)
+
+- **Feito (arven#409):** nome opcional digitado na tela de consentimento, guardado no `code`, copiado para a credencial e mostrado em `/devices`. Migração `oauth/0005` (duas colunas, com padrão no banco); sem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 50.
+- **Decisões do dono:** digitar ao conectar, opcional; textos do campo e da recusa.
+- **Achados das revisões, corrigidos:** as colunas não tinham padrão no banco (o código anterior quebraria em "Conectar" num banco já migrado), e um par substituto, que só um pedido montado à mão traz, dava 500.
+- **Rodadas vermelhas, por asserção:** `3205f16`, 30 falharam (29 novos e o que lista as colunas da credencial) e 623 passaram (run 52209603324); `9b8ca51`, 3 falharam (os dois `INSERT` e o par substituto) e 666 passaram (run 52212334589). Nas duas rodadas antes dela o teste do par substituto caiu por defeito do próprio teste (o cliente de teste recodificava o corpo). Passaram de primeira os casos de nome vazio, conectar sem nome, cancelar, "Usar outra conta", as quebras na ponta, o não atribuído e o nome no relatório de erro.
+- **Revisões:** `security-auditor` e `adversarial-reviewer` leram `07b16f1..ea43116` e o delta até `48caf6c`. Nada crítico ou alto. Depois disso só mudaram uma docstring e uma asserção de teste (`6bfd183`).
+- **Mutações:** 16, PRs #410 a #425 e #427 a #430 (fechados); todas as 16 válidas caíram. 15 derrubaram exatamente os testes previstos; a do preenchimento derrubou um a mais, o do par substituto. Quatro tentativas (#415, #416, #417 e #429) pararam na checagem de formato, sem rodar teste, e foram refeitas. As primeiras rodaram sobre o `6bfd183` e as refeitas sobre o `7fd03c6`, que só acrescenta a `main` e o registro.
+- **Não verificado:** navegador real; a migração num banco com dados; o código anterior de verdade contra o banco migrado; o log do PostgreSQL quando um `INSERT` falha.
+- **Limites:** o nome fica nas credenciais revogadas e não volta ao campo depois de desconectar (ADR 0011).
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** páginas de erro; e-mail de aviso; TLS com o banco.
+- **Produto da vez (anchor):** menos um impedimento para o portal abrir; nada foi publicado.
+
 ### 2026-12-27 — Sessão 48 (deploy, fatia 2a: o login sem a chave de assinatura)
 
 Correu em paralelo com a 49, que foi mesclada antes.
