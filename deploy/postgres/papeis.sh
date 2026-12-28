@@ -16,7 +16,6 @@ SET log_min_error_statement = panic;
 -- O limite, acima do pool do Keycloak (20), impede que ele tome as conexões do portal.
 CREATE ROLE keycloak LOGIN CONNECTION LIMIT 30 PASSWORD :'keycloak_password';
 CREATE DATABASE keycloak OWNER keycloak;
-REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
 REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
 CREATE ROLE portal_owner LOGIN PASSWORD :'owner_password';
 CREATE ROLE portal_app NOLOGIN PASSWORD :'app_password';
