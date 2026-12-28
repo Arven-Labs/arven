@@ -10,9 +10,6 @@ from gunicorn.glogging import Logger
 class QuietLogger(Logger):
     """O `gunicorn` 27.0.1 cita o endereço e a linha do pedido nestes dois avisos."""
 
-    def debug(self, msg, *args, **kwargs):
-        """Em `debug` o `gunicorn` cita os bytes recebidos."""
-
     def warning(self, msg, *args, **kwargs):
         if msg.startswith("Invalid request from"):
             msg, args = "invalid request", ()
