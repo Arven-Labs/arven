@@ -428,6 +428,56 @@ def test_a_dropped_connection_gives_up_only_on_the_old_notice_in_flight(monkeypa
     assert [notice.email for notice in IssueNotice.objects.all()] == ["dois@example.com"]
 
 
+@pytest.mark.parametrize("error", DROPS)
+def test_a_dropped_connection_keeps_a_recent_notice(monkeypatch, error):
+    tried_before(GIVE_UP - SECOND)
+    failing(monkeypatch, error)
+
+    run_once()
+
+    assert IssueNotice.objects.count() == 1
+
+
+@pytest.mark.parametrize("reply", [None, rcpt(452), rcpt(550)])
+def test_a_server_that_hangs_up_after_replying_does_not_cost_the_next_notice(
+    monkeypatch, mailoutbox, reply
+):
+    tried_before(GIVE_UP + SECOND, email="um@example.com")
+    tried_before()
+    real = locmem.EmailBackend.send_messages
+
+    def send(self, messages):
+        # Como o `smtplib`: a mesma conexão só descobre o fechamento no envio seguinte.
+        if getattr(self, "hung_up", False):
+            raise SMTPServerDisconnected("gone")
+        self.hung_up = True
+        if reply and messages[0].to == ["um@example.com"]:
+            raise reply
+        return real(self, messages)
+
+    monkeypatch.setattr(locmem.EmailBackend, "send_messages", send)
+
+    run_once()
+
+    assert [message.to for message in mailoutbox][-1] == [EMAIL]
+
+
+def test_a_notice_taken_while_connecting_is_not_sent(monkeypatch, mailoutbox):
+    row = IssueNotice.objects.filter(pk=pending().pk)
+    monkeypatch.setattr(locmem.EmailBackend, "open", lambda self: row.update(attempted_at=NOW))
+
+    assert send_pending(at(NOW)) == 0
+
+    assert mailoutbox == []
+
+
+def test_a_notice_still_waiting_does_not_connect(monkeypatch):
+    pending(attempted_at=NOW)
+    unreachable(monkeypatch, OSError("unreachable"))
+
+    assert send_pending(at(NOW)) == 0
+
+
 @pytest.mark.parametrize("error", CLOSED_DOORS + TEMPORARY)
 def test_neither_the_server_nor_a_temporary_refusal_gives_up(monkeypatch, error):
     tried_before(age=3 * GIVE_UP)
@@ -592,7 +642,8 @@ def test_the_notice_settings_use_starttls_and_the_configured_server():
         "True",
         "False",
         "60",
-        "avisos@example.com",
+        "Arven",
+        "<avisos@example.com>",
     ], result.stderr
 
 

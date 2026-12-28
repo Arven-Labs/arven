@@ -45,61 +45,71 @@ class MailUnavailable(Exception):
 def send_pending(clock: Callable[[], datetime]) -> int:
     """Envia o que está pendente e devolve quantos avisos o servidor recusou.
 
+    Uma conexão por aviso: um servidor que responda e desligue só seria notado no envio seguinte,
+    e a queda cairia sobre um aviso que nem saiu.
+
     Nenhuma transação fica aberta durante o envio. O log não leva o endereço, nem a mensagem do
     erro, que costuma trazê-lo."""
     # O nunca tentado primeiro, e depois o tentado há mais tempo: um aviso que derrube a execução
     # não fica na frente para sempre.
     order = (F("attempted_at").asc(nulls_first=True), "created_at", "pk")
-    pending = list(IssueNotice.objects.order_by(*order))
-    if not pending:
-        return 0
+    refused = 0
+    for notice in list(IssueNotice.objects.order_by(*order)):
+        now = clock()
+        # Outra execução pode estar com este, ou ele pode ter acabado de falhar.
+        due = Q(attempted_at__isnull=True) | Q(attempted_at__lte=now - RETRY_AFTER)
+        waiting = IssueNotice.objects.filter(due, pk=notice.pk)
+        # Sem ligar ao servidor por um aviso que ainda espera.
+        if not waiting.exists():
+            continue
+        server = _connect()
+        try:
+            # A marca é condicional: outra execução pode tê-lo tomado enquanto a conexão abria.
+            if waiting.update(attempted_at=now):
+                refused += _deliver(server, notice, now)
+        finally:
+            server.close()
+    return refused
+
+
+def _connect():
     server = mail.mailers.default
     try:
         server.open()
     except Exception as error:
         # `from None`: a causa traria o texto do servidor para o traceback.
         raise MailUnavailable(type(error).__name__) from None
-    try:
-        return _send_each(server, pending, clock)
-    finally:
-        server.close()
+    return server
 
 
-def _send_each(server, pending: list[IssueNotice], clock: Callable[[], datetime]) -> int:
-    refused = 0
-    for notice in pending:
-        now = clock()
-        # Outra execução pode estar com este, ou ele pode ter acabado de falhar.
-        due = Q(attempted_at__isnull=True) | Q(attempted_at__lte=now - RETRY_AFTER)
-        row = IssueNotice.objects.filter(pk=notice.pk)
-        if not row.filter(due).update(attempted_at=now):
-            continue
-        error = _send(server, notice)
-        # Fora do `except`: uma falha do banco aqui levaria junto o erro do SMTP, com o endereço.
-        if error is None:
-            row.delete()
-            continue
-        logger.warning(
-            "notice %s from %s not sent: %s",
-            notice.pk,
-            notice.created_at.isoformat(),
-            type(error).__name__,
-        )
-        code = _reply_code(error)
-        invalid = isinstance(error, (ValueError, SMTPNotSupportedError))
-        dropped = isinstance(error, SMTPServerDisconnected) or (
-            isinstance(error, OSError) and not isinstance(error, SMTPException)
-        )
-        definitive = invalid or (code is not None and code >= 500)
-        # `attempted_at` é o de antes desta tentativa.
-        old = notice.attempted_at is not None and now - notice.created_at >= GIVE_UP_AFTER
-        if old and (definitive or dropped):
-            row.delete()
-            logger.error("notice %s from %s given up", notice.pk, notice.created_at.isoformat())
-        if not invalid and code in (None, CLOSING):
-            raise MailUnavailable(type(error).__name__) from None
-        refused += 1
-    return refused
+def _deliver(server, notice: IssueNotice, now: datetime) -> int:
+    """Envia o aviso já marcado, e devolve 1 se o servidor o recusou."""
+    row = IssueNotice.objects.filter(pk=notice.pk)
+    error = _send(server, notice)
+    # Fora do `except`: uma falha do banco aqui levaria junto o erro do SMTP, com o endereço.
+    if error is None:
+        row.delete()
+        return 0
+    logger.warning(
+        "notice %s from %s not sent: %s",
+        notice.pk,
+        notice.created_at.isoformat(),
+        type(error).__name__,
+    )
+    code = _reply_code(error)
+    invalid = isinstance(error, (ValueError, SMTPNotSupportedError))
+    dropped = isinstance(error, SMTPServerDisconnected) or (
+        isinstance(error, OSError) and not isinstance(error, SMTPException)
+    )
+    definitive = invalid or (code is not None and code >= 500)
+    # `attempted_at` é o de antes desta tentativa.
+    old = notice.attempted_at is not None and now - notice.created_at >= GIVE_UP_AFTER
+    if old and (definitive or dropped):
+        row.delete()
+        logger.error("notice %s from %s given up", notice.pk, notice.created_at.isoformat())
+    if not invalid and code in (None, CLOSING):
+        raise MailUnavailable(type(error).__name__) from None
+    return 1
 
 
 def _send(server, notice: IssueNotice) -> Exception | None:
