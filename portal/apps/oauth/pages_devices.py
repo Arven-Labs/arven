@@ -47,7 +47,7 @@ def disconnect_all(request):
     account = session.current_account(request)
     if account is None:
         return HttpResponseRedirect("/login")
-    if request.method == "GET":
+    if request.method == "HEAD":
         return render(request, "oauth/disconnect_all.html")
     dropped = devices.disconnect_all(account.id, session.signed_in_at(request))
     # `None`: a sessão caiu no meio do pedido. Ela não é tocada, e a lista pede o login.
