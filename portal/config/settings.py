@@ -87,7 +87,6 @@ LOGGING = {
         "django": {"handlers": ["console"], "level": "INFO"},
         # O aviso dele cita o `Referer` inteiro, com query. A recusa é registrada por
         # `csrf_failure`, sem o motivo.
-        "django.security.csrf": {"level": "ERROR"},
     },
 }
 
