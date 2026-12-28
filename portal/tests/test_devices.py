@@ -219,7 +219,14 @@ def test_disconnecting_all_revokes_every_credential_of_the_account_only(client, 
     other = Account.objects.create()
     subscribe(other)
     device(other, 3)
-    issue_code(other.id, timezone.now().timestamp(), DEVICE, CHALLENGE, REDIRECT)
+    issue_code(
+        other.id,
+        timezone.now().timestamp(),
+        DEVICE,
+        CHALLENGE,
+        REDIRECT,
+        authenticated_at=timezone.now(),
+    )
 
     goes_to(send(client, ALL), LIST)
 
@@ -437,7 +444,9 @@ def test_disconnect_all_waits_for_an_exchange_in_flight_and_catches_it():
         # O que uma troca e um consentimento em voo gravam, ainda sem `commit`.
         Account.objects.select_for_update(no_key=True).get(pk=owner.pk)
         row = device(owner, 1)
-        code = issue_code(owner.id, signed_at, DEVICE, CHALLENGE, REDIRECT)
+        code = issue_code(
+            owner.id, signed_at, DEVICE, CHALLENGE, REDIRECT, authenticated_at=timezone.now()
+        )
         thread.start()
         blocked = _wait_for_blocked(1, 3)
         released.set()

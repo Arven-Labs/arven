@@ -126,6 +126,8 @@ def test_the_session_holds_only_the_account_the_time_and_the_hash_of_the_state(c
     session = dict(client.session)
     assert session.pop("account_id") == str(identity.account_id)
     assert session.pop("signed_in_at") <= timezone.now().timestamp()
+    # Quando a senha foi digitada no emissor: é o que um corte compara.
+    assert session.pop("authenticated_at") <= timezone.now().timestamp()
     # O hash, e não o `state`: é o que reconhece o "voltar" de quem entrou.
     assert session.pop("signed_in_state") == hashlib.sha256(query["state"].encode()).hexdigest()
     assert set(session) == {"_session_expiry"}

@@ -58,6 +58,11 @@ def disconnect(account_id: uuid.UUID, credential_id: int, now: datetime) -> bool
     return rows.update(revoked_at=now) == 1
 
 
+def revoke_older_logins(account_id: uuid.UUID, cutoff: datetime, now: datetime) -> int:
+    """Esqueleto."""
+    return 0
+
+
 def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) -> datetime | None:
     """Revoga todas as credenciais, gasta os codes pendentes e derruba as sessões abertas até
     agora. Devolve o instante do corte, ou `None`, sem mudar nada, se a sessão que pede

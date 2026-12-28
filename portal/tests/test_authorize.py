@@ -629,7 +629,9 @@ def test_a_code_is_not_issued_for_a_session_that_was_dropped(db):
     signed_at = timezone.now().timestamp()
 
     def issue():
-        return issue_code(account.id, signed_at, DEVICE, CHALLENGE, REDIRECT)
+        return issue_code(
+            account.id, signed_at, DEVICE, CHALLENGE, REDIRECT, authenticated_at=timezone.now()
+        )
 
     assert isinstance(issue(), str)
     devices.disconnect_all(account.pk, timezone.now().timestamp())
@@ -668,7 +670,16 @@ def test_issuing_waits_for_whoever_is_dropping_the_sessions():
 
     def run():
         try:
-            outcomes.append(issue_code(account.id, signed_at, DEVICE, CHALLENGE, REDIRECT))
+            outcomes.append(
+                issue_code(
+                    account.id,
+                    signed_at,
+                    DEVICE,
+                    CHALLENGE,
+                    REDIRECT,
+                    authenticated_at=timezone.now(),
+                )
+            )
         finally:
             connection.close()
 

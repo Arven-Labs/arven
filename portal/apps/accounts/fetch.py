@@ -28,7 +28,9 @@ def connect(host: str, port: int | None) -> http.client.HTTPConnection:
     )
 
 
-def fetch_json(url: str, *, body: str | None = None, headers: dict | None = None) -> dict:
+def fetch_json(
+    url: str, *, body: str | None = None, headers: dict | None = None, expect: type = dict
+) -> dict:
     """GET, ou POST se houver `body`. Só devolve um objeto JSON de uma resposta 200."""
     parts = urlsplit(url)
     path = parts.path or "/"

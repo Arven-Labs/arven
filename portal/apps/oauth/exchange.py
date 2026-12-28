@@ -80,6 +80,8 @@ def issue_code(
     code_challenge: str,
     redirect_uri: str,
     label: str = "",
+    *,
+    authenticated_at: datetime | None = None,
 ) -> str | Denied:
     """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão, ou o do
     corte a que ela sobreviveu.
