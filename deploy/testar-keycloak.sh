@@ -106,8 +106,10 @@ keycloak_tests() {
     /*) signup=$AUTH$signup ;;
     esac
     kc "cadastro" 200 -c "$WORK/jar2" -b "$WORK/jar2" "${signup:-$REALM/sem-link}"
-    grep -q 'password-confirm' "$WORK/body" ||
-        fail "cadastro: sem o formulário; a página: $(grep -o '<title>[^<]*\|<h1[^>]*>[^<]*\| name="[^"]*"\|kc-feedback-text">[^<]*' "$WORK/body" | tr -s ' \n' ' ' | head -c 600)"
+    body_has "cadastro: o formulário" 'name="email"'
+    # Com a verificação de e-mail, a senha só é pedida depois dela: quem registra o e-mail de outra
+    # pessoa não deixa uma senha na conta (ADR 0011).
+    grep -q 'type="password"\|name="password' "$WORK/body" && fail "cadastro: o formulário pede senha"
 
     # --- o token
     local secret
