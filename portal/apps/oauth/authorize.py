@@ -165,7 +165,7 @@ def _screen(request, asked, account, refused=None):
     context["downloads_only"] = outcome.scope is Scope.BACKUP_RO
     context["refused"] = refused is not None
     context["label"] = (
-        devices.current_label(account.id, asked.device_id) if refused is None else refused
+        devices.current_label(account.id, asked.device_id) if refused == "?" else refused or ""
     )
     return render(request, "oauth/consent.html", context)
 
