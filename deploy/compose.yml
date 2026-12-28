@@ -63,7 +63,6 @@ x-keycloak: &keycloak
 # pasta cada subida leva ~30 s a mais.
 x-keycloak-tmpfs: &keycloak-tmpfs
   - /tmp
-  - /opt/keycloak/data:uid=1000,gid=0,mode=0700
 
 services:
   db:
