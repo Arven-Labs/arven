@@ -7,3 +7,7 @@
 !pyproject.toml
 !uv.lock
 **/__pycache__
+# Dentro das pastas liberadas acima, num build local.
+**/.env*
+**/*.pem
+**/*.key
