@@ -97,7 +97,7 @@ def current_account(request) -> Account | None:
     account_id = request.session.get(ACCOUNT_KEY)
     signed_at = request.session.get(SIGNED_AT_KEY)
     # Sessão de antes de a hora do login ser guardada: entra de novo.
-    if not account_id or not signed_at or AUTHENTICATED_KEY not in request.session:
+    if not account_id or not signed_at:
         return None
     if timezone.now().timestamp() - signed_at >= SESSION_SECONDS:
         return None
