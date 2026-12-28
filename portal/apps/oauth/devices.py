@@ -42,9 +42,7 @@ def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) 
         if account.sessions_dropped(signed_at):
             return None
         now = clock()
-        DeviceCredential.objects.filter(account_id=account_id, revoked_at__isnull=True).update(
-            revoked_at=now
-        )
+        DeviceCredential.objects.filter(revoked_at__isnull=True).update(revoked_at=now)
         # Gastos e não apagados: a troca que espera a trava relê a linha do code.
         AuthorizationCode.objects.filter(account_id=account_id, used_at__isnull=True).update(
             used_at=now
