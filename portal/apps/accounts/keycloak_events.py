@@ -154,7 +154,7 @@ def follow(
                 for event in page:
                     try:
                         if not isinstance(event, dict):
-                            raise Malformed
+                            continue
                         found = trigger(event)
                     except Malformed:
                         malformed += 1
