@@ -2,7 +2,7 @@
 
 Mais recente no topo.
 
-### 2026-12-28 — Sessão 54 (deploy, fatia 3: `arca-gateway` no conjunto)
+### 2026-12-28 — Sessão 55 (deploy, fatia 3: `arca-gateway` no conjunto)
 
 - **Feito (arven#479):** `gateway` e `purge` no `deploy/compose.yml`, `backup.arvenhub.com` no proxy, `gateway.env` e `purge.env` no `preparar.sh`, e o ensaio com um Garage descartável. O CI constrói o gateway do commit `19d5cd6` do arca. **Nada foi publicado.** Detalhes em "Como a 3 ficou" do [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md).
 - **Decisão do dono:** o `403` com corpo grande chega como `502`; fica registrado como limite, com item a abrir no arca.
@@ -16,6 +16,19 @@ Mais recente no topo.
 - **Não verificado:** S3 de produção (inclusive a chave que não apaga e um segredo com `$`); `docker compose run --rm purge` num terminal, como o README manda; host real; TLS público; IP real; envio lento e carga.
 - **Próximo:** no arca, registrar as medições no P-57 (2), no P-53 (b) e no runbook, e abrir o item do `403`; aqui, a fatia 2c (Keycloak, fonte: P-15).
 - **Produto da vez (anchor):** o ensaio do CI envia e lê objetos no formato do arca por `backup.arvenhub.com`, com token do portal (nenhum backup é feito nem restaurado); falta o login e o host para um usuário pagar.
+
+### 2026-12-28 — Sessão 54 (portal: e-mail de aviso a cada computador conectado)
+
+- **Feito (arven#432):** a troca do `code` grava o aviso na mesma transação da credencial, e `manage.py send_notices` envia por SMTP com STARTTLS, com configuração própria (`config.settings_notices`). Migração `oauth/0006`; sem dependência nova. Contrato e limites no [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md). **Nada é enviado até o comando ser agendado.**
+- **Decisões do dono:** fila e comando; o nome do aparelho não vai; remetente "Arven"; o texto manda trocar a senha e depois "Desconectar todos"; tentar até 24 h; só apagar sem enviar por recusa definitiva ou queda no envio; sem servidor, parar e não apagar; conta sem e-mail não recebe credencial.
+- **Fora da decisão, reversível:** apagar também exige uma tentativa anterior.
+- **Rodada vermelha:** 22 falharam e 672 passaram (run 52219733570, `584703b`). **Só a primeira versão dos testes teve rodada vermelha;** os testes que entraram com as correções das revisões são provados pelas mutações.
+- **Revisões:** `arquiteto` no plano; `security-auditor` e `adversarial-reviewer` no diff e em quatro deltas. No `051a916`, os dois sem mudança de código de produção a pedir.
+- **CI no `051a916`:** 774 testes passaram (run 52308560887).
+- **Mutações:** 31 sobre o `051a916`, PRs #480 a #511 (fechados). Uma (#486) parou no lint e foi refeita (#511). As 31 válidas caíram nos testes previstos.
+- **Não verificado:** um servidor SMTP real, TLS, entrega e spam, o agendamento, duas execuções ao mesmo tempo num PostgreSQL real.
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** revogar as credenciais ao trocar ou recuperar a senha e ao desativar a conta (não li o caminho); limite por conta nas conexões; agendar o envio na fatia 4.
+- **Produto da vez (anchor):** um impedimento a menos para o portal abrir; nada foi publicado.
 
 ### 2026-12-28 — Sessão 53 (registro: TLS entre portal e banco dispensado)
 

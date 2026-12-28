@@ -16,7 +16,7 @@ from django.utils import timezone
 from apps.accounts.models import Account
 from apps.entitlements.models import BackupSubscription
 from apps.entitlements.policy import Denial, Entitlement, evaluate
-from apps.oauth.models import AuthorizationCode, DeviceCredential
+from apps.oauth.models import AuthorizationCode, DeviceCredential, IssueNotice
 from apps.oauth.renewal import IDLE_LIMIT, hash_token
 
 # O teto do ADR 0011, item 4, contado de `created_at`. Quem cria o code o deixa no padrão: uma
@@ -63,7 +63,7 @@ def purge_codes(now: datetime, batch: int) -> int:
 
 def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitlement | Denied:
     """Se a assinatura e o limite de aparelhos deixam conectar este. Vale no consentimento e na
-    troca; o e-mail confirmado é exigido só no consentimento."""
+    troca; o e-mail confirmado cada um confere à parte."""
     subscription = BackupSubscription.objects.filter(account_id=account_id).first()
     outcome = evaluate(subscription, now)
     if not isinstance(outcome, Entitlement):
@@ -118,7 +118,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         if account_id is None:
             return Denied.INVALID
         # A trava é na conta: codes diferentes disputam o mesmo limite de aparelhos.
-        Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
         # Só depois da trava: um code que venceu na espera (até 5 s) não passa.
         now = clock()
         consumed = codes.filter(used_at__isnull=True, created_at__gt=now - CODE_LIFETIME).update(
@@ -133,6 +133,11 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
                 revoked_at=now
             )
+            return Denied.INVALID
+
+        # Sem e-mail não há a quem avisar (ADR 0011, item 8). O consentimento já o exigiu; outro
+        # login pode tê-lo apagado desde então.
+        if not account.email:
             return Denied.INVALID
 
         outcome = may_connect(account_id, device_id, now)
@@ -153,6 +158,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             label=codes.values_list("label", flat=True).get(),
         )
         codes.update(credential=row)
+        # Na mesma transação: não há credencial sem aviso na fila. O envio é do `send_notices`.
+        IssueNotice.objects.create(email=account.email, created_at=now)
     return Issued(account_id, outcome, credential)
 
 

@@ -1,6 +1,6 @@
 # 0016: Deploy em um host, com Docker Compose, ensaiado antes
 
-**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48), **a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 52) **e a 3** (gateway e Garage, Sessão 54). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak). Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
+**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48), **a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 52) **e a 3** (gateway e Garage, Sessão 55). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak). Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
 
 ## Contexto
 O caminho anchor → portal → credencial → gateway existe no código e nada está no ar. O app do anchor fixa `https://conta.arvenhub.com` (`desktop/src-tauri/src/backup_arca/portal.rs:25`) e `https://backup.arvenhub.com` (`destination.rs:16`). O portal não tem servidor WSGI nem imagem; o gateway não tem imagem (`project/runbook.md` do arca). O dono vai hospedar em outro computador de casa ou outra VM, ainda não decidido, e quer ensaiar antes de pagar.
@@ -31,7 +31,7 @@ O caminho anchor → portal → credencial → gateway existe no código e nada 
 - **Limites conhecidos:** uma rede `internal` do Docker ainda alcança o host pelo endereço da ponte (comportamento conhecido, **não medido**); o limite do proxy conta o IPv6 por endereço, e o do portal por /64.
 - **Fatias seguintes (proposta do `arquiteto`, a decidir no plano de cada uma):** cada serviço novo que sai para a internet ganha uma rede interna com o proxy e outra de saída só dele, sem entrar na `web`; na 2c, repetir o `REVOKE ... FROM PUBLIC` no banco do Keycloak.
 
-## Como a 3 ficou (Sessão 54)
+## Como a 3 ficou (Sessão 55)
 - **Gateway e purge no Compose**, a imagem construída no CI de um commit fixado do arca (item 6). O Garage existe só no `testar.sh`.
 - **Seis redes:** às quatro da 2b somam-se `backup` (interna: só proxy e gateway, com o proxy em IP fixo, o único de que o gateway aceita `X-Forwarded-For`) e `s3` (saída: gateway e purge).
 - **Chaves:** o `preparar.sh` deriva a pública de `chave.pem` e grava o mesmo `kid` e `aud` em `gateway.env`. As credenciais do S3 saem vazias; o purge tem arquivo próprio.
@@ -58,7 +58,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Base de fusos na imagem do portal (`ZoneInfo("America/Sao_Paulo")` no comando de assinatura, P-14, e em `/devices`: sem ela **o processo do login inteiro** falha no primeiro pedido, porque as rotas dele importam a página) | 1 | o comando carrega na imagem e uma página abre |
 | Prazos do banco também no `migrate` (migração longa é cortada); queda de rede sem limite no cliente (`tcp_user_timeout`, `connect_timeout` por endereço) | 4 (movido da 2 no plano da 2b, porque pede código no `settings.py`; não é dispensa); o `tcp_user_timeout` pode ser dispensado pelo dono, com data | ensaio |
 | Bucket sem versionamento nem Object Lock; chave do gateway que não apaga nem muda política, ciclo de vida ou versionamento | 4 | `DELETE` e mudança de política recusados com a chave real |
-| Trava do purge entre dois contêineres | feito na Sessão 54 (mesmo volume, um só kernel) | `deploy/testar.sh` |
+| Trava do purge entre dois contêineres | feito na Sessão 55 (mesmo volume, um só kernel) | `deploy/testar.sh` |
 | `arca-gateway-purge` não confere os 30 dias nem consulta o portal (P-14) | 4 | runbook de exclusão |
 | Provedor, proxy e hospedagem sem log que ligue IP a conta | 4 | conferência no provedor |
 | Serviço de e-mail (`verifyEmail` e o aviso dependem dele) | 4 | e-mail real recebido |
@@ -67,11 +67,13 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Proxy sem limite de conexões nem prazo curto para cabeçalho e corpo: um cliente só pode ocupar as 512 conexões (lido na fonte, **não medido**) | 4 (o limite por IP pede o IP real); **impede abrir** | um cliente lento não derruba os outros |
 | `purge_rate_windows`, `purge_authorization_codes` e `clearsessions` agendados, com alerta; NTP nos hosts | 4 | runbook |
 | Cópia e restauração (abaixo) | 4 | runbook e ensaio de restauração |
-| E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | **sem dono; impede abrir** | código não existe |
+| E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | código feito na Sessão 54 (`send_notices`); **nada sai até a linha de baixo** | testes, sem SMTP real |
+| `send_notices` agendado, com `config.settings_notices`, a senha do SMTP só nele e uma rede de saída; um e-mail real de teste **antes** de agendar; alerta pelo código de saída e pela idade do aviso mais antigo; `oauth_issuenotice` na rotina de exclusão de conta | 4; **impede abrir** | e-mail real recebido |
+| Limite por conta nas conexões: reconectar o mesmo aparelho enfileira um aviso a cada vez, e a fila é uma só (hoje só há o limite por IP) | **sem dono; impede abrir** | teste |
 | Lista de credenciais e "revogar todas" (ADR 0011, 8) | feito na Sessão 47 (`/devices`) | testes |
 | Rótulo do aparelho na lista (ADR 0011, 12) | feito na Sessão 50 (digitado ao conectar) | testes; não medido em navegador real |
 | Trocar ou recuperar a senha, recuperar a conta e desativá-la revogam as credenciais (ADR 0011, 8) | **sem dono; impede abrir** | o portal não recebe esses eventos |
-| Saída para manifest forjado (ADR 0011, 12) | anchor (P44 (k); o anchor#1422, de outra sessão, é só o backend, falta a tela); **impede usuário pagante** | do anchor |
+| Saída para manifest forjado (ADR 0011, 12) | backend (anchor#1422) e tela (anchor#1439) mesclados; os restos (k2) a (k9) estão no P44 do anchor; **impede usuário pagante** enquanto não for visto com um arquivo forjado real | do anchor |
 | Apagar codes vencidos | comando feito na Sessão 49 (`purge_authorization_codes`); falta agendar (fatia 4) | testes e runbook |
 | TLS entre portal e banco (`sslmode`) | **dispensado pelo dono em 2026-12-28**, só enquanto o banco for um contêiner no mesmo host, nas redes `internal` do `deploy/compose.yml`: o tráfego não sai da máquina, e quem tem root nela já lê o banco. Banco em outra máquina ou publicado fora dessas redes reabre o bloqueio | nada a provar; `sslmode` segue não definido |
 | Páginas de erro do Django sem os nossos cabeçalhos | feito na Sessão 51 (um middleware, o primeiro da lista); os 400 do `gunicorn` (pedido que o Django nem chega a ler) e as páginas de erro do proxy seguem sem eles | testes (400, 403, 404 e 500) |
