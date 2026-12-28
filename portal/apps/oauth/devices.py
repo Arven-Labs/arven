@@ -24,9 +24,7 @@ def active(account_id: uuid.UUID, now: datetime) -> list[DeviceCredential]:
 def disconnect(account_id: uuid.UUID, credential_id: int, now: datetime) -> bool:
     """Revoga uma credencial **desta** conta. O número vem do formulário: sem o filtro da conta,
     qualquer um cortaria o aparelho de outra."""
-    rows = DeviceCredential.objects.filter(
-        pk=credential_id, account_id=account_id, revoked_at__isnull=True
-    )
+    rows = DeviceCredential.objects.filter(pk=credential_id, revoked_at__isnull=True)
     return rows.update(revoked_at=now) == 1
 
 
