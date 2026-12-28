@@ -190,7 +190,7 @@ services:
       ARCA_GATEWAY_TRUSTED_PROXIES: 172.30.255.2/32
     volumes:
       - gateway-state:/var/lib/arca-gateway
-    networks: [backup, s3]
+    networks: [backup, s3, web]
 
   # Excluir uma conta: `docker compose run --rm purge <account_id>` (README.md). Só ele tem a
   # credencial que apaga, e usa o ledger do gateway.
