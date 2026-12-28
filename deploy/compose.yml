@@ -89,7 +89,9 @@ services:
   portal-login:
     <<: [*common, *hardened, *portal]
     env_file: ${ARVEN_SECRETS:?}/portal-login.env
-    environment: *portal-env
+    environment:
+      <<: *portal-env
+      ARVEN_PORTAL_SIGNING_KEY_FILE: /run/secrets/chave
     networks: [web, db-login]
     depends_on:
       migrate:
