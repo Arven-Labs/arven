@@ -20,7 +20,7 @@ scratch=""
 # Só a pasta temporária daqui é apagada; a do `coletar` é de quem chamou.
 cleanup() {
     dc exec -T keycloak rm -f "$config" >/dev/null 2>&1 || true
-    [ -z "$scratch" ] || rm -rf "$scratch"
+    [ -z "${folder:-$scratch}" ] || rm -rf "${folder:-$scratch}"
 }
 trap cleanup EXIT
 
