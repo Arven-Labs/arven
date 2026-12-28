@@ -3,8 +3,10 @@
 from datetime import timedelta
 from io import StringIO
 
+import psycopg
 import pytest
 from django.core.management import call_command
+from django.db import connection
 from django.utils import timezone
 from test_code_exchange import (
     DEVICE,
@@ -18,8 +20,8 @@ from test_code_exchange import (
 from test_token_endpoint import answer, refused_with
 
 from apps.oauth.exchange import Denied, purge_codes, redeem
+from apps.oauth.management.commands import purge_authorization_codes as command
 from apps.oauth.models import AuthorizationCode
-from apps.oauth.renewal import hash_token
 
 pytestmark = pytest.mark.django_db
 
@@ -91,24 +93,47 @@ def test_each_call_deletes_at_most_one_batch():
     assert AuthorizationCode.objects.count() == 3
 
 
-def test_the_command_deletes_more_than_one_batch():
+def test_the_command_deletes_in_batches_until_nothing_is_left(monkeypatch):
     owner = account()
-    old = timezone.now() - 25 * HOUR
-    AuthorizationCode.objects.bulk_create(
-        AuthorizationCode(
-            code_hash=hash_token(f"{number:043d}"),
-            account=owner,
-            code_challenge="c" * 43,
-            redirect_uri="http://127.0.0.1:49152/callback",
-            created_at=old,
-        )
-        for number in range(1001)
-    )
+    for number in range(5):
+        code_aged(owner, number, 25 * HOUR)
+    batches = []
+
+    def counted(now, batch):
+        batches.append((batch, purge_codes(now, batch)))
+        return batches[-1][1]
+
+    monkeypatch.setattr(command, "BATCH", 2)
+    monkeypatch.setattr(command, "purge_codes", counted)
 
     said = purge()
 
-    assert AuthorizationCode.objects.count() == 0
-    assert said == "1001 códigos de login apagados"
+    assert batches == [(2, 2), (2, 2), (2, 1), (2, 0)]
+    assert said == "5 códigos de login apagados"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_code_locked_by_someone_else_is_left_for_the_next_run():
+    owner = account()
+    locked = code_aged(owner, 1, 25 * HOUR)
+    code_aged(owner, 2, 25 * HOUR)
+    database = connection.settings_dict
+
+    with psycopg.connect(
+        dbname=database["NAME"],
+        user=database["USER"],
+        password=database["PASSWORD"],
+        host=database["HOST"],
+        port=database["PORT"],
+    ) as holder:
+        # O que "desconectar todos" faz com os codes não usados antes do `commit`.
+        holder.execute("SELECT 1 FROM oauth_authorizationcode WHERE id = %s FOR UPDATE", [locked.pk])
+
+        deleted = purge_codes(timezone.now(), 10)
+
+    assert deleted == 1
+    assert remaining() == {locked.pk}
+    assert purge_codes(timezone.now(), 10) == 1
 
 
 def test_the_command_with_nothing_to_delete_says_zero():
