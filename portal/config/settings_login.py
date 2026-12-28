@@ -9,5 +9,5 @@ from config.settings import *  # noqa: F403
 ROOT_URLCONF = "config.urls_login"
 
 # Um serviço do token que perdesse o comando subiria como login, com a chave montada.
-if "ARVEN_PORTAL_SIGNING_KEY_FILE" in os.environ:
+if os.environ.get("ARVEN_PORTAL_SIGNING_KEY_FILE"):
     raise ImproperlyConfigured("ARVEN_PORTAL_SIGNING_KEY_FILE must not be set in the login process")
