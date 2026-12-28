@@ -18,7 +18,7 @@ REVOKE ALL ON DATABASE portal FROM PUBLIC;
 \connect portal
 -- Toda tabela que o dono criar daqui em diante já nasce legível pela aplicação.
 ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO portal_app;
+    GRANT ALL ON TABLES TO portal_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO portal_app;
 GRANT CONNECT ON DATABASE portal TO portal_app;
