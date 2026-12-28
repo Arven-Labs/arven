@@ -30,6 +30,9 @@ class Command(BaseCommand):
 
         def apply(subject, cutoff):
             nonlocal revoked
+            # Sem conta, ou com falha, basta uma vez: a execução seguinte relê tudo.
+            if subject in unknown or subject in failed:
+                return
             if subject in done and cutoff <= done[subject]:
                 return
             try:

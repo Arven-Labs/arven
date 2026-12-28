@@ -761,6 +761,27 @@ def test_a_slow_admin_list_leaves_time_for_the_user_events(keycloak, event_time,
     assert lists_asked(keycloak) == ["admin-events", "events"]
 
 
+def test_a_slow_token_does_not_take_the_admin_list_out(keycloak, event_time, monkeypatch):
+    elapsed = [0.0]
+    monkeypatch.setattr(keycloak_events, "monotonic", lambda: elapsed[0])
+    real = keycloak_events._token
+
+    def slow_token(*args):
+        elapsed[0] += 30
+        return real(*args)
+
+    monkeypatch.setattr(keycloak_events, "_token", slow_token)
+    account, subject = person()
+    old = device(account, event_time - timedelta(hours=1))
+    keycloak.admin_events.append(
+        admin_event("ACTION", f"users/{subject}/reset-password", event_time)
+    )
+
+    run()
+
+    assert revoked(old) == [True]
+
+
 def count_cuts(monkeypatch):
     cuts = []
     real = devices.revoke_older_logins
