@@ -1,5 +1,6 @@
 """Os aparelhos conectados e o "Desconectar todos" (ADR 0011, itens 6 e 8)."""
 
+import re
 import threading
 from datetime import timedelta
 from zoneinfo import ZoneInfo
@@ -23,6 +24,7 @@ from apps.oauth.renewal import Refusal, Renewed, hash_token, renew
 
 pytestmark = pytest.mark.django_db
 
+REDIRECT = "http://127.0.0.1:1/callback"
 LIST = "/devices"
 ALL = "/devices/disconnect-all"
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
@@ -131,7 +133,9 @@ def test_an_account_without_devices_is_told_so(client, provider):  # noqa: F811
     page = body(get(client, LIST))
 
     assert EMPTY in page and WARNING in page
-    assert ONE_BUTTON not in page and ALL_BUTTON not in page
+    assert ONE_BUTTON not in page
+    # Fica: é o único jeito de derrubar uma sessão do portal aberta em outro computador.
+    assert ALL_BUTTON in page
 
 
 def test_the_home_page_links_to_the_devices(client, provider):  # noqa: F811
@@ -205,12 +209,109 @@ def test_disconnecting_all_revokes_every_credential_of_the_account_only(client, 
         device(account, 1),
         device(account, 2, last_used_at=timezone.now() - 91 * DAY),
     ]
-    device(Account.objects.create(), 3)
+    other = Account.objects.create()
+    subscribe(other)
+    device(other, 3)
+    issue_code(other.id, timezone.now().timestamp(), DEVICE, CHALLENGE, REDIRECT)
 
     goes_to(send(client, ALL), LIST)
 
     assert revoked() == {row.pk for row in mine}
+    other.refresh_from_db()
+    assert other.sessions_valid_after is None
+    assert AuthorizationCode.objects.get(account=other).used_at is None
     assert EMPTY in body(get(client, LIST))
+
+
+@pytest.mark.parametrize("path", [LIST, ALL])
+def test_the_form_of_the_page_passes_the_csrf_check(provider, path):  # noqa: F811
+    client = Client(enforce_csrf_checks=True)
+    row = device(signed(client, provider), 1)
+    response = get(client, path)
+    # Com `no-referrer` o navegador manda `Origin: null`, e o formulário é recusado.
+    assert response["Referrer-Policy"] == "same-origin"
+    csrf = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', body(response))[1]
+
+    sent = client.post(
+        path,
+        {"credential": str(row.pk), "csrfmiddlewaretoken": csrf},
+        secure=True,
+        headers={"origin": "https://testserver"},
+    )
+
+    goes_to(sent, LIST)
+    assert revoked() == {row.pk}
+
+
+def test_the_session_stays_when_the_cut_is_ahead_of_the_clock(client, provider):  # noqa: F811
+    account = signed(client, provider)
+    later = timezone.now() + timedelta(hours=1)
+    Account.objects.filter(pk=account.pk).update(sessions_valid_after=later)
+    current = client.session
+    current["signed_in_at"] = later.timestamp() + 1
+    current.save()
+
+    goes_to(send(client, ALL), LIST)
+
+    assert get(client, "/").status_code == 200
+
+
+def test_a_login_started_before_the_cut_does_not_survive_it(client, provider):  # noqa: F811
+    signed(client, provider)
+    # Quem copiou o cookie começa um login nesta sessão e conhece o `state` dele.
+    assert get(client, "/login").status_code == 302
+    assert "oidc_pending" in client.session
+
+    goes_to(send(client, ALL), LIST)
+
+    assert "oidc_pending" not in client.session
+    assert get(client, "/").status_code == 200
+
+
+def test_signing_out_during_disconnect_all_is_not_undone(client, provider, monkeypatch):  # noqa: F811
+    signed(client, provider)
+    cut = devices.disconnect_all
+
+    def cut_then_sign_out(account_id, signed_at):
+        dropped = cut(account_id, signed_at)
+        # "Sair" em outra aba, enquanto este pedido ainda está em andamento.
+        Session.objects.all().delete()
+        return dropped
+
+    monkeypatch.setattr("apps.oauth.devices.disconnect_all", cut_then_sign_out)
+
+    goes_to(send(client, ALL), LIST)
+
+    assert not Session.objects.exists()
+    goes_to(get(client, "/"), "/login")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_cut_made_while_waiting_for_the_account_stops_this_one():
+    owner = Account.objects.create()
+    row = device(owner, 1)
+    signed_at = timezone.now().timestamp()
+    outcomes = []
+
+    def run():
+        try:
+            outcomes.append(devices.disconnect_all(owner.id, signed_at))
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=run)
+    with transaction.atomic():
+        Account.objects.select_for_update(no_key=True).get(pk=owner.pk)
+        thread.start()
+        blocked = _wait_for_blocked(1, 3)
+        # O corte de quem segura a trava: quem espera tem de relê-lo depois dela.
+        Account.objects.filter(pk=owner.pk).update(sessions_valid_after=timezone.now())
+    thread.join(15)
+
+    assert blocked, outcomes
+    assert outcomes == [None]
+    row.refresh_from_db()
+    assert row.revoked_at is None
 
 
 def test_a_code_not_yet_exchanged_dies_with_disconnect_all(client, provider, signing_key):  # noqa: F811
@@ -311,7 +412,7 @@ def test_disconnect_all_waits_for_an_exchange_in_flight_and_catches_it():
         # O que uma troca e um consentimento em voo gravam, ainda sem `commit`.
         Account.objects.select_for_update(no_key=True).get(pk=owner.pk)
         row = device(owner, 1)
-        code = issue_code(owner.id, signed_at, DEVICE, CHALLENGE, "http://127.0.0.1:1/callback")
+        code = issue_code(owner.id, signed_at, DEVICE, CHALLENGE, REDIRECT)
         thread.start()
         blocked = _wait_for_blocked(1, 3)
         released.set()
