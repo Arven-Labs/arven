@@ -123,7 +123,7 @@ def keep_this_one(request, dropped_at: datetime) -> None:
         return
     # Só depois: o valor novo vai apenas para a chave nova.
     request.session[SIGNED_AT_KEY] = signed_at.timestamp()
-    request.session.cycle_key()
+    request.session.modified = True
 
 
 def signed_in_at(request) -> float:
