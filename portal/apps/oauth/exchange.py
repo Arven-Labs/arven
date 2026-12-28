@@ -53,8 +53,8 @@ def purge_codes(now: datetime, batch: int) -> int:
     """Apaga até `batch` codes mais velhos que `CODE_RETENTION`, usados ou não, e diz quantos
     foram. A credencial que um code emitiu fica.
 
-    Um code travado fica para a execução seguinte: quem o trava é "desconectar todos", e esperar
-    por ele poderia acabar em deadlock."""
+    Um code travado, por "desconectar todos" ou por outro expurgo, é pulado e sai numa chamada
+    seguinte: esperar por ele poderia acabar em deadlock."""
     old = AuthorizationCode.objects.filter(created_at__lt=now - CODE_RETENTION)
     with transaction.atomic():
         doomed = list(old.select_for_update(skip_locked=True).values_list("pk", flat=True)[:batch])

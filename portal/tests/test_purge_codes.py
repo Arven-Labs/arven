@@ -126,7 +126,7 @@ def test_a_code_locked_by_someone_else_is_left_for_the_next_run():
         host=database["HOST"],
         port=database["PORT"],
     ) as holder:
-        # O que "desconectar todos" faz com os codes não usados antes do `commit`.
+        # Uma trava de linha, como a que "desconectar todos" segura até o `commit`.
         lock = "SELECT 1 FROM oauth_authorizationcode WHERE id = %s FOR UPDATE"
         holder.execute(lock, [locked.pk])
 
