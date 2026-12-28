@@ -46,7 +46,7 @@ def user_trigger(event: dict) -> tuple[str, datetime] | None:
     kind = event.get("type")
     if kind not in TRIGGER_TYPES:
         return None
-    if kind in PASSWORD_TYPES and _credential_type(event) != "password":
+    if kind in PASSWORD_TYPES and _credential_type(event) == "":
         return None
     return _subject(event.get("userId")), _moment(event)
 
