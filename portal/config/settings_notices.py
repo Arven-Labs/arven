@@ -9,7 +9,7 @@ from config.settings import *  # noqa: F403
 from config.settings import _env
 
 # Este processo fala com um servidor de fora: não pode ter a chave.
-if "ARVEN_PORTAL_SIGNING_KEY_FILE" in os.environ:
+if "ARVEN_PORTAL_SIGNING_KEY" in os.environ:
     raise ImproperlyConfigured("ARVEN_PORTAL_SIGNING_KEY_FILE must not be set to send notices")
 
 MAILERS = {
