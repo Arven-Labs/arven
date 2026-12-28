@@ -59,6 +59,5 @@ Segredos gerados em $destination. Falta:
   1. pôr o certificado em $destination/tls/fullchain.pem e a chave dele em $destination/tls/key.pem;
   2. dar os arquivos aos usuários dos contêineres:
        sudo chown 10001:10001 $destination/chave.pem
-       sudo chmod 0644 $destination/tls/fullchain.pem
        sudo chown 101:101 $destination/tls/key.pem && sudo chmod 0400 $destination/tls/key.pem
 EOF
