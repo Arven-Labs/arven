@@ -23,7 +23,6 @@ x-common: &common
     driver: json-file
     options:
       max-size: 10m
-      max-file: "5"
 
 x-hardened: &hardened
   read_only: true
