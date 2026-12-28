@@ -74,7 +74,12 @@ def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitle
 
 
 def issue_code(
-    account_id: uuid.UUID, signed_at: float, device_id: str, code_challenge: str, redirect_uri: str
+    account_id: uuid.UUID,
+    signed_at: float,
+    device_id: str,
+    code_challenge: str,
+    redirect_uri: str,
+    label: str = "",
 ) -> str | Denied:
     """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão, ou o do
     corte a que ela sobreviveu.
@@ -95,6 +100,7 @@ def issue_code(
             account=account,
             code_challenge=code_challenge,
             redirect_uri=redirect_uri,
+            label=label,
         )
     return code
 
@@ -143,6 +149,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             token_hash=hash_token(credential),
             created_at=now,
             last_used_at=now,
+            # A linha é desta troca: o `update` de cima a travou.
+            label=codes.values_list("label", flat=True).get(),
         )
         codes.update(credential=row)
     return Issued(account_id, outcome, credential)
