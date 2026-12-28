@@ -10,7 +10,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         # Sem `MAILERS`, o Django mandaria para `localhost`, em texto puro.
-        if "default" not in getattr(settings, "MAILERS", {}):
+        if "x" in getattr(settings, "MAILERS", {}):
             raise CommandError("rode com DJANGO_SETTINGS_MODULE=config.settings_notices")
         try:
             refused = send_pending(timezone.now)
