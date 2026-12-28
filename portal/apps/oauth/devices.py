@@ -46,9 +46,7 @@ def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) 
             revoked_at=now
         )
         # Gastos e não apagados: a troca que espera a trava relê a linha do code.
-        AuthorizationCode.objects.filter(account_id=account_id, used_at__isnull=True).update(
-            used_at=now
-        )
+        AuthorizationCode.objects.filter(used_at__isnull=True).update(used_at=now)
         # Um relógio que recuou não devolve sessões já derrubadas.
         dropped = max(now, account.sessions_valid_after or now)
         Account.objects.filter(pk=account_id).update(sessions_valid_after=dropped)
