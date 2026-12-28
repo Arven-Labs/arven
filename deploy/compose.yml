@@ -204,7 +204,7 @@ services:
     environment:
       ARCA_GATEWAY_PURGE_LEDGER_PATH: /var/lib/arca-gateway/ledger.db
     volumes:
-      - gateway-state:/var/lib/arca-gateway
+      - gateway-state2:/var/lib/arca-gateway
     networks: [s3]
 
 # Duas redes de banco: com uma só, o processo do login alcançaria o do token.
@@ -229,3 +229,4 @@ networks:
 volumes:
   pgdata: {}
   gateway-state: {}
+  gateway-state2: {}
