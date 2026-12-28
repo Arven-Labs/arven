@@ -1,6 +1,6 @@
 # 0016: Deploy em um host, com Docker Compose, ensaiado antes
 
-**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48) **e a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 51). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak). Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
+**Data:** 2026-12-27. **Status:** decidido pelo dono (plano aprovado). **Implementadas a fatia 1** (a imagem do portal, construída e testada no CI, Sessão 46) **a 2a** (os dois processos do portal, Sessão 48) **e a 2b** (Compose com proxy, portal e banco, testado no CI, Sessão 52). A fatia 2 foi dividida pelo dono em 2a, 2b e 2c (Keycloak). Nada foi publicado, e não há DNS nem gasto. O que está marcado "doc" foi lido na documentação oficial em 2026-12-27; "não medido" é o que ninguém rodou.
 
 ## Contexto
 O caminho anchor → portal → credencial → gateway existe no código e nada está no ar. O app do anchor fixa `https://conta.arvenhub.com` (`desktop/src-tauri/src/backup_arca/portal.rs:25`) e `https://backup.arvenhub.com` (`destination.rs:16`). O portal não tem servidor WSGI nem imagem; o gateway não tem imagem (`project/runbook.md` do arca). O dono vai hospedar em outro computador de casa ou outra VM, ainda não decidido, e quer ensaiar antes de pagar.
@@ -23,7 +23,7 @@ O caminho anchor → portal → credencial → gateway existe no código e nada 
 - **IP real do cliente.** Com a porta publicada pelo Docker, um cliente IPv6 pode chegar ao proxy pelo IPv4 da rede (o mapeamento é da doc; o endereço que o contêiner vê, **não medido**). Se todos chegarem com o mesmo IP, 20 falhas de um estranho bloqueiam o gateway para todos. A preferência é IPv6 na rede do Compose. A alternativa, o proxy na rede do host, custa o isolamento: o host alcança o banco, o apelido de rede do ensaio deixa de servir e o gateway passaria a confiar no endereço da ponte, isto é, em qualquer processo do host (comportamento conhecido do Docker, **não medido**); se ela vencer, o item 2 muda. A prova pede dois clientes de redes diferentes, em IPv4 e IPv6, um `X-Forwarded-For` forjado que não mude o balde e a conferência de linhas repetidas do cabeçalho no servidor WSGI. O gateway confia só no endereço do proxy, não na sub-rede inteira.
 - Porta publicada pelo Docker passa por fora do `ufw` (doc): só o proxy publica porta, e a conferência é uma varredura de fora.
 
-## Como a 2b ficou (Sessão 51)
+## Como a 2b ficou (Sessão 52)
 - **Quatro redes:** `web` (proxy e login), e três internas: `token` (proxy e token), `db-login` e `db-token`. Com uma rede de banco só, o login alcançaria o processo do token sem passar pelo proxy.
 - **Dois papéis no banco** (decisão do dono): `portal_owner` migra; `portal_app`, que os dois processos usam, só lê e escreve dados, e não escreve em `django_migrations`. O efeito descrito no item 2 continua: um login invadido ainda altera assinatura e credencial.
 - **Limite no proxy** (decisão do dono): `/`, `/login/callback` e `/oauth/revoke`, por IP, 60/min com rajada de 30, uma zona por rota.
@@ -65,7 +65,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Saída para manifest forjado (ADR 0011, 12) | anchor (P44 (k); o anchor#1422, de outra sessão, é só o backend, falta a tela); **impede usuário pagante** | do anchor |
 | Apagar codes vencidos | comando feito na Sessão 49 (`purge_authorization_codes`); falta agendar (fatia 4) | testes e runbook |
 | TLS entre portal e banco (`sslmode`) | **sem dono; impede abrir** | só o dono dispensa, com data |
-| Páginas de erro do Django sem os nossos cabeçalhos | **sem dono; impede abrir** | 400, 403, 404 e 500 com `no-store` e os nossos cabeçalhos |
+| Páginas de erro do Django sem os nossos cabeçalhos | feito na Sessão 51 (um middleware, o primeiro da lista); os 400 do `gunicorn` (pedido que o Django nem chega a ler) e as páginas de erro do proxy seguem sem eles | testes (400, 403, 404 e 500) |
 
 ## Cópia, restauração e exclusão
 - Restaurar o banco do portal **ressuscita credencial e sessão revogadas**: depois de restaurar, revogar credenciais, sessões e codes pendentes (**o comando ainda não existe** e não tem dono; o "Desconectar todos" de `/devices` é por conta e não o substitui). A restauração também desfaz encerramentos de assinatura e perde as contas criadas depois da cópia, que ganhariam outro `account_id` e perderiam o acesso aos próprios backups: exige reconciliação manual. As cópias dos bancos do portal e do Keycloak andam juntas.

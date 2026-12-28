@@ -38,7 +38,7 @@ O corpo de erro leva só `{"error": "<código>"}`: a descrição do Authlib diri
 - Um `refresh_token` vazio responde `invalid_grant`, o padrão do Authlib.
 - Um pedido recusado por `scope` já contou como uso da credencial, como o da conta encerrada.
 
-`no-store` vale para as respostas da view. Um 500 ou 404 do Django sai em HTML, sem esse cabeçalho.
+`no-store` vale para as respostas da view. Um 500 ou 404 do Django sai em HTML, e desde a Sessão 51 também com esse cabeçalho (ADR 0016).
 
 ## `POST /oauth/revoke` (RFC 7009, acrescentado em 2026-12-26, Sessão 37)
 

@@ -455,7 +455,7 @@ def test_a_form_without_the_csrf_token_shows_the_invalid_page(provider):
     assert returned(send_with_origin(fields | {"csrfmiddlewaretoken": token}))
 
 
-def test_the_other_forms_keep_the_default_csrf_answer(provider):
+def test_a_refused_form_elsewhere_keeps_the_session(provider):
     client = Client(enforce_csrf_checks=True)
     signed(client, provider)
 

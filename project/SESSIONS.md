@@ -2,7 +2,7 @@
 
 Mais recente no topo.
 
-### 2026-12-28 — Sessão 51 (deploy, fatia 2b: Compose com proxy, portal e banco)
+### 2026-12-28 — Sessão 52 (deploy, fatia 2b: Compose com proxy, portal e banco)
 
 - **Feito (arven#426):** pasta `deploy/` com o Compose (`nginx`, os dois processos do portal, `migrate`, PostgreSQL), o gerador de segredos e o teste do conjunto, e o workflow `Deploy`. Sem mudança no Python do portal. **Nada foi publicado.**
 - **Decisões do dono:** um papel de banco que migra e outro que só usa dados; limite no proxy em `/`, `/login/callback` e `/oauth/revoke`, por IP, 60/min com rajada de 30.
@@ -16,6 +16,15 @@ Mais recente no topo.
 - **Não verificado:** o login completo (falta o Keycloak); o IP real atrás do Docker; certificado público; host real; atualização com dados; carga; o Dependabot no ecossistema `docker-compose`.
 - **Próximo (fonte: P-15):** a fatia 2c, Keycloak.
 - **Produto da vez (anchor):** pré-requisito do deploy; nada foi publicado.
+
+### 2026-12-28 — Sessão 51 (portal: cabeçalhos de segurança nas páginas de erro)
+
+- **Feito (arven#431):** um middleware, o primeiro da lista, põe nas respostas que não passam por `page` (400, 403, 404, 500, token e revogação) os cabeçalhos das nossas páginas, sem trocar o que a resposta já escolheu. A recusa de formulário fora do `authorize` virou uma página em português com "Voltar ao início". Fecha um item "impede abrir" do [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md).
+- **Decisões do dono:** só a recusa muda de texto (400, 404 e 500 seguem as do Django, em inglês); o link para o início, depois de o revisor achar que recarregar a recusa reenviava o mesmo formulário.
+- **Rodada vermelha:** 7 falharam e 630 passaram, sobre os testes da 1ª versão. O link, o 200 da revogação e a CSP do `authorize` entraram depois, com o código pronto; quem os prova são as mutações.
+- **Mutações (#433 a #435, #437, #439, #441, #443, #445 e #453, fechados):** 9 de 9 caíram nos testes previstos: sem o middleware; em 2º na lista; sobrescrevendo; só de 400 para cima; sem o `nosniff`; recusa do Django; recusa com 200; sem o link; `authorize` sem a política dele.
+- **Revisão:** `security-auditor` e `adversarial-reviewer` sem achado crítico, alto ou médio de segurança, e releram o delta.
+- **Não verificado:** as páginas num navegador; os cabeçalhos na imagem atrás do `gunicorn`; um `Content-Type` que o Django não lê vira um 500 do `gunicorn`, sem os cabeçalhos (lido na fonte, não reproduzido).
 
 ### 2026-12-28 — Sessão 50 (portal: nome do aparelho na conexão e na lista)
 
