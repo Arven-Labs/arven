@@ -1,4 +1,5 @@
-"""O que vale para toda página HTML do portal: método, Host, HTTPS e cabeçalhos."""
+"""O que vale para as páginas HTML do portal (método, Host e HTTPS) e os cabeçalhos de toda
+resposta."""
 
 import functools
 import logging
@@ -43,12 +44,32 @@ def forget_url(request):
 
 
 def secured(response, referrer="no-referrer", directives=OWN_FORMS):
-    response["Cache-Control"] = "no-store"
-    response["Referrer-Policy"] = referrer
-    response["X-Content-Type-Options"] = "nosniff"
-    response["X-Frame-Options"] = "DENY"
-    response["Content-Security-Policy"] = f"default-src 'none'; {directives}frame-ancestors 'none'"
+    for name, value in _headers(referrer, directives).items():
+        response[name] = value
     return response
+
+
+def security_headers(get_response):
+    """Para o que não passa por `page`: o 404, o 500 e as outras respostas que o Django monta
+    sozinho. Não troca o que a resposta já escolheu."""
+
+    def middleware(request):
+        response = get_response(request)
+        for name, value in _headers().items():
+            response.setdefault(name, value)
+        return response
+
+    return middleware
+
+
+def _headers(referrer="no-referrer", directives=OWN_FORMS):
+    return {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": referrer,
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": f"default-src 'none'; {directives}frame-ancestors 'none'",
+    }
 
 
 def _is_served_here(request):
