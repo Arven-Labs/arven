@@ -169,7 +169,7 @@ def person_of(
     subject = claims.get("sub")
     require("sub", isinstance(subject, str) and SUBJECT.fullmatch(subject))
     email, email_refused = _email(claims)
-    return Person(subject, email, email_refused, auth_time)
+    return Person(subject, email, email_refused, claims["iat"])
 
 
 def _email(claims: dict) -> tuple[str, str]:
