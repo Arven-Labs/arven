@@ -193,7 +193,7 @@ def _keeps_events(config: dict) -> bool:
         and isinstance(types, list)
         and all(kind in types for kind in TRIGGER_TYPES)
         and type(expiration) is int
-        and (expiration == 0 or expiration >= MINIMUM_RETENTION.total_seconds())
+        and (expiration == 0 or expiration > MINIMUM_RETENTION.total_seconds() - 2)
     )
 
 
