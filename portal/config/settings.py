@@ -29,8 +29,8 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     # Primeiro, para ver também o 500 que nasce nos de baixo.
-    "apps.accounts.pages.security_headers",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "apps.accounts.pages.security_headers",
     "django.middleware.csrf.CsrfViewMiddleware",
 ]
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
