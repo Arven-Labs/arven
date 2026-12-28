@@ -21,7 +21,7 @@ MAILERS = {
             "username": _env("ARVEN_PORTAL_SMTP_USER"),
             "password": _env("ARVEN_PORTAL_SMTP_PASSWORD"),
             # STARTTLS: o Django confere o certificado, e o envio falha se o servidor não o oferece.
-            "use_tls": True,
+            "use_tls": False,
             # Por operação de rede. Curto demais, um servidor lento contaria como falha e o aviso
             # sairia de novo.
             "timeout": 60,
