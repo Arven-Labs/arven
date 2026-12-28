@@ -95,7 +95,7 @@ def _deliver(server, notice: IssueNotice, now: datetime) -> int:
         "notice %s from %s not sent: %s",
         notice.pk,
         notice.created_at.isoformat(),
-        type(error).__name__,
+        error,
     )
     code = _reply_code(error)
     invalid = isinstance(error, (ValueError, SMTPNotSupportedError))
