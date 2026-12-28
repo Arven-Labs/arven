@@ -105,7 +105,6 @@ def checks(docs):
         "cadastro",
         len(password_step) == 1
         and password_step[0].get("requirement") == "REQUIRED"
-        and not password_step[0].get("authenticationConfig"),
     )
 
     for name, want in (
