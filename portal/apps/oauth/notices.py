@@ -108,7 +108,7 @@ def _deliver(server, notice: IssueNotice, now: datetime) -> int:
     if old and (definitive or dropped):
         row.delete()
         logger.error("notice %s from %s given up", notice.pk, notice.created_at.isoformat())
-    if not invalid and code in (None, CLOSING):
+    if not invalid and code is None:
         raise MailUnavailable(type(error).__name__) from None
     return 1
 
