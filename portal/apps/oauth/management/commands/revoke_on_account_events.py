@@ -37,7 +37,7 @@ class Command(BaseCommand):
                 return
             try:
                 account_id = (
-                    Identity.objects.filter(issuer=settings.OIDC_ISSUER, subject=subject)
+                    Identity.objects.filter(subject=subject)
                     .values_list("account_id", flat=True)
                     .first()
                 )
