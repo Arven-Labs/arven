@@ -26,7 +26,7 @@ class Account(models.Model):
         return dropped is not None and signed_at <= dropped.timestamp()
 
     def login_dropped(self, authenticated_at: datetime) -> bool:
-        """A senha foi digitada antes do corte, então o login não vale. No mesmo segundo, vale."""
+        """O login terminou no emissor antes do corte, então não vale. No mesmo segundo, vale."""
         cut = self.logins_valid_after
         return cut is not None and authenticated_at < cut
 

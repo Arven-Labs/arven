@@ -1,10 +1,10 @@
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db import DatabaseError
+from django.db import Error
 from django.utils import timezone
 
 from apps.accounts import keycloak_events
-from apps.accounts.models import Identity
+from apps.accounts.models import Account, Identity
 from apps.oauth import devices
 
 
@@ -25,8 +25,13 @@ class Command(BaseCommand):
         revoked = 0
         unknown, failed = set(), set()
 
+        # O corte já aplicado a cada um: a mesma pessoa pode ter milhares de eventos.
+        done = {}
+
         def apply(subject, cutoff):
             nonlocal revoked
+            if subject in done and cutoff <= done[subject]:
+                return
             try:
                 account_id = (
                     Identity.objects.filter(issuer=settings.OIDC_ISSUER, subject=subject)
@@ -38,8 +43,11 @@ class Command(BaseCommand):
                     unknown.add(subject)
                     return
                 revoked += devices.revoke_older_logins(account_id, cutoff, timezone.now())
-            except DatabaseError:
+            # `Error`, e não `DatabaseError`: a conexão perdida é `InterfaceError`.
+            except Error, Account.DoesNotExist:
                 failed.add(subject)
+                return
+            done[subject] = cutoff
 
         problems = keycloak_events.follow(
             admin_url, settings.OIDC_ISSUER, client_id, secret, apply, timezone.now

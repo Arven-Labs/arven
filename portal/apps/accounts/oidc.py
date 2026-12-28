@@ -52,7 +52,8 @@ class Person:
     email: str
     # Motivo fixo de `email` estar vazio, para o log.
     email_refused: str
-    # Quando a senha foi digitada no emissor (`auth_time`), e não quando a volta chegou.
+    # Quando o emissor concluiu o login (`auth_time`), e não quando a volta chegou. Não é a hora em
+    # que a senha foi digitada: um login parado numa tela do emissor ganha a hora em que termina.
     authenticated_at: float
 
 

@@ -49,7 +49,11 @@ def disconnect_all(request):
         return HttpResponseRedirect("/login")
     if request.method == "GET":
         return render(request, "oauth/disconnect_all.html")
-    dropped = devices.disconnect_all(account.id, session.signed_in_at(request))
+    dropped = devices.disconnect_all(
+        account.id,
+        session.signed_in_at(request),
+        authenticated_at=session.authenticated_at(request),
+    )
     # `None`: a sessão caiu no meio do pedido. Ela não é tocada, e a lista pede o login.
     if dropped is not None:
         session.keep_this_one(request, dropped)

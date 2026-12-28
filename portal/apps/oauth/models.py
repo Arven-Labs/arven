@@ -14,7 +14,7 @@ class AuthorizationCode(models.Model):
     redirect_uri = models.CharField(max_length=100)
     created_at = models.DateTimeField(default=timezone.now)
     used_at = models.DateTimeField(null=True, blank=True)
-    # Quando a senha foi digitada no login que consentiu (`auth_time`). Vazio só em linha antiga.
+    # Quando o emissor concluiu o login que consentiu (`auth_time`). Vazio só em linha antiga.
     authenticated_at = models.DateTimeField(null=True, blank=True)
     # Digitado no consentimento; a troca o copia para a credencial.
     # O padrão no banco deixa o código de antes desta coluna seguir conectando aparelhos.

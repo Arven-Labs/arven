@@ -1,6 +1,6 @@
 """A sessão do portal. O `authorize` lê a conta por `current_account`.
 
-Guarda o login em andamento e, depois dele, só a conta, as duas horas (a da volta e a da senha)
+Guarda o login em andamento e, depois dele, só a conta, as duas horas (a da volta e a do emissor)
 e o hash do `state` que entrou. Nenhum token do emissor.
 """
 
@@ -19,7 +19,7 @@ PENDING_KEY = "oidc_pending"
 ACCOUNT_KEY = "account_id"
 SIGNED_AT_KEY = "signed_in_at"
 SIGNED_STATE_KEY = "signed_in_state"
-# A hora da senha no emissor. `keep_this_one` não a renova: é o que um corte de login compara.
+# A hora do login no emissor. `keep_this_one` não a renova: é o que um corte de login compara.
 AUTHENTICATED_KEY = "authenticated_at"
 # O mesmo que o anchor espera pelo retorno (`MAX_LOGIN_WAIT`): com menos, quem cria a conta no
 # meio do login perde o pedido.
@@ -96,7 +96,7 @@ def current_account(request) -> Account | None:
     """A conta da sessão, ou `None`."""
     account_id = request.session.get(ACCOUNT_KEY)
     signed_at = request.session.get(SIGNED_AT_KEY)
-    # Sessão de antes de a hora da senha ser guardada: entra de novo.
+    # Sessão de antes de a hora do login ser guardada: entra de novo.
     if not account_id or not signed_at or AUTHENTICATED_KEY not in request.session:
         return None
     if timezone.now().timestamp() - signed_at >= SESSION_SECONDS:
@@ -138,7 +138,7 @@ def signed_in_at(request) -> float:
 
 
 def authenticated_at(request) -> datetime:
-    """Quando a senha foi digitada no login desta sessão."""
+    """Quando o emissor concluiu o login desta sessão."""
     return datetime.fromtimestamp(request.session[AUTHENTICATED_KEY], UTC)
 
 

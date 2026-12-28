@@ -68,7 +68,7 @@ def revoke_older_logins(account_id: uuid.UUID, cutoff: datetime, now: datetime) 
         if account.logins_valid_after and account.logins_valid_after >= cutoff:
             return 0
         Account.objects.filter(pk=account_id).update(logins_valid_after=cutoff)
-        # Linha de antes da coluna não diz quando a senha foi digitada: vale a criação dela.
+        # Linha de antes da coluna não diz quando o login foi feito: vale a criação dela.
         older = Q(authenticated_at__lt=cutoff) | Q(
             authenticated_at__isnull=True, created_at__lt=cutoff
         )
@@ -85,17 +85,17 @@ def disconnect_all(
     signed_at: float,
     clock=timezone.now,
     *,
-    authenticated_at: datetime | None = None,
+    authenticated_at: datetime,
 ) -> datetime | None:
     """Revoga todas as credenciais, gasta os codes pendentes e derruba as sessões abertas até
     agora. Devolve o instante do corte, ou `None`, sem mudar nada, se a sessão que pede
-    (`signed_at`) já tinha sido derrubada."""
+    (`signed_at`, `authenticated_at`) já tinha sido derrubada."""
     with transaction.atomic():
         # A mesma trava do consentimento e da troca: o que está em voo termina antes e é apanhado,
         # ou espera e é recusado.
         account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
         # Só depois da trava: quem um corte simultâneo derrubou não derruba quem o cortou.
-        if account.sessions_dropped(signed_at):
+        if account.sessions_dropped(signed_at) or account.login_dropped(authenticated_at):
             return None
         now = clock()
         DeviceCredential.objects.filter(account_id=account_id, revoked_at__isnull=True).update(

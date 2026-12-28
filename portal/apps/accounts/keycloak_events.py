@@ -17,12 +17,12 @@ from apps.accounts import oidc
 from apps.accounts.fetch import FetchError, fetch_json
 
 PAGE_SIZE = 50
-# Cada página repete o fim da anterior: eventos novos empurram os antigos, o expurgo os puxa, e o
-# Keycloak não desempata os do mesmo milissegundo.
+# Cada página repete o fim da anterior: o Keycloak não desempata os eventos do mesmo milissegundo.
 OVERLAP = 5
 MAX_PAGES = 200
 MAX_PAGE_BYTES = 1024 * 1024
-# Somados os pedidos todos: o comando roda a cada minuto.
+# Depois disto nenhuma página nova é pedida; a primeira lista tem a metade. Um pedido em curso e a
+# aplicação ainda podem passar do prazo.
 DEADLINE_SECONDS = 45
 # Um evento à frente disto é relógio errado, e o corte dele recusaria logins que ainda vão nascer.
 FUTURE_LIMIT = timedelta(seconds=60)
@@ -60,10 +60,11 @@ def admin_trigger(event: dict) -> tuple[str, datetime] | None:
     if not isinstance(path, str):
         raise Malformed
     parts = path.split("/")
-    if len(parts) < 2 or parts[0] != "users" or not UUID.fullmatch(parts[1]):
+    if len(parts) < 2 or parts[0] != "users" or not _drops_logins(operation, parts[2:], event):
         return None
-    if not _drops_logins(operation, parts[2:], event):
-        return None
+    # Usuário de um provedor externo tem outro formato de id: o portal não sabe quem é, e avisa.
+    if not UUID.fullmatch(parts[1]):
+        raise Malformed
     return parts[1], _moment(event)
 
 
@@ -124,33 +125,35 @@ def follow(
     headers = {"Authorization": f"Bearer {token}"}
     problems = []
 
-    def get(resource, query, expect):
-        if monotonic() - started > DEADLINE_SECONDS:
+    def get(resource, query, expect, seconds):
+        if monotonic() - started > seconds:
             raise Unreadable("o prazo total acabou")
         url = f"{admin_url}/{resource}{query}"
         return fetch_json(url, headers=headers, expect=expect, max_bytes=MAX_PAGE_BYTES)
 
     try:
-        if not _keeps_events(get("events/config", "", dict)):
+        if not _keeps_events(get("events/config", "", dict, DEADLINE_SECONDS / 2)):
             problems.append("events/config: a configuração de eventos do realm perde eventos")
     except (Unreadable, FetchError) as error:
         problems.append(f"events/config: {error}")
 
     malformed = future = 0
+    # A de admin primeiro e com prazo próprio: qualquer pessoa com conta enche a outra trocando a
+    # própria senha, e o que o admin fez não pode ficar sem ser lido.
     lists = [
-        ("events", [("type", kind) for kind in TRIGGER_TYPES], user_trigger),
-        ("admin-events", [("resourceTypes", "USER")], admin_trigger),
+        ("admin-events", [("resourceTypes", "USER")], admin_trigger, DEADLINE_SECONDS / 2),
+        ("events", [("type", kind) for kind in TRIGGER_TYPES], user_trigger, DEADLINE_SECONDS),
     ]
-    for resource, filters, trigger in lists:
+    for resource, filters, trigger, seconds in lists:
         try:
             for number in range(MAX_PAGES):
                 first = number * (PAGE_SIZE - OVERLAP)
                 query = urlencode([*filters, ("first", first), ("max", PAGE_SIZE)])
-                page = get(resource, f"?{query}", list)
-                if not all(isinstance(event, dict) for event in page):
-                    raise Unreadable("a lista tem um item que não é um evento")
+                page = get(resource, f"?{query}", list, seconds)
                 for event in page:
                     try:
+                        if not isinstance(event, dict):
+                            raise Malformed
                         found = trigger(event)
                     except Malformed:
                         malformed += 1
@@ -177,6 +180,9 @@ def follow(
 
 
 def _keeps_events(config: dict) -> bool:
+    """Se os eventos de usuário são gravados e guardados tempo bastante. O prazo dos eventos de
+    admin é o atributo `adminEventsExpiration` do realm, que esta resposta não traz: não é
+    conferido aqui."""
     types = config.get("enabledEventTypes")
     # Ausente ou zero: o Keycloak não expurga.
     expiration = config.get("eventsExpiration", 0)
@@ -198,10 +204,7 @@ def _token(issuer: str, client_id: str, secret: str) -> str:
     answer = fetch_json(
         provider.token_endpoint,
         body=urlencode({"grant_type": "client_credentials"}),
-        headers={
-            "Authorization": f"Basic {basic}",
-            "Content-Type": "application/x-www-form-urlencoded",
-        },
+        headers={"Authorization": f"Basic {basic}"},
     )
     token = answer.get("access_token")
     # Vai para um cabeçalho: só o que um token usa.

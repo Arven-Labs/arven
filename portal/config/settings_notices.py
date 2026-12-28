@@ -11,6 +11,9 @@ from config.settings import _env
 # Este processo fala com um servidor de fora: não pode ter a chave.
 if "ARVEN_PORTAL_SIGNING_KEY_FILE" in os.environ:
     raise ImproperlyConfigured("ARVEN_PORTAL_SIGNING_KEY_FILE must not be set to send notices")
+# Nem o segredo que lê os eventos das contas.
+if "ARVEN_PORTAL_EVENTS_CLIENT_SECRET" in os.environ:
+    raise ImproperlyConfigured("ARVEN_PORTAL_EVENTS_CLIENT_SECRET must not be set to send notices")
 
 MAILERS = {
     "default": {
