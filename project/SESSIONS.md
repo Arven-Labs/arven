@@ -2,7 +2,7 @@
 
 Mais recente no topo.
 
-### 2026-12-28 — Sessão 55 (portal: senha trocada ou conta caída desconecta os computadores)
+### 2026-12-28 — Sessão 56 (portal: senha trocada ou conta caída desconecta os computadores)
 
 - **Feito (arven#512):** `manage.py revoke_on_account_events` pergunta ao Keycloak pelos eventos das contas e corta o computador, a sessão e o code que vieram de um login anterior. Três colunas opcionais (`accounts/0004`, `oauth/0007`); sem dependência nova. Contrato e limites no [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md). **Nada é desconectado até o realm guardar os eventos e o comando ser agendado.**
 - **Decisões do dono:** o portal pergunta a cada 1 min, com 7 dias de guarda; só o login anterior ao evento cai; bloqueio e segundo fator não desconectam; o login parado fica como limite.

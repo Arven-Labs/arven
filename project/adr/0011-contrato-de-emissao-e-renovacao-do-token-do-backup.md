@@ -175,7 +175,7 @@ Decisões do dono:
 - O comando sai com sucesso quando o que falhou ainda espera os 10 min: olhar a idade da linha mais antiga, e não só o código de saída.
 - Quem trocou o e-mail da conta no emissor recebe o aviso no lugar do dono.
 
-## Atualização em 2026-12-28 (Sessão 55: revogação por evento do emissor)
+## Atualização em 2026-12-28 (Sessão 56: revogação por evento do emissor)
 
 A parte do item 8 que faltava existe em `portal/`: o `manage.py revoke_on_account_events`, com `config.settings_events` (`ARVEN_PORTAL_KEYCLOAK_ADMIN_URL`, `_EVENTS_CLIENT_ID`, `_EVENTS_CLIENT_SECRET`), pergunta ao Keycloak pelos eventos das contas e corta o que veio de um login anterior a cada um. Só este comando recebe o segredo do leitor, e ele não recebe a chave de assinatura.
 
