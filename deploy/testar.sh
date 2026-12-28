@@ -79,11 +79,13 @@ login_secret=$(sed -n 's/^ARVEN_PORTAL_OIDC_CLIENT_SECRET=//p' "$SECRETS/portal-
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=CA de ensaio' \
     -addext 'basicConstraints=critical,CA:TRUE' \
     -addext 'nameConstraints=critical,permitted;DNS:arvenhub.com' \
+    -addext 'keyUsage=critical,keyCertSign,cRLSign' \
     -keyout "$WORK/ca.key" -out "$WORK/ca.pem" 2>/dev/null || abort "criar a CA"
 openssl req -newkey rsa:2048 -nodes -subj "/CN=$HOST" -keyout "$SECRETS/tls/key.pem" \
     -out "$WORK/leaf.csr" 2>/dev/null || abort "criar o pedido de certificado"
-printf 'subjectAltName=DNS:%s\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' "$HOST" \
-    >"$WORK/leaf.ext"
+printf '%s\n' "subjectAltName=DNS:$HOST" 'basicConstraints=CA:FALSE' \
+    'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' \
+    'authorityKeyIdentifier=keyid' >"$WORK/leaf.ext"
 openssl x509 -req -in "$WORK/leaf.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" -CAcreateserial \
     -days 2 -extfile "$WORK/leaf.ext" -out "$SECRETS/tls/fullchain.pem" 2>/dev/null ||
     abort "assinar o certificado"
@@ -221,14 +223,15 @@ buckets() {
     for pair in "cliente-1 $FORGED.1" "cliente-1 $FORGED.2" "cliente-2 $FORGED.3"; do
         read -r client address <<<"$pair"
         got=$(docker exec "$client" python /teste/request.py "$address")
-        [ "$got" = 400 ] || fail "baldes: $client recebeu '$got', esperava 400"
+        # Dentro de `$(...)`: o `fail` daqui se perderia, então o erro vai no resultado.
+        [ "$got" = 400 ] || echo -n "$client recebeu '$got'; "
     done
     admin "SELECT count(DISTINCT window_start) || ':' || string_agg(count::text, ',' ORDER BY count) FROM throttle_ratewindow"
 }
 result=$(buckets)
 # A janela de 10 minutos pode virar no meio: repete uma vez.
 case $result in
-2:*) result=$(buckets) ;;
+*2:*) result=$(buckets) ;;
 esac
 [ "$result" = "1:1,2" ] || fail "baldes: esperava um por cliente ('1:1,2'), veio '$result'"
 
