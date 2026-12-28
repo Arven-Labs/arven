@@ -14,7 +14,6 @@ SET log_min_error_statement = panic;
 CREATE ROLE portal_owner LOGIN PASSWORD :'owner_password';
 CREATE ROLE portal_app NOLOGIN PASSWORD :'app_password';
 CREATE DATABASE portal OWNER portal_owner;
-REVOKE ALL ON DATABASE portal FROM PUBLIC;
 \connect portal
 -- Toda tabela que o dono criar daqui em diante já nasce legível pela aplicação.
 ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
