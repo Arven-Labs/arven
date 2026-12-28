@@ -51,4 +51,5 @@ class Command(BaseCommand):
             f"{revoked} computadores desconectados; {len(unknown)} pessoas sem conta no portal"
         )
         if problems:
-            raise CommandError("; ".join(problems))
+            # `from None`: nunca levar junto a exceção de um pedido, que pode citar um cabeçalho.
+            raise CommandError("; ".join(problems)) from None
