@@ -113,7 +113,6 @@ def keep_this_one(request, dropped_at: datetime) -> None:
     # Depois do corte mesmo com o relógio parado ou atrasado: no instante exato ela cairia.
     signed_at = max(timezone.now(), dropped_at + timedelta(microseconds=1))
     # Um login começado antes do corte pode ser de quem copiou o cookie, e não passa.
-    request.session.pop(PENDING_KEY, None)
     try:
         # Ainda com o `signed_at` antigo: é a linha da chave que uma cópia do cookie usa.
         request.session.save()
