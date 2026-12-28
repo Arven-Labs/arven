@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Teste da imagem do portal (ADR 0016, fatia 1). Uso: testar.sh <imagem>
-# Sobe um PostgreSQL descartável e o portal, com chave e segredos gerados a cada rodada, e junta
-# todas as falhas antes de sair. Saída 1: a imagem falhou. Saída 2: a preparação falhou.
+# Teste da imagem do portal (ADR 0016, fatias 1 e 2a). Uso: testar.sh <imagem>
+# Sobe um PostgreSQL descartável e os dois processos do portal (o do login, pelo comando padrão e
+# sem a chave; o do token, com ela), com chave e segredos gerados a cada rodada, e junta todas as
+# falhas antes de sair. Saída 1: a imagem falhou. Saída 2: a preparação falhou.
 set -u -o pipefail
 
 IMAGE=${1:?uso: testar.sh <imagem>}
@@ -10,9 +11,12 @@ POSTGRES='postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b40
 SUFFIX=$$
 NET=portal-teste-$SUFFIX
 DB=portal-db-$SUFFIX
-APP=portal-app-$SUFFIX
+APP=portal-login-$SUFFIX
+TOKEN=portal-token-$SUFFIX
 NOKEY=portal-semchave-$SUFFIX
 BASE=http://127.0.0.1:8000
+TOKEN_BASE=http://127.0.0.1:8001
+TOKEN_CMD=(gunicorn --config gunicorn.conf.py config.wsgi_token)
 # Vai na query e no `Referer`: onde o `code` e o `state` viajam.
 MARK=valormarca7f3a9c
 WORK=$(mktemp -d)
@@ -29,7 +33,7 @@ abort() {
 }
 
 cleanup() {
-    docker rm -f "$APP" "$NOKEY" "$DB" >/dev/null 2>&1
+    docker rm -f "$APP" "$TOKEN" "$NOKEY" "$DB" >/dev/null 2>&1
     docker network rm "$NET" >/dev/null 2>&1
     rm -rf "$WORK"
 }
@@ -52,11 +56,13 @@ ARVEN_PORTAL_OIDC_ISSUER=https://idp.invalid/realms/arven
 ARVEN_PORTAL_OIDC_CLIENT_ID=portal
 ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(openssl rand -hex 16)
 ARVEN_PORTAL_BEHIND_TLS_PROXY=1
-ARVEN_PORTAL_KID=teste
-ARVEN_PORTAL_ISS=https://conta.invalid
-ARVEN_PORTAL_AUD=https://backup.invalid
 EOF
-KEY_ARGS=(-e ARVEN_PORTAL_SIGNING_KEY_FILE=/run/secrets/chave -v "$WORK/chave:/run/secrets/chave:ro")
+# Tudo o que é da assinatura vai só para o processo do token.
+KEY_ARGS=(
+    -e ARVEN_PORTAL_SIGNING_KEY_FILE=/run/secrets/chave -v "$WORK/chave:/run/secrets/chave:ro"
+    -e ARVEN_PORTAL_KID=teste -e ARVEN_PORTAL_ISS=https://conta.invalid
+    -e ARVEN_PORTAL_AUD=https://backup.invalid
+)
 
 docker network create "$NET" >/dev/null || abort "criar a rede"
 docker run -d --name "$DB" --network "$NET" -e POSTGRES_USER=portal \
@@ -81,10 +87,15 @@ timeout -k 5 60 "${RUN_ONCE[@]}" python manage.py backup_subscription --help >/d
     fail "fusos: backup_subscription não carrega"
 
 docker run -d --name "$APP" --network "$NET" -p 127.0.0.1:8000:8000 --env-file "$WORK/env" \
-    "${KEY_ARGS[@]}" "$IMAGE" >/dev/null || fail "subida: o contêiner não iniciou"
-for _ in $(seq 30); do
-    curl -s -o /dev/null -m 2 "$BASE/" && break
-    sleep 1
+    "$IMAGE" >/dev/null || fail "subida: o processo do login não iniciou"
+docker run -d --name "$TOKEN" --network "$NET" -p 127.0.0.1:8001:8000 --env-file "$WORK/env" \
+    "${KEY_ARGS[@]}" "$IMAGE" "${TOKEN_CMD[@]}" >/dev/null ||
+    fail "subida: o processo do token não iniciou"
+for url in "$BASE" "$TOKEN_BASE"; do
+    for _ in $(seq 30); do
+        curl -s -o /dev/null -m 2 "$url/" && break
+        sleep 1
+    done
 done
 
 PROXY=(-H 'Host: conta.invalid' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-For: 203.0.113.7')
@@ -107,10 +118,14 @@ esac
 expect "sem https" 503 -H 'Host: conta.invalid' "$BASE/"
 expect "outro Host" 503 -H 'Host: outro.invalid' -H 'X-Forwarded-Proto: https' "$BASE/"
 
-expect "token com grant inválido" 400 "${PROXY[@]}" -d 'grant_type=nada' "$BASE/oauth/token"
+expect "token com grant inválido" 400 "${PROXY[@]}" -d 'grant_type=nada' "$TOKEN_BASE/oauth/token"
 grep -q '"error"' "$WORK/body" || fail "token com grant inválido: a resposta não é o JSON de erro"
 rows=$(docker exec "$DB" psql -U portal -d portal -tAc 'SELECT count(*) FROM throttle_ratewindow')
 [ "${rows:-0}" -ge 1 ] 2>/dev/null || fail "banco: o pedido do token não gravou o contador"
+
+# Cada processo só tem as suas rotas.
+expect "token no processo do login" 404 "${PROXY[@]}" -d 'grant_type=nada' "$BASE/oauth/token"
+expect "login no processo do token" 404 "${PROXY[@]}" "$TOKEN_BASE/login"
 
 # Cada caminho tem o seu sufixo, para a falha dizer qual pedido vazou.
 expect "callback com marca" 400 "${PROXY[@]}" \
@@ -118,7 +133,8 @@ expect "callback com marca" 400 "${PROXY[@]}" \
 expect "authorize com marca" 400 "${PROXY[@]}" \
     "$BASE/oauth/authorize?client_id=x&state=$MARK-authorize"
 expect "token com marca na query" 400 "${PROXY[@]}" -d 'grant_type=nada' \
-    "$BASE/oauth/token?code=$MARK-token"
+    "$TOKEN_BASE/oauth/token?code=$MARK-token"
+expect "rota trocada com marca" 404 "${PROXY[@]}" "$TOKEN_BASE/login/callback?code=$MARK-trocado"
 expect "Referer com marca" 302 "${PROXY[@]}" \
     -H "Referer: https://outro.invalid/?code=$MARK-referer" "$BASE/"
 # Sem `Origin`, o Django confere o `Referer` e o cita na recusa.
@@ -132,14 +148,20 @@ case $malformed in
 esac
 
 sleep 1
-docker logs "$APP" >"$WORK/logs" 2>&1
-echo '--- logs do portal ---'
-cat "$WORK/logs"
+docker logs "$APP" >"$WORK/logs-login" 2>&1
+docker logs "$TOKEN" >"$WORK/logs-token" 2>&1
+for role in login token; do
+    echo "--- logs do $role ---"
+    cat "$WORK/logs-$role"
+done
 echo '--- fim dos logs ---'
+cat "$WORK/logs-login" "$WORK/logs-token" >"$WORK/logs"
 # Premissa: sem uma linha conhecida, a ausência da marca não diz nada.
-grep -q 'login refused' "$WORK/logs" || fail "logs: a recusa do callback não apareceu"
-grep -q 'invalid request' "$WORK/logs" || fail "logs: o pedido malformado não apareceu"
-grep -q 'csrf refused' "$WORK/logs" || fail "logs: a recusa por CSRF não apareceu"
+grep -q 'login refused' "$WORK/logs-login" || fail "logs: a recusa do callback não apareceu"
+grep -q 'invalid request' "$WORK/logs-login" || fail "logs: o pedido malformado não apareceu"
+grep -q 'csrf refused' "$WORK/logs-login" || fail "logs: a recusa por CSRF não apareceu"
+grep -q 'signing key loaded' "$WORK/logs-token" || fail "chave: o processo do token não a carregou"
+grep -q 'signing key loaded' "$WORK/logs-login" && fail "chave: o processo do login a carregou"
 leaked=$(grep -o "$MARK-[a-z]*" "$WORK/logs" | sort -u | tr '\n' ' ')
 [ -z "$leaked" ] || fail "logs: o valor-marca apareceu: $leaked"
 # Quem conecta é o gateway da rede; o outro endereço é o que o proxy informa.
@@ -173,23 +195,26 @@ print(" ".join(m for m in ("django", "gunicorn", "pytest", "pytest_django", "ruf
 [ "$modules" = "django gunicorn" ] ||
     fail "dependências: esperava só as de execução, achei '$modules'"
 
-if docker inspect -f '{{.State.Running}}' "$APP" 2>/dev/null | grep -q true; then
-    started=$(date +%s)
-    docker stop -t 20 "$APP" >/dev/null
-    seconds=$(($(date +%s) - started))
-    code=$(docker inspect -f '{{.State.ExitCode}}' "$APP")
-    echo "docker stop: ${seconds}s, código $code"
-    { [ "$code" = 0 ] && [ "$seconds" -lt 15 ]; } || fail "parada: código $code em ${seconds}s"
-else
-    fail "parada: o portal não estava rodando"
-fi
+for container in "$APP" "$TOKEN"; do
+    if docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null | grep -q true; then
+        started=$(date +%s)
+        docker stop -t 20 "$container" >/dev/null
+        seconds=$(($(date +%s) - started))
+        code=$(docker inspect -f '{{.State.ExitCode}}' "$container")
+        echo "docker stop $container: ${seconds}s, código $code"
+        { [ "$code" = 0 ] && [ "$seconds" -lt 15 ]; } ||
+            fail "parada: $container, código $code em ${seconds}s"
+    else
+        fail "parada: $container não estava rodando"
+    fi
+done
 
 # `-k`: um processo 1 que ignore o SIGTERM repassado deixaria o `docker run` preso para sempre.
 timeout -k 5 60 docker run --name "$NOKEY" --network "$NET" --env-file "$WORK/env" "$IMAGE" \
-    >"$WORK/nokey" 2>&1
+    "${TOKEN_CMD[@]}" >"$WORK/nokey" 2>&1
 status=$?
 case $status in
-0 | 124 | 137) fail "sem chave: o contêiner não saiu sozinho com erro ($status)" ;;
+0 | 124 | 137) fail "sem chave: o processo do token não saiu sozinho com erro ($status)" ;;
 esac
 grep -q 'ARVEN_PORTAL_SIGNING_KEY_FILE' "$WORK/nokey" || fail "sem chave: o erro não cita a variável"
 
