@@ -15,11 +15,12 @@ CREATE ROLE portal_owner LOGIN PASSWORD :'owner_password';
 CREATE ROLE portal_app LOGIN PASSWORD :'app_password';
 CREATE DATABASE portal OWNER portal_owner;
 REVOKE ALL ON DATABASE portal FROM PUBLIC;
-GRANT CONNECT ON DATABASE portal TO portal_app;
 \connect portal
 -- Toda tabela que o dono criar daqui em diante já nasce legível pela aplicação.
 ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO portal_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE portal_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO portal_app;
+-- Por último: a sonda do banco conecta como `portal_app`, e assim só passa se tudo acima rodou.
+GRANT CONNECT ON DATABASE portal TO portal_app;
 SQL

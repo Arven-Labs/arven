@@ -14,17 +14,22 @@ HOST=conta.arvenhub.com
 # Vai em query, cabeçalho e corpo; o segundo vai no caminho, que o portal registra e o proxy não.
 MARK=valormarca7f3a9c
 PATHMARK=caminhomarca51be
+# No lugar do método, que só aceita maiúsculas.
+VERBMARK=METODOMARCA
 FORGED=198.51.100
 HSTS='max-age=31536000'
 WORK=$(mktemp -d)
 SECRETS=$WORK/secrets
-INSIDE=$HERE/secrets/teste
+# Fora de `deploy/secrets/`, para o git ter de barrar cada arquivo pelo nome.
+INSIDE=$HERE/ensaio-gerado
 OUT=$WORK/saida
 failures=()
 names=()
 values=()
 
-export ARVEN_PORTAL_IMAGE=$IMAGE ARVEN_SECRETS=$SECRETS ARVEN_HTTPS_ADDRESS=127.0.0.1
+export ARVEN_PORTAL_IMAGE=$IMAGE ARVEN_SECRETS=$SECRETS
+# Sem a variável, para conferir que o padrão publica só na própria máquina.
+unset ARVEN_HTTPS_ADDRESS
 # Projeto próprio: o fim do teste apaga o volume, e não pode ser o do `name:` do Compose.
 PROJECT=arven-teste
 export COMPOSE_PROJECT_NAME=$PROJECT
@@ -43,7 +48,7 @@ finish() {
     else
         cat "$OUT" >&3
     fi
-    docker rm -f cliente-1 cliente-2 ocupante >/dev/null 2>&1
+    docker rm -f "$PROJECT-cliente-1" "$PROJECT-cliente-2" "$PROJECT-ocupante" >/dev/null 2>&1
     dc down -v --remove-orphans >/dev/null 2>&1
     sudo rm -rf "$WORK" "$INSIDE"
     exit "$status"
@@ -68,7 +73,7 @@ keep() {
 
 # --- segredos, CA e certificado -----------------------------------------------------------------
 
-"$HERE/preparar.sh" "$SECRETS" >/dev/null || abort "gerar os segredos"
+"$HERE/preparar.sh" "$SECRETS" >"$WORK/preparar" || abort "gerar os segredos"
 for file in db migrate portal-login portal-token; do
     while IFS='=' read -r name value; do
         case $name in
@@ -76,8 +81,7 @@ for file in db migrate portal-login portal-token; do
         esac
     done <"$SECRETS/$file.env"
 done
-keep "chave de assinatura" "$(sed -n 2p "$SECRETS/chave")"
-login_secret=$(sed -n 's/^ARVEN_PORTAL_OIDC_CLIENT_SECRET=//p' "$SECRETS/portal-login.env")
+keep "chave de assinatura" "$(sed -n 2p "$SECRETS/chave.pem")"
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=CA de ensaio' \
     -addext 'basicConstraints=critical,CA:TRUE' \
@@ -94,12 +98,13 @@ openssl x509 -req -in "$WORK/leaf.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" 
     abort "assinar o certificado"
 keep "chave TLS" "$(sed -n 2p "$SECRETS/tls/key.pem")"
 keep "chave da CA" "$(sed -n 2p "$WORK/ca.key")"
-chmod 0644 "$SECRETS/tls/fullchain.pem" "$WORK/ca.pem"
+chmod 0644 "$WORK/ca.pem"
 chmod 0755 "$WORK"
-key_digest=$(sha256sum "$SECRETS/chave" | cut -d' ' -f1)
-sudo chown 10001:10001 "$SECRETS/chave" || abort "dono da chave"
-sudo chown 101:101 "$SECRETS/tls/key.pem" || abort "dono da chave TLS"
-sudo chmod 0400 "$SECRETS/tls/key.pem" || abort "permissão da chave TLS"
+key_digest=$(sha256sum "$SECRETS/chave.pem" | cut -d' ' -f1)
+# Os comandos que o `preparar.sh` manda rodar, tais como ele os imprime.
+sed -n 's/^ *sudo /sudo /p' "$WORK/preparar" >"$WORK/donos"
+[ -s "$WORK/donos" ] || abort "ler os comandos que o preparar.sh imprime"
+bash -e "$WORK/donos" || abort "rodar os comandos que o preparar.sh imprime"
 
 # --- subida ---------------------------------------------------------------------------------------
 
@@ -189,6 +194,12 @@ expect "barra dobrada parado" '502|504' -d 'grant_type=nada' "$URL//oauth/token"
 expect "login com o token parado" 302 "$URL/"
 dc start portal-token >/dev/null || abort "voltar o processo do token"
 wait_healthy portal-token || fail "subida: portal-token não voltou"
+# O proxy só volta a achar o processo na próxima consulta ao DNS.
+for _ in $(seq 20); do
+    [ "$("${CURL[@]}" -o /dev/null -w '%{http_code}' -d 'grant_type=nada' "$URL/oauth/token")" = 400 ] &&
+        break
+    sleep 1
+done
 
 # --- um balde por cliente -------------------------------------------------------------------------
 
@@ -213,7 +224,7 @@ connection.request("POST", "/oauth/token", body="grant_type=nada", headers=heade
 print(connection.getresponse().status)
 EOF
 chmod 0644 "$WORK/request.py"
-for client in cliente-1 cliente-2; do
+for client in "$PROJECT-cliente-1" "$PROJECT-cliente-2"; do
     docker run -d --name "$client" --network "${PROJECT}_web" -v "$WORK/ca.pem:/teste/ca.pem:ro" \
         -v "$WORK/request.py:/teste/request.py:ro" "$IMAGE" sleep 600 >/dev/null ||
         abort "subir $client"
@@ -223,7 +234,8 @@ admin() { dc exec -T db psql -U postgres -d portal -tAc "$1" 2>/dev/null; }
 
 buckets() {
     admin 'DELETE FROM throttle_ratewindow' >/dev/null
-    for pair in "cliente-1 $FORGED.1" "cliente-1 $FORGED.2" "cliente-2 $FORGED.3"; do
+    for pair in "$PROJECT-cliente-1 $FORGED.1" "$PROJECT-cliente-1 $FORGED.2" \
+        "$PROJECT-cliente-2 $FORGED.3"; do
         read -r client address <<<"$pair"
         got=$(docker exec "$client" python /teste/request.py "$address")
         # Dentro de `$(...)`: o `fail` daqui se perderia, então o erro vai no resultado.
@@ -255,6 +267,14 @@ case $malformed in
 *' 400 '*) ;;
 *) fail "pedido malformado: esperava 400, veio '$malformed'" ;;
 esac
+# Método em minúsculas: quem recusa é o próprio proxy, sem chegar ao portal.
+refused=$(printf 'get /?code=%s-recusado HTTP/1.1\r\nHost: %s\r\n\r\n' "$MARK" "$HOST" |
+    timeout 10 openssl s_client -quiet -servername "$HOST" -connect 127.0.0.1:443 2>/dev/null | head -n1)
+case $refused in
+*' 400 '*) ;;
+*) fail "pedido recusado pelo proxy: esperava 400, veio '$refused'" ;;
+esac
+"${CURL[@]}" -o /dev/null -X "$VERBMARK" "$URL/" || fail "método desconhecido: sem resposta"
 
 # --- banco ----------------------------------------------------------------------------------------
 
@@ -272,6 +292,8 @@ nothing=falsefalsefalsefalsefalse
 [ "$roles" = "portal_app:$nothing portal_owner:$nothing" ] || fail "banco: atributos '$roles'"
 memberships=$(admin "SELECT count(*) FROM pg_auth_members WHERE member IN (SELECT oid FROM pg_roles WHERE rolname LIKE 'portal%')")
 [ "$memberships" = 0 ] || fail "banco: papéis herdados: $memberships"
+public=$(admin "SELECT count(*) FROM pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a WHERE d.datname = 'portal' AND a.grantee = 0")
+[ "$public" = 0 ] || fail "banco: PUBLIC ainda tem $public privilégio(s) no banco portal"
 tables=$(admin "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
 [ "${tables:-0}" -ge 5 ] 2>/dev/null || fail "banco: só ${tables:-0} tabelas"
 full=$(admin "SELECT count(*) FROM (SELECT table_name FROM information_schema.role_table_grants WHERE grantee = 'portal_app' AND table_schema = 'public' AND table_name <> 'django_migrations' GROUP BY table_name HAVING string_agg(privilege_type, ',' ORDER BY privilege_type) = 'DELETE,INSERT,SELECT,UPDATE') AS exact")
@@ -298,34 +320,66 @@ done
 
 # --- contêineres ----------------------------------------------------------------------------------
 
-mounts() { inspect "$1" '{{range .Mounts}}{{.Destination}} {{end}}'; }
-env_of() { inspect "$1" '{{range .Config.Env}}{{println .}}{{end}}'; }
+# A lista vem do conjunto: um serviço novo entra em todas as checagens sem editar nada aqui.
+mapfile -t services < <(dc ps -a --services | sort)
+[ "${#services[@]}" -ge 5 ] || abort "listar os serviços (${#services[@]})"
 
-case $(mounts portal-token) in
-*/run/secrets/chave*) ;;
-*) fail "chave: não está montada no processo do token" ;;
-esac
-for service in portal-login migrate proxy db; do
-    case $(mounts "$service") in
-    */run/secrets*) fail "chave: montada em $service" ;;
+# Volumes pelo nome, montagens do host pela origem.
+mounts() {
+    inspect "$1" '{{range .Mounts}}{{if eq (print .Type) "volume"}}{{println .Name}}{{else}}{{println .Source}}{{end}}{{end}}' |
+        grep . | LC_ALL=C sort | tr '\n' ' '
+}
+env_of() { inspect "$1" '{{range .Config.Env}}{{println .}}{{end}}'; }
+sorted() { printf '%s\n' "$@" | LC_ALL=C sort | tr '\n' ' '; }
+
+for service in "${services[@]}"; do
+    case $service in
+    portal-token) want=$(sorted "$SECRETS/chave.pem") ;;
+    proxy) want=$(sorted "$HERE/nginx/nginx.conf" "$SECRETS/tls/fullchain.pem" "$SECRETS/tls/key.pem") ;;
+    db) want=$(sorted "${PROJECT}_pgdata" "$HERE/postgres/papeis.sh") ;;
+    *) want="" ;;
     esac
-    env_of "$service" | grep -q '^ARVEN_PORTAL_SIGNING_KEY_FILE=' &&
-        fail "chave: variável em $service"
+    got=$(mounts "$service")
+    [ "$got" = "$want" ] || fail "montagens: $service tem '$got', esperava '$want'"
+    if [ "$service" != portal-token ]; then
+        env_of "$service" | grep -q '^ARVEN_PORTAL_SIGNING_KEY_FILE=' &&
+            fail "chave: variável em $service"
+    fi
 done
-for service in proxy portal-token migrate db; do
-    env_of "$service" | grep -qF -- "$login_secret" && fail "segredo OIDC do login em $service"
+
+# Cada segredo só no ambiente de quem o tem no próprio arquivo `.env`.
+for i in "${!values[@]}"; do
+    case ${names[$i]} in
+    *.env:*) ;;
+    *) continue ;;
+    esac
+    want=""
+    got=""
+    for service in "${services[@]}"; do
+        grep -qF -- "${values[$i]}" "$SECRETS/$service.env" 2>/dev/null && want+="$service "
+        env_of "$service" | grep -qF -- "${values[$i]}" && got+="$service "
+    done
+    [ -n "$want" ] && [ "$got" = "$want" ] ||
+        fail "segredo ${names[$i]}: em '$got', esperava '$want'"
 done
-env_of portal-login | grep -qF -- "$login_secret" || fail "segredo OIDC: não está no login"
-for service in proxy portal-login portal-token migrate; do
-    hardening=$(inspect "$service" '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}')
-    [ "$hardening" = "true [ALL]" ] || fail "endurecimento: $service '$hardening'"
-done
-for service in proxy portal-login portal-token migrate db; do
+
+for service in "${services[@]}"; do
+    if [ "$service" != db ]; then
+        hardening=$(inspect "$service" '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}')
+        [ "$hardening" = "true [ALL]" ] || fail "endurecimento: $service '$hardening'"
+    fi
     case $(inspect "$service" '{{.HostConfig.SecurityOpt}}') in
     *no-new-privileges*) ;;
     *) fail "endurecimento: $service sem no-new-privileges" ;;
     esac
+    hardening=$(inspect "$service" '{{.HostConfig.Privileged}} {{.HostConfig.CapAdd}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config "max-size"}} {{index .HostConfig.LogConfig.Config "max-file"}}')
+    [ "$hardening" = "false [] json-file 10m 5" ] || fail "endurecimento: $service '$hardening'"
+    if [ "$service" != migrate ]; then
+        restart=$(inspect "$service" '{{.HostConfig.RestartPolicy.Name}}')
+        [ "$restart" = unless-stopped ] || fail "reinício: $service com '$restart'"
+    fi
 done
+grep -qx 'name: arven' "$HERE/compose.yml" || fail "compose: o nome do projeto, o do volume, mudou"
 
 # --- redes ----------------------------------------------------------------------------------------
 
@@ -374,12 +428,17 @@ lines 2 'keepalive 0;'
 lines 1 'error_log stderr warn;'
 lines 1 'error_log stderr emerg;'
 lines 1 'proxy_set_header X-Forwarded-For $remote_addr;'
+# As rajadas não distinguem a taxa nem a rajada configuradas: as linhas fixam os números.
+for zone in home callback revoke; do
+    lines 1 "limit_req_zone \$limit_$zone zone=$zone:10m rate=60r/m;"
+    lines 1 "limit_req zone=$zone burst=30 nodelay;"
+done
 
 # --- limite de taxa (por último: enche os baldes do proxy) ----------------------------------------
 
 # burst <nome> <quantos> <caminho> [argumentos do curl]
 burst() {
-    local name=$1 count=$2 path=$3 started seconds codes
+    local name=$1 count=$2 path=$3 started codes
     shift 3
     local urls=()
     for i in $(seq "$count"); do
@@ -394,19 +453,27 @@ burst() {
     [ "$seconds" -lt 15 ] || fail "rajada $name: ${seconds}s, o proxy enfileirou em vez de recusar"
     grep -vq " $HSTS\$" "$WORK/burst" && fail "rajada $name: resposta sem HSTS"
 }
+# limited <nome> <status de quem passa>: os 31 da rajada mais um por segundo; o resto é 429.
 limited() {
+    local total accepted
+    total=$(grep -c . "$WORK/burst")
+    accepted=$(grep -c "^$2 " "$WORK/burst")
+    [ "$total" = 60 ] || fail "rajada $1: $total respostas, esperava 60"
     grep -q '^429 ' "$WORK/burst" || fail "rajada $1: nenhum 429"
-    grep -qv '^429 ' "$WORK/burst" || fail "rajada $1: tudo 429"
+    grep -qvE "^($2|429) " "$WORK/burst" && fail "rajada $1: status que não é $2 nem 429"
+    [ "$accepted" -ge 25 ] && [ "$accepted" -le $((32 + seconds)) ] ||
+        fail "rajada $1: passaram $accepted, esperava de 25 a $((32 + seconds))"
 }
 
 burst "página inicial" 60 /
-limited "página inicial"
+limited "página inicial" 302
 burst "callback" 60 /login/%63allback
-limited "callback"
+limited "callback" 400
 burst "revoke" 60 /oauth/revoke -d 'grant_type=nada'
-limited "revoke"
+limited "revoke" 400
 burst "token" 60 /oauth/token -d 'grant_type=nada'
-grep -q '^429 ' "$WORK/burst" && fail "rajada token: o proxy não deveria limitar esta rota"
+passed=$(grep -c '^400 ' "$WORK/burst")
+[ "$passed" = 60 ] || fail "rajada token: $passed de 60 passaram; o proxy não limita esta rota"
 
 # --- logs -----------------------------------------------------------------------------------------
 
@@ -428,9 +495,11 @@ grep -q 'duplicate key' "$WORK/logs-db" || fail "logs: a chave repetida não apa
 leaked=$(grep -o "$MARK-[a-z0-9]*" "$WORK/logs" | sed 's/[0-9]*$//' | sort -u | tr '\n' ' ')
 [ -z "$leaked" ] || fail "logs: o valor-marca apareceu: $leaked"
 grep -q "$PATHMARK" "$WORK/logs-proxy" && fail "logs: o proxy registrou um caminho do cliente"
+grep -qE ' outro / [0-9]{3} ' "$WORK/logs-proxy" || fail "logs: o método desconhecido não virou 'outro'"
+grep -q "$VERBMARK" "$WORK/logs-proxy" && fail "logs: o proxy registrou o método do cliente"
 addresses=("$FORGED.")
 addresses+=("$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "${PROJECT}_web")")
-for client in cliente-1 cliente-2; do
+for client in "$PROJECT-cliente-1" "$PROJECT-cliente-2"; do
     addresses+=("$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_web\").IPAddress}}" "$client")")
 done
 for ip in "${addresses[@]}"; do
@@ -443,7 +512,7 @@ done
 before=$(address portal-login web)
 dc rm -sf portal-login >/dev/null || abort "remover o login"
 # Ocupa o endereço liberado, para o novo contêiner ter outro.
-docker run -d --name ocupante --network "${PROJECT}_web" "$IMAGE" sleep 300 >/dev/null ||
+docker run -d --name "$PROJECT-ocupante" --network "${PROJECT}_web" "$IMAGE" sleep 300 >/dev/null ||
     abort "subir o ocupante"
 dc up -d portal-login >/dev/null || abort "recriar o login"
 wait_healthy portal-login || fail "subida: portal-login recriado não ficou saudável"
@@ -460,20 +529,24 @@ done
 
 # --- segredos no disco ----------------------------------------------------------------------------
 
-"$HERE/preparar.sh" "$SECRETS" >/dev/null 2>&1 && fail "preparar.sh: aceitou uma pasta que já existe"
-now=$(sudo sha256sum "$SECRETS/chave" | cut -d' ' -f1)
+again=$("$HERE/preparar.sh" "$SECRETS" 2>&1) && fail "preparar.sh: aceitou uma pasta que já existe"
+case $again in
+*'recusado:'*) ;;
+*) fail "preparar.sh: a segunda execução não foi recusada pelo motivo certo ($again)" ;;
+esac
+now=$(sudo sha256sum "$SECRETS/chave.pem" | cut -d' ' -f1)
 [ "$now" = "$key_digest" ] || fail "preparar.sh: a chave mudou"
 
 "$HERE/preparar.sh" "$INSIDE" >/dev/null || fail "preparar.sh: não gerou dentro do repositório"
 [ -f "$INSIDE/portal-token.env" ] || fail "preparar.sh: faltam os arquivos para o teste do git"
-for file in "$INSIDE"/*.env "$INSIDE/chave"; do
-    git -C "$REPO" check-ignore -q "$file" || fail "git: $(basename "$file") não é ignorado"
+for file in "$INSIDE"/*.env "$INSIDE/chave.pem" "$INSIDE/tls/key.pem" "$HERE/secrets/qualquer"; do
+    git -C "$REPO" check-ignore -q "$file" || fail "git: ${file#"$HERE"/} não é ignorado"
 done
 
 # --- parada ---------------------------------------------------------------------------------------
 
 timeout -k 5 120 docker compose -f "$HERE/compose.yml" stop >/dev/null || fail "parada: o stop não voltou"
-for service in proxy portal-login portal-token db; do
+for service in "${services[@]}"; do
     code=$(inspect "$service" '{{.State.ExitCode}}')
     [ "$code" = 0 ] || fail "parada: $service saiu com $code"
 done

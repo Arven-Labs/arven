@@ -8,15 +8,26 @@ Proxy (`nginx`), os dois processos do portal e o PostgreSQL, num host, com Docke
 
 ```bash
 ./preparar.sh /caminho/fora/do/repositorio/segredos
-# siga o que ele imprime: certificado em segredos/tls/ e os dois `chown`
-export ARVEN_PORTAL_IMAGE=... ARVEN_SECRETS=/caminho/fora/do/repositorio/segredos
+# siga o que ele imprime: certificado em segredos/tls/ e os comandos de dono e permissão
 docker compose up -d
 ```
 
+Antes do `up`, grave em `deploy/.env` (o Compose o lê sozinho; o git o ignora; não leva segredo):
+
+```
+ARVEN_PORTAL_IMAGE=...
+ARVEN_SECRETS=/caminho/fora/do/repositorio/segredos
+ARVEN_HTTPS_ADDRESS=...
+```
+
+**Não use `export` no lugar dele:** num terminal novo, sem `ARVEN_HTTPS_ADDRESS`, o `up -d` recria o proxy em `127.0.0.1` e o site sai do ar sem erro.
+
 - `ARVEN_HTTPS_ADDRESS` é o endereço do host onde a 443 é publicada; o padrão é `127.0.0.1`. **Porta publicada pelo Docker passa por fora do `ufw`.**
 - O certificado vem de fora e tem de cobrir `conta.arvenhub.com`.
-- Trocar o certificado: `docker compose restart proxy`.
+- Trocar o certificado: grave os dois arquivos, repita os comandos de dono e permissão que o `preparar.sh` imprime para `tls/` e rode `docker compose restart proxy`. Um arquivo novo com o dono errado deixa o proxy sem subir.
+- Mudança no `nginx/nginx.conf` também pede `docker compose restart proxy`: o `up -d` não a percebe.
 - O `aud` em `portal-token.env` tem de ser o mesmo configurado no gateway.
+- O host precisa do Docker Engine 25 ou mais novo, e de um clone com `nginx.conf` e `papeis.sh` legíveis por todos (um `umask 077` os fecha).
 
 ## Comandos
 

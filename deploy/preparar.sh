@@ -46,8 +46,9 @@ ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
 ARVEN_PORTAL_KID=arven-$(date -u +%Y%m%d)-$(openssl rand -hex 3)
 ARVEN_PORTAL_AUD=https://backup.arvenhub.com
 EOF
-openssl genpkey -algorithm ed25519 -out "$work/chave" 2>/dev/null
-chmod 0400 "$work/chave"
+# A extensão é o que faz o `.gitignore` e o `guard` a barrarem em qualquer pasta do repositório.
+openssl genpkey -algorithm ed25519 -out "$work/chave.pem" 2>/dev/null
+chmod 0400 "$work/chave.pem"
 mkdir "$work/tls"
 
 mv -T "$work" "$destination"
@@ -57,6 +58,7 @@ cat <<EOF
 Segredos gerados em $destination. Falta:
   1. pôr o certificado em $destination/tls/fullchain.pem e a chave dele em $destination/tls/key.pem;
   2. dar os arquivos aos usuários dos contêineres:
-       sudo chown 10001:10001 $destination/chave
+       sudo chown 10001:10001 $destination/chave.pem
+       sudo chmod 0644 $destination/tls/fullchain.pem
        sudo chown 101:101 $destination/tls/key.pem && sudo chmod 0400 $destination/tls/key.pem
 EOF

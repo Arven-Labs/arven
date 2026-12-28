@@ -56,7 +56,8 @@ services:
       - ./postgres/papeis.sh:/docker-entrypoint-initdb.d/10-papeis.sh:ro
     networks: [db-login, db-token]
     healthcheck:
-      # Também confere o papel: se o papeis.sh falhar no meio, o reinício o pula.
+      # Também confere o papeis.sh, cuja última linha libera esta conexão: se ele falhar no meio, o
+      # reinício o pula.
       test: ["CMD", "psql", "-h", "127.0.0.1", "-U", "portal_app", "-d", "portal", "-tAc", "SELECT 1"]
       interval: 30s
       start_period: 60s
@@ -118,7 +119,7 @@ services:
       ARVEN_PORTAL_ISS: https://conta.arvenhub.com
     volumes:
       - type: bind
-        source: ${ARVEN_SECRETS:?}/chave
+        source: ${ARVEN_SECRETS:?}/chave.pem
         target: /run/secrets/chave
         read_only: true
         bind:
