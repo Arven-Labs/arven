@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 51 (portal: cabeçalhos de segurança nas páginas de erro)
+
+- **Feito (arven#431):** um middleware, o primeiro da lista, põe nas respostas que não passam por `page` (400, 403, 404, 500, token e revogação) os cabeçalhos das nossas páginas, sem trocar o que a resposta já escolheu. A recusa de formulário fora do `authorize` virou uma página em português com "Voltar ao início". Fecha um item "impede abrir" do [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md).
+- **Decisões do dono:** só a recusa muda de texto (400, 404 e 500 seguem as do Django, em inglês); o link para o início, depois de o revisor achar que recarregar a recusa reenviava o mesmo formulário.
+- **Rodada vermelha:** 7 falharam e 630 passaram, sobre os testes da 1ª versão. O link, o 200 da revogação e a CSP do `authorize` entraram depois, com o código pronto; quem os prova são as mutações.
+- **Mutações (#433 a #435, #437, #439, #441, #443, #445 e #453, fechados):** 9 de 9 caíram nos testes previstos: sem o middleware; em 2º na lista; sobrescrevendo; só de 400 para cima; sem o `nosniff`; recusa do Django; recusa com 200; sem o link; `authorize` sem a política dele.
+- **Revisão:** `security-auditor` e `adversarial-reviewer` sem achado crítico, alto ou médio de segurança, e releram o delta.
+- **Não verificado:** as páginas num navegador; os cabeçalhos na imagem atrás do `gunicorn`; um `Content-Type` que o Django não lê vira um 500 do `gunicorn`, sem os cabeçalhos (lido na fonte, não reproduzido).
+
 ### 2026-12-28 — Sessão 50 (portal: nome do aparelho na conexão e na lista)
 
 - **Feito (arven#409):** nome opcional digitado na tela de consentimento, guardado no `code`, copiado para a credencial e mostrado em `/devices`. Migração `oauth/0005` (duas colunas, com padrão no banco); sem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 50.

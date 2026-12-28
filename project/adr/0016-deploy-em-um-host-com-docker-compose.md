@@ -55,7 +55,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Saída para manifest forjado (ADR 0011, 12) | anchor (P44 (k); o anchor#1422, de outra sessão, é só o backend, falta a tela); **impede usuário pagante** | do anchor |
 | Apagar codes vencidos | comando feito na Sessão 49 (`purge_authorization_codes`); falta agendar (fatia 4) | testes e runbook |
 | TLS entre portal e banco (`sslmode`) | **sem dono; impede abrir** | só o dono dispensa, com data |
-| Páginas de erro do Django sem os nossos cabeçalhos | **sem dono; impede abrir** | 400, 403, 404 e 500 com `no-store` e os nossos cabeçalhos |
+| Páginas de erro do Django sem os nossos cabeçalhos | feito na Sessão 51 (um middleware, o primeiro da lista); os 400 do `gunicorn` (pedido que o Django nem chega a ler) e as páginas de erro do proxy seguem sem eles | testes (400, 403, 404 e 500) |
 
 ## Cópia, restauração e exclusão
 - Restaurar o banco do portal **ressuscita credencial e sessão revogadas**: depois de restaurar, revogar credenciais, sessões e codes pendentes (**o comando ainda não existe** e não tem dono; o "Desconectar todos" de `/devices` é por conta e não o substitui). A restauração também desfaz encerramentos de assinatura e perde as contas criadas depois da cópia, que ganhariam outro `account_id` e perderiam o acesso aos próprios backups: exige reconciliação manual. As cópias dos bancos do portal e do Keycloak andam juntas.
