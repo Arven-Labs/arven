@@ -80,7 +80,13 @@ def revoke_older_logins(account_id: uuid.UUID, cutoff: datetime, now: datetime) 
         ).update(revoked_at=now)
 
 
-def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) -> datetime | None:
+def disconnect_all(
+    account_id: uuid.UUID,
+    signed_at: float,
+    clock=timezone.now,
+    *,
+    authenticated_at: datetime | None = None,
+) -> datetime | None:
     """Revoga todas as credenciais, gasta os codes pendentes e derruba as sessões abertas até
     agora. Devolve o instante do corte, ou `None`, sem mudar nada, se a sessão que pede
     (`signed_at`) já tinha sido derrubada."""

@@ -6,6 +6,7 @@ Os eventos imitam os medidos no Keycloak 26.8.3 (workspace,
 import base64
 import json
 import logging
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from io import StringIO
@@ -15,20 +16,26 @@ import idp as fake
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import OperationalError
+from django.db import InterfaceError, OperationalError, connection, transaction
 from django.test import Client
 from django.utils import timezone
 from test_authorize import DEVICE, connect, returned, subscribe
-from test_code_exchange import CHALLENGE, CODE, exchange, issued_code
+from test_code_exchange import (
+    CHALLENGE,
+    CODE,
+    _wait_for_blocked,
+    exchange,
+    issued_code,
+)
 from test_devices import send
 from test_login import enter, get
 from test_settings import complete_env, load_settings
 from test_token_endpoint import DAY, answer
 
-from apps.accounts import fetch, keycloak_events
+from apps.accounts import fetch, keycloak_events, session
 from apps.accounts.models import Account, Identity
 from apps.oauth import devices
-from apps.oauth.exchange import Denied, issue_code
+from apps.oauth.exchange import Denied, issue_code, redeem
 from apps.oauth.models import AuthorizationCode, DeviceCredential
 from apps.oauth.renewal import hash_token
 
@@ -93,6 +100,8 @@ class FakeKeycloak(fake.FakeIdP):
         # Nome do recurso -> resposta que o substitui.
         self.broken = {}
         self.ignores_filters = False
+        # Chamado com o nome de cada lista pedida: é por onde o teste faz o relógio andar.
+        self.on_list = None
 
     def respond(self, method, url, body, headers):
         fields = {name: values[0] for name, values in parse_qs(body or "").items()}
@@ -113,6 +122,8 @@ class FakeKeycloak(fake.FakeIdP):
         if method != "GET" or headers.get("Authorization") != f"Bearer {READER_TOKEN}":
             return fake.Response(401)
         query = parse_qs(parts.query)
+        if self.on_list and name != "events/config":
+            self.on_list(name)
         if name == "events/config":
             return fake.Response(200, json.dumps(self.config).encode())
         if name == "events":
@@ -527,7 +538,10 @@ def test_one_list_that_fails_does_not_stop_the_others(keycloak, event_time, down
     assert revoked(by_user, by_admin) == [down != "events", down != "admin-events"]
 
 
-def test_one_account_that_fails_does_not_stop_the_others(keycloak, event_time, monkeypatch):
+@pytest.mark.parametrize("failure", [OperationalError, InterfaceError, Account.DoesNotExist])
+def test_one_account_that_fails_does_not_stop_the_others(
+    keycloak, event_time, monkeypatch, failure
+):
     broken, one = person()
     fine, two = person()
     stays = device(broken, event_time - timedelta(hours=1))
@@ -537,7 +551,7 @@ def test_one_account_that_fails_does_not_stop_the_others(keycloak, event_time, m
 
     def fail_one(account_id, *args):
         if account_id == broken.id:
-            raise OperationalError("marcado@example.com")
+            raise failure("marcado@example.com")
         return real(account_id, *args)
 
     monkeypatch.setattr(devices, "revoke_older_logins", fail_one)
@@ -694,6 +708,239 @@ def test_no_secret_address_or_ip_reaches_the_output(keycloak, event_time, monkey
     leaked = [mark for mark in marks if mark in text]
     assert not leaked, leaked
     assert error.value.__cause__ is None and error.value.__suppress_context__
+
+
+def slow(keycloak, monkeypatch, slow_list):
+    """Cada página de `slow_list` leva 30 s no relógio do leitor."""
+    elapsed = [0.0]
+    monkeypatch.setattr(keycloak_events, "monotonic", lambda: elapsed[0])
+
+    def advance(name):
+        if name == slow_list:
+            elapsed[0] += 30
+
+    keycloak.on_list = advance
+
+
+def lists_asked(keycloak):
+    paths = [urlsplit(url).path for _, url, _, _ in keycloak.requests]
+    return [p.rsplit("/", 1)[1] for p in paths if p.endswith(("/events", "/admin-events"))]
+
+
+def test_a_flood_of_user_events_does_not_hide_what_the_admin_did(keycloak, event_time, monkeypatch):
+    slow(keycloak, monkeypatch, "events")
+    account, subject = person()
+    old = device(account, event_time - timedelta(hours=1))
+    keycloak.admin_events.append(
+        admin_event("ACTION", f"users/{subject}/reset-password", event_time)
+    )
+    noisy = str(uuid.uuid4())
+    keycloak.events += [password_change(noisy, event_time) for _ in range(200)]
+
+    message = failed_run()
+
+    assert revoked(old) == [True]
+    assert "events: o prazo total acabou" in message and "admin-events:" not in message
+    # O prazo corta a lista, e a de admin foi pedida primeiro.
+    assert lists_asked(keycloak) == ["admin-events", "events", "events"]
+
+
+def test_a_slow_admin_list_leaves_time_for_the_user_events(keycloak, event_time, monkeypatch):
+    slow(keycloak, monkeypatch, "admin-events")
+    account, subject = person()
+    old = device(account, event_time - timedelta(hours=1))
+    keycloak.events.append(password_change(subject, event_time))
+    tail = f"users/{uuid.uuid4()}/role-mappings/realm"
+    keycloak.admin_events += [admin_event("DELETE", tail, event_time) for _ in range(200)]
+
+    message = failed_run()
+
+    assert revoked(old) == [True]
+    assert "admin-events: o prazo total acabou" in message
+    assert lists_asked(keycloak) == ["admin-events", "events"]
+
+
+def count_cuts(monkeypatch):
+    cuts = []
+    real = devices.revoke_older_logins
+
+    def counting(account_id, cutoff, now):
+        cuts.append(cutoff)
+        return real(account_id, cutoff, now)
+
+    monkeypatch.setattr(devices, "revoke_older_logins", counting)
+    return cuts
+
+
+def test_repeated_events_of_one_person_cut_once(keycloak, event_time, monkeypatch):
+    cuts = count_cuts(monkeypatch)
+    _, subject = person()
+    keycloak.events += [
+        password_change(subject, event_time - timedelta(minutes=minutes)) for minutes in range(3)
+    ]
+
+    run()
+
+    assert cuts == [second(event_time)]
+
+
+def test_a_newer_event_still_cuts_after_an_older_one(keycloak, event_time, monkeypatch):
+    cuts = count_cuts(monkeypatch)
+    account, subject = person()
+    older = event_time - timedelta(hours=2)
+    between = device(account, event_time - timedelta(hours=1))
+    keycloak.admin_events.append(admin_event("ACTION", f"users/{subject}/reset-password", older))
+    keycloak.events.append(password_change(subject, event_time))
+
+    run()
+
+    assert cuts == [second(older), second(event_time)]
+    assert revoked(between) == [True]
+
+
+def test_an_item_that_is_not_an_event_does_not_lose_the_page(keycloak, event_time):
+    account, subject = person()
+    old = device(account, event_time - timedelta(hours=1))
+    page = [1, password_change(subject, event_time)]
+    keycloak.broken["events"] = fake.Response(200, json.dumps(page).encode())
+
+    message = failed_run()
+
+    assert "1 eventos sem os campos" in message
+    assert revoked(old) == [True]
+
+
+def test_an_admin_action_on_an_id_that_is_not_a_uuid_is_reported(keycloak, event_time):
+    keycloak.admin_events.append(
+        admin_event("ACTION", "users/f:ldap:joao/reset-password", event_time)
+    )
+
+    assert "1 eventos sem os campos" in failed_run()
+
+
+def test_disconnect_all_refuses_a_login_cut_while_the_request_waited(client, keycloak, monkeypatch):
+    enter(client, keycloak)
+    account = Account.objects.get(pk=client.session["account_id"])
+    cut_at = second(timezone.now()) + timedelta(seconds=1)
+    fresh = device(account, cut_at + timedelta(minutes=1))
+    read_session = session.current_account
+
+    def read_then_cut(request):
+        found = read_session(request)
+        Account.objects.filter(pk=account.pk).update(logins_valid_after=cut_at)
+        return found
+
+    monkeypatch.setattr("apps.accounts.session.current_account", read_then_cut)
+
+    assert send(client, "/devices/disconnect-all").status_code == 302
+
+    account.refresh_from_db()
+    assert account.sessions_valid_after is None
+    assert revoked(fresh) == [False]
+
+
+def test_a_session_without_the_login_time_has_to_enter_again(client, keycloak):
+    enter(client, keycloak)
+    assert get(client, "/").status_code == 200
+    current = client.session
+    del current["authenticated_at"]
+    current.save()
+
+    response = get(client, "/")
+
+    assert (response.status_code, response.get("Location")) == (302, "/login")
+
+
+def test_a_credential_already_revoked_keeps_its_date(keycloak, event_time):
+    account, subject = person()
+    earlier = timezone.now() - 2 * DAY
+    row = device(account, event_time - timedelta(hours=1), revoked_at=earlier)
+    keycloak.events.append(password_change(subject, event_time))
+
+    assert "0 computadores desconectados" in run()
+
+    row.refresh_from_db()
+    assert row.revoked_at == earlier
+
+
+def test_the_same_subject_at_another_issuer_is_another_person(keycloak, event_time):
+    account, subject = person()
+    other = Account.objects.create()
+    Identity.objects.create(account=other, issuer="https://outro.invalid", subject=subject)
+    mine = device(account, event_time - timedelta(hours=1))
+    theirs = device(other, event_time - timedelta(hours=1))
+    keycloak.events.append(password_change(subject, event_time))
+
+    run()
+
+    assert revoked(mine, theirs) == [True, False]
+
+
+def test_an_old_code_gives_the_credential_its_own_time_as_the_login(client, signing_key):
+    account = Account.objects.create()
+    subscribe(account)
+    created = timezone.now() - timedelta(seconds=5)
+    issued_code(account, created_at=created)
+
+    assert answer(exchange(client, code=CODE))[0] == 200
+
+    [credential] = DeviceCredential.objects.all()
+    assert credential.authenticated_at == created
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_cut_waits_for_an_exchange_in_flight_and_catches_it():
+    account = Account.objects.create()
+    cut_at = second(timezone.now())
+    outcomes = []
+
+    def run_cut():
+        try:
+            outcomes.append(devices.revoke_older_logins(account.pk, cut_at, timezone.now()))
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=run_cut)
+    with transaction.atomic():
+        # O que uma troca e um consentimento em voo gravam, ainda sem `commit`.
+        Account.objects.select_for_update(no_key=True).get(pk=account.pk)
+        row = device(account, cut_at - timedelta(hours=1))
+        code = pending_code(account, cut_at - timedelta(hours=1))
+        thread.start()
+        blocked = _wait_for_blocked(1, 3)
+    thread.join(15)
+
+    assert blocked and outcomes == [1], outcomes
+    assert revoked(row) == [True]
+    code.refresh_from_db()
+    assert code.used_at is not None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_exchange_that_waited_for_the_cut_is_refused():
+    account = Account.objects.create()
+    subscribe(account)
+    issued_code(account)
+    outcomes = []
+
+    def run_exchange():
+        try:
+            outcomes.append(redeem(hash_token(CODE), DEVICE))
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=run_exchange)
+    with transaction.atomic():
+        Account.objects.select_for_update(no_key=True).get(pk=account.pk)
+        thread.start()
+        blocked = _wait_for_blocked(1, 3)
+        Account.objects.filter(pk=account.pk).update(
+            logins_valid_after=timezone.now() + timedelta(seconds=1)
+        )
+    thread.join(15)
+
+    assert blocked and outcomes == [Denied.INVALID], outcomes
+    assert not DeviceCredential.objects.exists()
 
 
 def test_the_command_refuses_to_run_without_its_settings(settings):
