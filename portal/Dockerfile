@@ -19,9 +19,7 @@ RUN groupadd --system --gid 10001 portal \
 COPY --from=build /venv /venv
 # O código fica de `root`: o processo só o lê.
 WORKDIR /app
-COPY apps apps
-COPY config config
-COPY manage.py gunicorn.conf.py ./
+COPY . .
 USER 10001:10001
 EXPOSE 8000
 # Em lista, o servidor é o processo 1 e recebe o sinal de parada.
