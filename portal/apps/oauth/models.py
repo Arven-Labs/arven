@@ -74,3 +74,13 @@ class DeviceCredential(models.Model):
                 name="credential_device_id_is_32_hex",
             ),
         ]
+
+
+class IssueNotice(models.Model):
+    """Um aviso de computador conectado ainda não enviado (ADR 0011, item 12a). Nasce na mesma
+    transação da credencial e é apagado no envio."""
+
+    email = models.CharField(max_length=254)
+    created_at = models.DateTimeField()
+    # A última tentativa: outra só depois de um intervalo.
+    attempted_at = models.DateTimeField(null=True, blank=True)

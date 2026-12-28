@@ -33,7 +33,7 @@ SECOND = timedelta(seconds=1)
 
 
 def account(ends_in=None, subscribed=True):
-    row = Account.objects.create()
+    row = Account.objects.create(email="pessoa@example.com")
     if subscribed:
         now = timezone.now()
         BackupSubscription.objects.create(
