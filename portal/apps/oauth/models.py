@@ -14,6 +14,9 @@ class AuthorizationCode(models.Model):
     redirect_uri = models.CharField(max_length=100)
     created_at = models.DateTimeField(default=timezone.now)
     used_at = models.DateTimeField(null=True, blank=True)
+    # Digitado no consentimento; a troca o copia para a credencial.
+    # O padrão no banco deixa o código de antes desta coluna seguir conectando aparelhos.
+    label = models.CharField(max_length=40, blank=True, default="", db_default="")
     # A credencial que este code emitiu: o reuso a revoga.
     credential = models.ForeignKey(
         "DeviceCredential", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
@@ -49,6 +52,8 @@ class DeviceCredential(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     last_used_at = models.DateTimeField(default=timezone.now)
     revoked_at = models.DateTimeField(null=True, blank=True)
+    # O nome que a pessoa deu ao aparelho. Não prova qual é (ADR 0011, item 12b).
+    label = models.CharField(max_length=40, blank=True, default="", db_default="")
 
     class Meta:
         constraints = [

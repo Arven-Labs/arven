@@ -80,6 +80,8 @@ def test_the_table_has_no_column_for_the_credential_itself():
         "created_at",
         "last_used_at",
         "revoked_at",
+        # O nome que a pessoa deu ao aparelho, em claro (ADR 0011, item 12b).
+        "label",
     }
 
 
