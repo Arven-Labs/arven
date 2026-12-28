@@ -73,7 +73,7 @@ As mesmas conferências da decisão 2 antes do Authlib, com `token` no lugar de 
 - **O `code`** tem 43 caracteres base64url, é guardado só por SHA-256 e vale 60 s a partir de `created_at`. Quem o gerar tem de usar esse formato (o padrão do Authlib tem 48).
 - **Errar o verifier ou a `redirect_uri` não consome o `code`** nem revoga nada.
 - **`no_entitlement`, `account_closed` e `device_limit` consomem o `code`:** a pessoa refaz o login. Só aparecem com o verifier certo.
-- **Reuso** (mesmo `code` com as duas provas certas, mesmo depois dos 60 s) revoga a credencial do primeiro uso.
+- **Reuso** (mesmo `code` com as duas provas certas, mesmo depois dos 60 s) revoga a credencial do primeiro uso. Desde a Sessão 49 isso vale enquanto a linha do `code` existe: o expurgo apaga as de mais de 24 h (ADR 0011, atualização da Sessão 49).
 - **Na retenção de 30 dias** a troca emite, com `backup:ro` e cota 0.
 - **`scope` no pedido de troca é ignorado.**
 - **PKCE só `S256`**, qualquer que seja o método gravado: não há coluna de método.
