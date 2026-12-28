@@ -64,7 +64,7 @@ def admin_trigger(event: dict) -> tuple[str, datetime] | None:
         return None
     # Usuário de um provedor externo tem outro formato de id: o portal não sabe quem é, e avisa.
     if not UUID.fullmatch(parts[1]):
-        raise Malformed
+        return None
     return parts[1], _moment(event)
 
 
