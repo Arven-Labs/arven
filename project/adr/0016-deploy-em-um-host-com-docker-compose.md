@@ -46,14 +46,14 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Provedor, proxy e hospedagem sem log que ligue IP a conta | 4 | conferência no provedor |
 | Serviço de e-mail (`verifyEmail` e o aviso dependem dele) | 4 | e-mail real recebido |
 | IP real e balde de taxa por cliente | 4 | dois clientes externos |
-| `purge_rate_windows` e `clearsessions` agendados, com alerta; NTP nos hosts | 4 | runbook |
+| `purge_rate_windows`, `purge_authorization_codes` e `clearsessions` agendados, com alerta; NTP nos hosts | 4 | runbook |
 | Cópia e restauração (abaixo) | 4 | runbook e ensaio de restauração |
 | E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | **sem dono; impede abrir** | código não existe |
 | Lista de credenciais e "revogar todas" (ADR 0011, 8) | feito na Sessão 47 (`/devices`) | testes |
 | Rótulo do aparelho na lista (ADR 0011, 12) | **sem dono; impede abrir** | código não existe |
 | Trocar ou recuperar a senha, recuperar a conta e desativá-la revogam as credenciais (ADR 0011, 8) | **sem dono; impede abrir** | o portal não recebe esses eventos |
 | Saída para manifest forjado (ADR 0011, 12) | anchor (P44 (k); o anchor#1422, de outra sessão, é só o backend, falta a tela); **impede usuário pagante** | do anchor |
-| Apagar codes vencidos | **sem dono; impede abrir** | não há comando |
+| Apagar codes vencidos | comando feito na Sessão 49 (`purge_authorization_codes`); falta agendar (fatia 4) | testes e runbook |
 | TLS entre portal e banco (`sslmode`) | **sem dono; impede abrir** | só o dono dispensa, com data |
 | Páginas de erro do Django sem os nossos cabeçalhos | **sem dono; impede abrir** | 400, 403, 404 e 500 com `no-store` e os nossos cabeçalhos |
 
