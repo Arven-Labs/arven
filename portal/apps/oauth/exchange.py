@@ -118,7 +118,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         if account_id is None:
             return Denied.INVALID
         # A trava é na conta: codes diferentes disputam o mesmo limite de aparelhos.
-        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        account = Account.objects.get(pk=account_id)
+        Account.objects.select_for_update(no_key=True).get(pk=account_id)
         # Só depois da trava: um code que venceu na espera (até 5 s) não passa.
         now = clock()
         consumed = codes.filter(used_at__isnull=True, created_at__gt=now - CODE_LIFETIME).update(
