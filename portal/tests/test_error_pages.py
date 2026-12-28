@@ -74,6 +74,8 @@ def test_a_form_refused_for_csrf_says_so_in_portuguese(path):
 
     assert response.status_code == 403
     assert REFUSED in response.content.decode()
+    # Recarregar reenviaria o mesmo formulário.
+    assert '<a href="/">Voltar ao início</a>' in response.content.decode()
     assert ours(response) == HEADERS
 
 
@@ -84,13 +86,28 @@ def test_the_authorize_form_keeps_its_own_refusal():
     assert "Este pedido de conexão não é válido" in response.content.decode()
     assert REFUSED not in response.content.decode()
     assert response["Referrer-Policy"] == "same-origin"
+    assert response["Content-Security-Policy"] == (
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    )
 
 
-def test_the_token_endpoint_keeps_its_cache_headers(client):
+def test_a_refusal_of_the_token_endpoint_gets_the_headers(client):
     response = client.post("/oauth/token", secure=True)
 
     assert response.status_code == 400
     assert response["Pragma"] == "no-cache"
+    assert ours(response) == HEADERS
+
+
+def test_a_successful_answer_gets_the_headers_too(client):
+    response = client.post(
+        "/oauth/revoke",
+        data="token=desconhecido&client_id=anchor-desktop",
+        content_type="application/x-www-form-urlencoded",
+        secure=True,
+    )
+
+    assert response.status_code == 200
     assert ours(response) == HEADERS
 
 

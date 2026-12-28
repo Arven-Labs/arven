@@ -1,5 +1,5 @@
-"""O que vale para as páginas HTML do portal (método, Host e HTTPS) e os cabeçalhos de toda
-resposta."""
+"""O que vale para as páginas HTML do portal (método, Host e HTTPS) e os cabeçalhos do que o
+Django responde. O que o `gunicorn` ou o proxy respondem sozinhos não passa por aqui."""
 
 import functools
 import logging
