@@ -8,3 +8,7 @@ from django.core.wsgi import get_wsgi_application
 os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings_login"
 
 application = get_wsgi_application()
+
+from apps.entitlements.keys import get_issuer  # noqa: E402
+
+get_issuer()
