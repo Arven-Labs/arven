@@ -60,6 +60,13 @@
       "optionalClientScopes": []
     },
     {
+      "clientId": "security-admin-console",
+      "enabled": false,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    },
+    {
       "clientId": "admin-cli",
       "enabled": false,
       "publicClient": true,

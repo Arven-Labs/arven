@@ -6,6 +6,8 @@
 #   ... conferir.sh coletar <pasta>   # só grava o que o `julgar.py` lê
 # A senha vai pelo ambiente, nunca como argumento. Não cria nem apaga administrador.
 set -euo pipefail
+# A coleta traz o segredo do cliente `portal`.
+umask 077
 
 here=$(cd "$(dirname "$0")" && pwd)
 : "${KC_ADMIN:?defina KC_ADMIN}" "${KC_ADMIN_PASSWORD:?defina KC_ADMIN_PASSWORD}"
@@ -13,6 +15,13 @@ dc() { docker compose -f "$here/../compose.yml" "$@"; }
 export KC_CLI_PASSWORD=$KC_ADMIN_PASSWORD
 config=/tmp/conferir.config
 kcadm() { dc exec -T -e KC_CLI_PASSWORD keycloak /opt/keycloak/bin/kcadm.sh "$@" --config "$config"; }
+folder=""
+# O arquivo do `kcadm` guarda o token do administrador: sai também quando uma leitura falha.
+cleanup() {
+    dc exec -T keycloak rm -f "$config" >/dev/null 2>&1 || true
+    [ -z "$folder" ] || rm -rf "$folder"
+}
+trap cleanup EXIT
 
 collect() {
     local folder=$1
@@ -34,9 +43,9 @@ collect() {
     get idps realms/arven/identity-provider/instances
     get actions realms/arven/authentication/required-actions
     get executions 'realms/arven/authentication/flows/arven%20first%20broker%20login/executions'
+    get registration realms/arven/authentication/flows/registration/executions
     get policies realms/arven/client-policies/policies
     get profiles realms/arven/client-policies/profiles
-    dc exec -T keycloak rm -f "$config"
 }
 
 if [ "${1:-}" = coletar ]; then
@@ -45,6 +54,5 @@ if [ "${1:-}" = coletar ]; then
 fi
 
 folder=$(mktemp -d)
-trap 'rm -rf "$folder"' EXIT
 collect "$folder"
 python3 -I "$here/julgar.py" "$folder"

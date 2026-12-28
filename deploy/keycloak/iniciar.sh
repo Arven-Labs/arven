@@ -14,11 +14,15 @@ if [ "${1:-}" = start ]; then
             exit 1
         }
         case $value in
-        *'"'* | *\\* | *'${'*)
-            echo "keycloak: $name tem aspas, barra invertida ou '\${', que o import não aceita" >&2
+        *'"'* | *\\* | *'${'* | *[[:cntrl:]]*)
+            echo "keycloak: $name tem aspas, barra invertida, '\${' ou caractere de controle, que o import não aceita" >&2
             exit 1
             ;;
         esac
+        [[ $value =~ [^[:space:]] ]] || {
+            echo "keycloak: $name só tem espaços" >&2
+            exit 1
+        }
     done
 fi
 

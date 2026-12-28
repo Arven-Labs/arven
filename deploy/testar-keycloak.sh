@@ -56,7 +56,9 @@ keycloak_tests() {
         /realms/arven/protocol/openid-connect/userinfo /realms/arven/../master/ \
         /realms/arven/protocol/openid-connect/registrations \
         '/realms/arven/%2e%2e/master/' '/resources/..;/admin/' /resources/../admin/ \
-        /realms/arven/login-actions/../account/; do
+        /realms/arven/login-actions/../account/ \
+        /admin/../resources/x //resources/x '/realms/master/%2e%2e/arven/login-actions/x' \
+        '/realms/arven/login-actions/..\..\account'; do
         kc "fechado: $path" 404 "$AUTH$path"
         grep -qx 'arven-proxy' "$WORK/body" || fail "fechado: $path não é o 404 do proxy"
     done
@@ -114,7 +116,7 @@ keycloak_tests() {
     # --- o token
     local secret
     secret=$(sed -n 's/^ARVEN_PORTAL_OIDC_CLIENT_SECRET=//p' "$SECRETS/portal-login.env")
-    token() {
+    ktoken() {
         local name=$1 want=$2 error=$3
         shift 3
         kc "$name" "$want" "$OIDC/token" "$@"
@@ -123,14 +125,43 @@ keycloak_tests() {
     }
     # `code` é o status que o `kc` grava: o nome aqui é outro.
     local grant=(-d grant_type=authorization_code -d code=falso -d "redirect_uri=$CALLBACK" -d "code_verifier=$VERIFIER")
-    token "code falso, segredo certo" 400 invalid_grant -u "portal:$secret" "${grant[@]}"
-    token "code falso, segredo errado" 401 'unauthorized_client|invalid_client' -u "portal:errado" "${grant[@]}"
-    token "portal: senha direta" '400|401' 'unauthorized_client|invalid_client' -u "portal:$secret" \
+    ktoken "code falso, segredo certo" 400 invalid_grant -u "portal:$secret" "${grant[@]}"
+    ktoken "code falso, segredo errado" 401 'unauthorized_client|invalid_client' -u "portal:errado" "${grant[@]}"
+    ktoken "portal: senha direta" '400|401' 'unauthorized_client|invalid_client' -u "portal:$secret" \
         -d grant_type=password -d username=a@exemplo.invalid -d password=b
-    token "portal: client_credentials" '400|401' 'unauthorized_client|invalid_client' -u "portal:$secret" \
+    ktoken "portal: client_credentials" '400|401' 'unauthorized_client|invalid_client' -u "portal:$secret" \
         -d grant_type=client_credentials
-    token "admin-cli: senha direta" '400|401' 'unauthorized_client|invalid_client|invalid_grant' \
+    # Sem `invalid_grant`: é o que um `admin-cli` ligado responderia a um usuário que não existe.
+    ktoken "admin-cli: senha direta" '400|401' 'unauthorized_client|invalid_client' \
         -d client_id=admin-cli -d grant_type=password -d username=a@exemplo.invalid -d password=b
+
+    # --- a subida recusa o que o import gravaria errado (o `kc.sh` não existe no host: 127)
+    iniciar() {
+        env -i PATH="$PATH" ARVEN_OIDC_CLIENT_SECRET=a ARVEN_SMTP_HOST=b ARVEN_SMTP_PORT=587 \
+            ARVEN_SMTP_FROM=c ARVEN_SMTP_USER=d ARVEN_SMTP_PASSWORD=e KC_DB_PASSWORD=f "$@" \
+            bash "$HERE/keycloak/iniciar.sh" start >"$WORK/iniciar" 2>&1
+        echo $?
+    }
+    [ "$(iniciar)" = 127 ] || fail "iniciar: controle, valores bons não chegaram ao kc.sh"
+    local variable bad
+    for variable in ARVEN_OIDC_CLIENT_SECRET ARVEN_SMTP_HOST ARVEN_SMTP_PORT ARVEN_SMTP_FROM \
+        ARVEN_SMTP_USER ARVEN_SMTP_PASSWORD KC_DB_PASSWORD; do
+        [ "$(iniciar "$variable=")" = 1 ] || fail "iniciar: aceitou $variable vazia"
+        grep -q "$variable" "$WORK/iniciar" || fail "iniciar: não nomeou $variable"
+    done
+    for bad in 'marca"x' 'marca\x' 'marca${x}' $'marca\nx' '   '; do
+        [ "$(iniciar "ARVEN_SMTP_PASSWORD=$bad")" = 1 ] || fail "iniciar: aceitou o valor '$bad'"
+        grep -q 'marca' "$WORK/iniciar" && fail "iniciar: imprimiu o valor recusado"
+    done
+
+    # --- limites do serviço
+    local setting
+    for setting in KC_PROXY_HEADERS=xforwarded KC_PROXY_TRUSTED_ADDRESSES=172.30.254.2 \
+        KC_DB_POOL_MAX_SIZE=20; do
+        inspect keycloak '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx "$setting" ||
+            fail "keycloak: sem $setting"
+    done
+    [ "$(inspect keycloak '{{.HostConfig.Memory}}')" = 2147483648 ] || fail "keycloak: sem o limite de 2 GiB"
 
     # --- banco: o isolamento é por papel, o servidor é o mesmo
     local got
@@ -194,6 +225,32 @@ keycloak_admin() {
     done
     [ "$after" = "$before" ] || fail "chaves: mudaram ao recriar ('$before' -> '$after')"
 
+    # O administrador definitivo, com os comandos do README; o temporário sai.
+    local temporary=$password temporary_id
+    kcadm() { dc exec -T -e KC_CLI_PASSWORD="$password" keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/teste.config; }
+    login() { kcadm config credentials --server http://localhost:8080 --realm master --user "$1" >/dev/null 2>&1; }
+    login "$admin" || fail "kcadm: o temporário não entrou"
+    password=adm-$(openssl rand -hex 24)
+    local definitive=$password
+    keep "senha do administrador definitivo" "$definitive"
+    password=$temporary
+    # Pela entrada padrão: a senha não entra na linha de comando.
+    printf '{"username":"definitivo","enabled":true,"credentials":[{"type":"password","value":"%s"}]}' \
+        "$definitive" | kcadm create users -r master -f - >/dev/null 2>&1 ||
+        fail "administrador: não criou o definitivo"
+    kcadm add-roles -r master --uusername definitivo --rolename admin >/dev/null 2>&1 ||
+        fail "administrador: não deu o papel"
+    password=$definitive
+    login definitivo || fail "administrador: o definitivo não entrou"
+    temporary_id=$(kcadm get users -r master -q "username=$admin" -q exact=true --fields id \
+        --format csv --noquotes 2>/dev/null | tr -d '\r')
+    kcadm delete "users/$temporary_id" -r master >/dev/null 2>&1 ||
+        fail "administrador: não apagou o temporário"
+    password=$temporary
+    login "$admin" && fail "administrador: o temporário ainda entra"
+    password=$definitive
+    admin=definitivo
+
     export KC_ADMIN=$admin KC_ADMIN_PASSWORD=$password
     "$HERE/keycloak/conferir.sh" >"$WORK/conferir" 2>&1 ||
         fail "conferir: o realm importado não passou: $(tr '\n' ' ' <"$WORK/conferir")"
@@ -203,13 +260,11 @@ keycloak_admin() {
     julgar_mutacoes
 
     # Ao vivo: uma mudança pelo kcadm aparece, e sem credencial não passa.
-    kcadm() { dc exec -T -e KC_CLI_PASSWORD="$password" keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/teste.config; }
-    kcadm config credentials --server http://localhost:8080 --realm master --user "$admin" >/dev/null 2>&1 ||
-        fail "kcadm: não entrou"
+    login "$admin" || fail "kcadm: não entrou"
     kcadm update realms/arven -s verifyEmail=false >/dev/null 2>&1 || fail "kcadm: não alterou o realm"
     "$HERE/keycloak/conferir.sh" >"$WORK/conferir" 2>&1 && fail "conferir: passou com verifyEmail desligado"
     grep -q 'deriva: verifyEmail' "$WORK/conferir" || fail "conferir: não nomeou verifyEmail"
-    kcadm update realms/arven -s verifyEmail=true >/dev/null 2>&1
+    kcadm update realms/arven -s verifyEmail=true >/dev/null 2>&1 || fail "kcadm: não restaurou o realm"
     KC_ADMIN_PASSWORD=errada "$HERE/keycloak/conferir.sh" >"$WORK/conferir" 2>&1 &&
         fail "conferir: passou com a senha errada"
     grep -q 'realm conferido' "$WORK/conferir" && fail "conferir: disse 'conferido' sem credencial"
@@ -219,17 +274,18 @@ keycloak_admin() {
 # Cada item do conferidor, alterado sozinho na coleta, tem de reprovar e dar o próprio nome.
 julgar_mutacoes() {
     python3 -I - "$HERE/keycloak/julgar.py" "$WORK/realm" <<'EOF' || fail "conferir: algum item passou alterado (acima)"
-import copy, json, pathlib, shutil, subprocess, sys, tempfile
+import copy, json, pathlib, runpy, shutil, subprocess, sys, tempfile
 
 judge, source = sys.argv[1], pathlib.Path(sys.argv[2])
+CALLBACK = "https://conta.arvenhub.com/login/callback"
 
 
 def client(docs, name):
     return next(c for c in docs["clients"] if c["clientId"] == name)
 
 
-def step(docs, provider):
-    return next(e for e in docs["executions"] if e.get("providerId") == provider)
+def step(docs, provider, flow="executions"):
+    return next(e for e in docs[flow] if e.get("providerId") == provider)
 
 
 def realm(key, value):
@@ -244,6 +300,27 @@ def portal(key, value):
     return lambda d: client(d, "portal").__setitem__(key, value)
 
 
+def smtp(key, value):
+    return lambda d: d["realm"]["smtpServer"].__setitem__(key, value)
+
+
+def attribute(key, value):
+    return lambda d: client(d, "portal")["attributes"].__setitem__(key, value)
+
+
+def other(name, key):
+    return lambda d: client(d, name).__setitem__(key, True)
+
+
+def password(change):
+    def apply(d):
+        parts = d["realm"]["passwordPolicy"].split(" and ")
+        d["realm"]["passwordPolicy"] = " and ".join(change(parts))
+
+    return apply
+
+
+# Um caso por condição. O nome antes de `/` é o item que o conferidor tem de dar.
 CASES = {
     "registrationAllowed": realm("registrationAllowed", False),
     "registrationEmailAsUsername": realm("registrationEmailAsUsername", False),
@@ -253,38 +330,80 @@ CASES = {
     "resetPasswordAllowed": realm("resetPasswordAllowed", False),
     "rememberMe": realm("rememberMe", True),
     "sslRequired": realm("sslRequired", "none"),
-    "passwordPolicy": realm("passwordPolicy", "length(8) and notUsername and notEmail"),
+    "enabled": realm("enabled", False),
+    "loginWithEmailAllowed": realm("loginWithEmailAllowed", False),
+    "waitIncrementSeconds": realm("waitIncrementSeconds", 0),
+    "maxFailureWaitSeconds": realm("maxFailureWaitSeconds", 1),
+    "maxDeltaTimeSeconds": realm("maxDeltaTimeSeconds", 1),
+    "browserFlow": realm("browserFlow", "outro"),
+    "registrationFlow": realm("registrationFlow", "outro"),
+    "resetCredentialsFlow": realm("resetCredentialsFlow", "outro"),
+    "accessTokenLifespan": realm("accessTokenLifespan", 31536000),
+    "passwordPolicy/tamanho": password(lambda p: ["length(8)" if x == "length(12)" else x for x in p]),
+    "passwordPolicy/sem-lista": password(lambda p: [x for x in p if not x.startswith("passwordBlacklist")]),
+    "passwordPolicy/a-mais": password(lambda p: p + ["digits(1)"]),
     "bruteForceProtected": realm("bruteForceProtected", False),
     "permanentLockout": realm("permanentLockout", True),
     "failureFactor": realm("failureFactor", 30),
+    "failureFactor/zero": realm("failureFactor", 0),
     "ssoSessionIdleTimeout": realm("ssoSessionIdleTimeout", 1800),
     "ssoSessionMaxLifespan": realm("ssoSessionMaxLifespan", 36000),
     "firstBrokerLoginFlow": realm("firstBrokerLoginFlow", "first broker login"),
-    "smtp": realm("smtpServer", {}),
-    "marcador": realm("smtpServer", {"host": "${ARVEN_SMTP_HOST}", "from": "a@exemplo.invalid"}),
+    "smtp.host": smtp("host", ""),
+    "smtp.from": smtp("from", ""),
+    "smtp.starttls": smtp("starttls", "false"),
+    "smtp.auth": smtp("auth", "false"),
+    "marcador/realm": smtp("host", "${ARVEN_SMTP_HOST}"),
+    "marcador/segredo": portal("secret", "${ARVEN_OIDC_CLIENT_SECRET}"),
     "adminEventsExpiration": realm("attributes", {}),
+    "frontendUrl": lambda d: d["realm"]["attributes"].__setitem__("frontendUrl", "https://outro.invalid"),
+    "cadastro/opcao": lambda d: step(d, "registration-password-action", "registration").__setitem__(
+        "authenticationConfig", "x"
+    ),
+    "cadastro/desligado": lambda d: step(d, "registration-password-action", "registration").__setitem__(
+        "requirement", "DISABLED"
+    ),
     "eventsEnabled": events("eventsEnabled", False),
     "eventsListeners": events("eventsListeners", ["jboss-logging"]),
-    "enabledEventTypes": events("enabledEventTypes", ["UPDATE_PASSWORD"]),
+    "enabledEventTypes/a-menos": events("enabledEventTypes", ["UPDATE_PASSWORD"]),
+    "enabledEventTypes/a-mais": lambda d: d["events"]["enabledEventTypes"].append("LOGIN_ERROR"),
     "eventsExpiration": events("eventsExpiration", 3600),
     "adminEventsEnabled": events("adminEventsEnabled", False),
     "adminEventsDetailsEnabled": events("adminEventsDetailsEnabled", True),
     "clientes": lambda d: d["clients"].append({"clientId": "intruso", "enabled": True}),
+    "portal.enabled": portal("enabled", False),
+    "portal.webOrigins": portal("webOrigins", ["*"]),
+    "portal.clientAuthenticatorType": portal("clientAuthenticatorType", "client-jwt"),
     "portal.publicClient": portal("publicClient", True),
     "portal.standardFlowEnabled": portal("standardFlowEnabled", False),
     "portal.implicitFlowEnabled": portal("implicitFlowEnabled", True),
     "portal.directAccessGrantsEnabled": portal("directAccessGrantsEnabled", True),
     "portal.serviceAccountsEnabled": portal("serviceAccountsEnabled", True),
     "portal.fullScopeAllowed": portal("fullScopeAllowed", True),
-    "portal.redirectUris": portal("redirectUris", ["https://conta.arvenhub.com/*"]),
-    "portal.attributes": portal("attributes", {}),
+    "portal.redirectUris/troca": portal("redirectUris", ["https://conta.arvenhub.com/*"]),
+    "portal.redirectUris/a-mais": portal("redirectUris", [CALLBACK, "https://outro.invalid/x"]),
+    "portal.pkce": attribute("pkce.code.challenge.method", "plain"),
+    "portal.rs256": attribute("id.token.signed.response.alg", "HS256"),
+    "portal.device": attribute("oauth2.device.authorization.grant.enabled", "true"),
+    "portal.ciba": attribute("oidc.ciba.grant.enabled", "true"),
+    "portal.token-exchange": attribute("standard.token.exchange.enabled", "true"),
+    "portal.protocolMappers": portal("protocolMappers", [{"name": "intruso"}]),
+    "portal.fluxos-proprios": portal("authenticationFlowBindingOverrides", {"browser": "x"}),
+    "outros-clientes.directAccessGrantsEnabled": other("account-console", "directAccessGrantsEnabled"),
+    "outros-clientes.implicitFlowEnabled": other("broker", "implicitFlowEnabled"),
+    "outros-clientes.serviceAccountsEnabled": other("account", "serviceAccountsEnabled"),
     "portal.defaultClientScopes": portal("defaultClientScopes", ["email"]),
     "portal.optionalClientScopes": portal("optionalClientScopes", ["offline_access"]),
-    "admin-cli.enabled": lambda d: client(d, "admin-cli").__setitem__("enabled", True),
+    "admin-cli.enabled": other("admin-cli", "enabled"),
+    "security-admin-console.enabled": other("security-admin-console", "enabled"),
     "provedores": lambda d: d["idps"].append({"alias": "intruso"}),
-    "acoes": lambda d: next(a for a in d["actions"] if a["alias"] == "CONFIGURE_TOTP").__setitem__("enabled", True),
-    "fluxo": lambda d: step(d, "idp-email-verification").__setitem__("requirement", "ALTERNATIVE"),
-    "politica-pkce": lambda d: d["policies"]["policies"][0].__setitem__("enabled", False),
+    "acoes/a-mais": lambda d: next(a for a in d["actions"] if a["alias"] == "CONFIGURE_TOTP").__setitem__("enabled", True),
+    "acoes/a-menos": lambda d: next(a for a in d["actions"] if a["alias"] == "VERIFY_EMAIL").__setitem__("enabled", False),
+    "fluxo/exigencia": lambda d: step(d, "idp-email-verification").__setitem__("requirement", "ALTERNATIVE"),
+    "fluxo/passo-a-menos": lambda d: d["executions"].pop(),
+    "politica-pkce/desligada": lambda d: d["policies"]["policies"][0].__setitem__("enabled", False),
+    "politica-pkce/condicao": lambda d: d["policies"]["policies"][0].__setitem__("conditions", []),
+    "politica-pkce/executor": lambda d: d["profiles"]["profiles"][0].__setitem__("executors", []),
 }
 
 
@@ -298,7 +417,11 @@ def run(docs):
 docs = {p.stem: json.loads(p.read_text()) for p in source.glob("*.json")}
 failed = []
 if run(docs).returncode != 0:
-    failed.append("controle: a coleta sem alteração reprovou")
+    failed.append(f"controle: a coleta sem alteração reprovou: {run(docs).stdout.strip()[:300]}")
+items = {name for name, _ in runpy.run_path(judge)["checks"](docs)}
+covered = {label.split("/")[0] for label in CASES}
+if items != covered:
+    failed.append(f"itens sem caso: {sorted(items - covered)}; casos sem item: {sorted(covered - items)}")
 for label, change in CASES.items():
     changed = copy.deepcopy(docs)
     try:
@@ -307,7 +430,7 @@ for label, change in CASES.items():
         failed.append(f"{label}: não deu para alterar")
         continue
     result = run(changed)
-    if result.returncode != 1 or f"deriva: {label}" not in result.stdout:
+    if result.returncode != 1 or f"deriva: {label.split('/')[0]}" not in result.stdout.splitlines():
         failed.append(f"{label}: saiu {result.returncode}: {result.stdout.strip()[:200]}")
     elif "${" in result.stdout + result.stderr:
         failed.append(f"{label}: imprimiu o valor")

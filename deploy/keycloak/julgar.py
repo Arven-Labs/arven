@@ -64,6 +64,14 @@ def checks(docs):
         ("sslRequired", "external"),
         ("bruteForceProtected", True),
         ("permanentLockout", False),
+        ("enabled", True),
+        ("loginWithEmailAllowed", True),
+        ("waitIncrementSeconds", 60),
+        ("maxFailureWaitSeconds", 900),
+        ("maxDeltaTimeSeconds", 43200),
+        ("browserFlow", "browser"),
+        ("registrationFlow", "registration"),
+        ("resetCredentialsFlow", "reset credentials"),
         ("firstBrokerLoginFlow", FLOW),
     ):
         yield name, realm.get(name) == want
@@ -71,15 +79,33 @@ def checks(docs):
         ("failureFactor", 10),
         ("ssoSessionIdleTimeout", 900),
         ("ssoSessionMaxLifespan", 3600),
+        ("accessTokenLifespan", 300),
     ):
         yield name, 0 < realm.get(name, 0) <= ceiling
     yield "passwordPolicy", set((realm.get("passwordPolicy") or "").split(" and ")) == POLICY
     smtp = realm.get("smtpServer") or {}
-    yield "smtp", bool(smtp.get("host")) and bool(smtp.get("from"))
+    yield "smtp.host", bool(smtp.get("host"))
+    yield "smtp.from", bool(smtp.get("from"))
+    yield "smtp.starttls", smtp.get("starttls") == "true"
+    yield "smtp.auth", smtp.get("auth") == "true"
     yield "marcador", not any(marked(doc) for doc in docs.values())
+    attributes = realm.get("attributes") or {}
+    yield "adminEventsExpiration", attributes.get("adminEventsExpiration") == "604800"
+    # Um `frontendUrl` no realm troca o emissor.
+    yield "frontendUrl", not attributes.get("frontendUrl")
+    # Sem `ALWAYS_SET_PASSWORD_ON_REGISTER_FORM` (ADR 0011): a opção fica na configuração deste
+    # passo, que não tem nenhuma. Com ela, o cadastro volta a gravar a senha antes de o e-mail ser
+    # confirmado.
+    password_step = [
+        step
+        for step in docs["registration"]
+        if step.get("providerId") == "registration-password-action"
+    ]
     yield (
-        "adminEventsExpiration",
-        (realm.get("attributes") or {}).get("adminEventsExpiration") == "604800",
+        "cadastro",
+        len(password_step) == 1
+        and password_step[0].get("requirement") == "REQUIRED"
+        and not password_step[0].get("authenticationConfig"),
     )
 
     for name, want in (
@@ -96,6 +122,9 @@ def checks(docs):
     yield "clientes", set(clients) == CLIENTS
     portal = clients.get("portal", {})
     for name, want in (
+        ("enabled", True),
+        ("webOrigins", []),
+        ("clientAuthenticatorType", "client-secret"),
         ("publicClient", False),
         ("standardFlowEnabled", True),
         ("implicitFlowEnabled", False),
@@ -111,14 +140,24 @@ def checks(docs):
         sorted(portal.get("defaultClientScopes") or []) == ["basic", "email"],
     )
     attributes = portal.get("attributes") or {}
-    yield (
-        "portal.attributes",
-        attributes.get("pkce.code.challenge.method") == "S256"
-        and attributes.get("id.token.signed.response.alg") == "RS256"
-        and attributes.get("oauth2.device.authorization.grant.enabled", "false") == "false"
-        and attributes.get("oidc.ciba.grant.enabled", "false") == "false",
-    )
-    yield "admin-cli.enabled", clients.get("admin-cli", {}).get("enabled") is False
+    yield "portal.pkce", attributes.get("pkce.code.challenge.method") == "S256"
+    yield "portal.rs256", attributes.get("id.token.signed.response.alg") == "RS256"
+    for name, key in (
+        ("portal.device", "oauth2.device.authorization.grant.enabled"),
+        ("portal.ciba", "oidc.ciba.grant.enabled"),
+        ("portal.token-exchange", "standard.token.exchange.enabled"),
+    ):
+        yield name, attributes.get(key, "false") == "false"
+    # Um mapeador próprio poderia, por exemplo, dar `email_verified` a quem não confirmou o e-mail.
+    yield "portal.protocolMappers", not portal.get("protocolMappers")
+    yield "portal.fluxos-proprios", not portal.get("authenticationFlowBindingOverrides")
+    for name in ("directAccessGrantsEnabled", "implicitFlowEnabled", "serviceAccountsEnabled"):
+        yield (
+            f"outros-clientes.{name}",
+            not any(c.get(name) for c in docs["clients"] if c["clientId"] != "portal"),
+        )
+    for name in ("admin-cli", "security-admin-console"):
+        yield f"{name}.enabled", clients.get(name, {}).get("enabled") is False
 
     yield "provedores", docs["idps"] == []
     yield "acoes", {a["alias"] for a in docs["actions"] if a.get("enabled")} == ACTIONS
@@ -145,7 +184,17 @@ def checks(docs):
 
 
 def main(folder):
-    names = ("realm", "clients", "events", "idps", "actions", "executions", "policies", "profiles")
+    names = (
+        "realm",
+        "clients",
+        "events",
+        "idps",
+        "actions",
+        "executions",
+        "registration",
+        "policies",
+        "profiles",
+    )
     try:
         docs = {
             name: json.loads(pathlib.Path(folder, name + ".json").read_text()) for name in names

@@ -39,9 +39,11 @@ E então `docker compose up -d`.
 
 ## Keycloak
 
-**Antes da primeira subida**, preencha o SMTP em `keycloak.env` (host, porta, remetente, usuário e senha; o envio exige autenticação e STARTTLS). Valor com aspas, barra invertida ou `${` é recusado, e variável vazia impede a subida. O realm é importado **uma vez**: depois, mudar `keycloak.env` ou `keycloak/arven-realm.json` não muda nada, e **um segredo "trocado" só no arquivo continua valendo no Keycloak**. Para trocar o segredo do cliente `portal` ou o SMTP, mude no Keycloak (`kcadm`) e no `.env` juntos.
+**Antes da primeira subida**, preencha o SMTP em `keycloak.env` (host, porta, remetente, usuário e senha; o envio exige autenticação e STARTTLS). **Valor com `$` vai entre aspas simples** (`ARVEN_SMTP_PASSWORD='ab$cd'`): sem elas o Compose troca o `$` e a senha errada fica gravada no realm. O valor em si não pode ter aspas duplas, barra invertida, `${` nem só espaços, e variável vazia impede a subida: o Keycloak reinicia em laço e o `up -d` termina bem, então confira com `docker compose logs keycloak`. O `umask 077` no clone também o impede de ler `keycloak/iniciar.sh` e `keycloak/arven-realm.json`.
 
-Não há console web: `/admin/` não existe na imagem e o proxy não o publica. Primeiro administrador, uma vez:
+O realm é importado **uma vez**: depois, mudar `keycloak.env` ou `keycloak/arven-realm.json` não muda nada, e **um segredo "trocado" só no arquivo continua valendo no Keycloak**. Para trocar o SMTP, mude no Keycloak (`kcadm`) e em `keycloak.env`. Para o segredo do cliente `portal`, mude no Keycloak, em `keycloak.env` **e em `portal-login.env`** (senão todo login falha), e rode `docker compose up -d`.
+
+Não há console web (o proxy também não publica a API de administração). Primeiro administrador, uma vez:
 
 ```bash
 docker compose stop keycloak
@@ -49,17 +51,35 @@ read -rs KC_NOVA_SENHA && export KC_NOVA_SENHA
 KC_NOVO=temporario docker compose run --rm -e KC_NOVO -e KC_NOVA_SENHA keycloak \
   bootstrap-admin user --optimized --no-prompt --username:env KC_NOVO --password:env KC_NOVA_SENHA
 docker compose up -d keycloak
+unset KC_NOVA_SENHA
 ```
 
-Essa conta é marcada como temporária e **não expira sozinha**: com ela, crie o administrador definitivo no realm `master` (`docker compose exec keycloak /opt/keycloak/bin/kcadm.sh`, com `--config /tmp/kcadm.config`, porque a raiz é só leitura) e apague a temporária.
+Essa conta é marcada como temporária e **não expira sozinha**: com o Keycloak saudável, crie o administrador definitivo e apague a temporária. A senha vai pela entrada padrão, não pela linha de comando; gere-a (`openssl rand -hex 24`), porque o realm `master` não tem a política de senha do `arven`. A raiz do contêiner é só leitura, daí o `--config`.
+
+```bash
+kcadm() { docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
+docker compose exec keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080 --realm master --user temporario --config /tmp/kcadm.config   # pede a senha
+read -rs SENHA    # a do definitivo, sem aspas nem barra invertida
+printf '{"username":"<nome>","enabled":true,"credentials":[{"type":"password","value":"%s"}]}' "$SENHA" |
+  kcadm create users -r master -f -
+unset SENHA
+kcadm add-roles -r master --uusername <nome> --rolename admin
+# entre de novo como <nome> (o `config credentials` acima) e então:
+kcadm get users -r master -q username=temporario -q exact=true --fields id
+kcadm delete users/<id> -r master
+docker compose exec -T keycloak rm /tmp/kcadm.config
+```
 
 Conferir o realm que está no banco (depois de subir e depois de qualquer mudança nele):
 
 ```bash
-KC_ADMIN=<usuário> KC_ADMIN_PASSWORD=<senha> keycloak/conferir.sh
+read -r KC_ADMIN && read -rs KC_ADMIN_PASSWORD && export KC_ADMIN KC_ADMIN_PASSWORD
+keycloak/conferir.sh
+unset KC_ADMIN KC_ADMIN_PASSWORD
 ```
 
-Ele confere uma lista fixa de itens de segurança, não o arquivo inteiro. Precisa de `python3` no host.
+Ele confere uma lista fixa de itens de segurança, não o arquivo inteiro: não olha o realm `master` (um administrador temporário esquecido não é acusado), a federação de usuários, os papéis padrão nem os mapeadores dos escopos. Precisa de `python3` no host.
 
 Trocar a versão do Keycloak migra o esquema do banco dele na subida: voltar de versão exige restaurar uma cópia do banco.
 
