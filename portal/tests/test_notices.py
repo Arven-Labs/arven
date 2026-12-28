@@ -56,7 +56,6 @@ GIVE_UP = timedelta(hours=24)
 LOCMEM = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 
 
-
 def rcpt(code):
     return SMTPRecipientsRefused({EMAIL: (code, b"no")})
 
