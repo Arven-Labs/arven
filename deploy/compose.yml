@@ -88,7 +88,9 @@ services:
 
   portal-login:
     <<: [*common, *hardened, *portal]
-    env_file: ${ARVEN_SECRETS:?}/portal-login.env
+    env_file:
+      - "${ARVEN_SECRETS:?}/db.env"
+      - "${ARVEN_SECRETS:?}/portal-login.env"
     environment: *portal-env
     networks: [web, db-login]
     depends_on:
