@@ -125,7 +125,7 @@ A lista de credenciais e o "revogar todas" dos itens 6 e 8 existem em `portal/` 
 - O corte é gravado antes da sessão atual: uma falha no meio desloga também quem clicou.
 - Um "Sair" que caia exatamente entre gravar a sessão e trocar a chave ainda é desfeito: a sessão de quem clicou volta com a chave nova (poucos comandos SQL; lido, não medido).
 - O número no formulário é o sequencial do banco.
-- Formulário com CSRF vencido e falha do banco dão as páginas em inglês do Django.
+- Falha do banco dá a página em inglês do Django. Desde a Sessão 51, o formulário com CSRF vencido fora do `authorize` mostra uma página em português com link para o início.
 - Quem entra a partir de `/devices` cai na página inicial.
 
 ## Atualização em 2026-12-27 (Sessão 49: expurgo dos codes)

@@ -2,6 +2,37 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 53 (registro: TLS entre portal e banco dispensado)
+
+- **Decisão do dono:** dispensado o TLS entre o portal e o PostgreSQL, só enquanto o banco for um contêiner no mesmo host, nas redes `internal` do `deploy/compose.yml`. Se o banco sair da máquina ou dessas redes, o bloqueio volta. Atualizados o [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md) e o P-13.
+- **Só registro:** nenhum código, configuração ou deploy mudou.
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** revogar as credenciais ao trocar ou recuperar a senha e ao desativar a conta (não li o caminho). O e-mail de aviso está no arven#432, de outra sessão.
+- **Produto da vez (anchor):** um impedimento a menos para o portal abrir; nada foi publicado.
+
+### 2026-12-28 — Sessão 52 (deploy, fatia 2b: Compose com proxy, portal e banco)
+
+- **Feito (arven#426):** pasta `deploy/` com o Compose (`nginx`, os dois processos do portal, `migrate`, PostgreSQL), o gerador de segredos e o teste do conjunto, e o workflow `Deploy`. Sem mudança no Python do portal. **Nada foi publicado.**
+- **Decisões do dono:** um papel de banco que migra e outro que só usa dados; limite no proxy em `/`, `/login/callback` e `/oauth/revoke`, por IP, 60/min com rajada de 30.
+- **Fora do plano:** a imagem é `nginx/nginx-unprivileged` (o plano dizia `nginxinc/`, o endereço antigo); `resolver_timeout 5s` (sem ele o proxy esperava 30 s depois de um erro de DNS, achado pelo CI no run 52217169134); `//oauth/token` responde 404 do Django, e não o JSON; o teste sobe num projeto próprio, `arven-teste`, para o `down -v` não apagar o volume real; a chave se chama `chave.pem`.
+- **Rodada vermelha, sobre um esqueleto ingênuo:** 64 falhas (run 52216557007), depois de corrigir dois defeitos do teste vistos na primeira (run 52215727843). **O teste mudou depois dela:** a versão final não teve rodada vermelha medida; a prova das asserções novas são as mutações.
+- **Revisões:** `arquiteto`, `security-auditor` e `adversarial-reviewer` leram o plano e o diff. No plano, o auditor achou 1 alto (o log do PostgreSQL gravaria a chave de sessão), aplicado; no diff, nada crítico ou alto. Corrigidos antes das mutações: a chave sem extensão passava pelo `.gitignore` e pelo `guard`; o teste deixava passar troca de taxa, segredo no serviço errado e o padrão da porta; a sonda do banco passava com o `papeis.sh` pela metade.
+- **CI no `fdc3480`:** `guard`, `deploy` (run 52219542193), `portal` e `portal-image` verdes.
+- **Mutações:** 34 sobre o `fdc3480`, PRs #436, #438, #440, #442, #444, #446 a #452 e #454 a #475 (fechados). Todas caíram no `Deploy`, pelas falhas previstas; a do método no lugar de `$request` e a do `error_log` derrubaram também outras checagens de log. Nenhuma sobreviveu.
+- **Não aplicado, do auditor:** o teste procura nos logs o endereço do gateway e o dos dois clientes, não qualquer IPv4, e não os relê depois da recriação e da parada.
+- **Sobrevivem, sem asserção:** `init`, `stop_grace_period`, `GRANT ... ON SEQUENCES` (provável equivalente, não medido), a sonda do banco com `pg_isready` e um `papeis.sh` que falhe no meio.
+- **Não verificado:** o login completo (falta o Keycloak); o IP real atrás do Docker; certificado público; host real; atualização com dados; carga; o Dependabot no ecossistema `docker-compose`.
+- **Próximo (fonte: P-15):** a fatia 2c, Keycloak.
+- **Produto da vez (anchor):** pré-requisito do deploy; nada foi publicado.
+
+### 2026-12-28 — Sessão 51 (portal: cabeçalhos de segurança nas páginas de erro)
+
+- **Feito (arven#431):** um middleware, o primeiro da lista, põe nas respostas que não passam por `page` (400, 403, 404, 500, token e revogação) os cabeçalhos das nossas páginas, sem trocar o que a resposta já escolheu. A recusa de formulário fora do `authorize` virou uma página em português com "Voltar ao início". Fecha um item "impede abrir" do [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md).
+- **Decisões do dono:** só a recusa muda de texto (400, 404 e 500 seguem as do Django, em inglês); o link para o início, depois de o revisor achar que recarregar a recusa reenviava o mesmo formulário.
+- **Rodada vermelha:** 7 falharam e 630 passaram, sobre os testes da 1ª versão. O link, o 200 da revogação e a CSP do `authorize` entraram depois, com o código pronto; quem os prova são as mutações.
+- **Mutações (#433 a #435, #437, #439, #441, #443, #445 e #453, fechados):** 9 de 9 caíram nos testes previstos: sem o middleware; em 2º na lista; sobrescrevendo; só de 400 para cima; sem o `nosniff`; recusa do Django; recusa com 200; sem o link; `authorize` sem a política dele.
+- **Revisão:** `security-auditor` e `adversarial-reviewer` sem achado crítico, alto ou médio de segurança, e releram o delta.
+- **Não verificado:** as páginas num navegador; os cabeçalhos na imagem atrás do `gunicorn`; um `Content-Type` que o Django não lê vira um 500 do `gunicorn`, sem os cabeçalhos (lido na fonte, não reproduzido).
+
 ### 2026-12-28 — Sessão 50 (portal: nome do aparelho na conexão e na lista)
 
 - **Feito (arven#409):** nome opcional digitado na tela de consentimento, guardado no `code`, copiado para a credencial e mostrado em `/devices`. Migração `oauth/0005` (duas colunas, com padrão no banco); sem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 50.

@@ -21,6 +21,18 @@ updates:
       interval: "weekly"
     labels: ["dependencies"]
 
+  # Imagens do conjunto do deploy, fixadas por digest.
+  - package-ecosystem: "docker-compose"
+    directory: "/deploy"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+    # Um volume de uma versão maior do PostgreSQL não abre na outra, e o CI, que sobe com o volume
+    # vazio, passaria.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+
   # Dependências do site estático (Next, React); uma PR por semana, agrupadas.
   - package-ecosystem: "npm"
     directory: "/site"

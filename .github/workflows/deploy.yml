@@ -1,0 +1,29 @@
+name: Deploy
+
+# Sobe o conjunto de `deploy/` no CI e o testa (ADR 0016, fatia 2b). Não publica nada e não usa
+# segredo: os do teste são gerados na hora. Sem filtro de caminho, para o job poder virar check
+# obrigatório.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Constrói a imagem do portal
+        run: docker build --tag arven-portal:ci portal
+
+      - name: Testa o conjunto
+        run: bash deploy/testar.sh arven-portal:ci
