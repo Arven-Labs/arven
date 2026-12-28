@@ -188,7 +188,13 @@ def test_a_form_without_the_csrf_token_is_refused(provider, path):  # noqa: F811
     client = Client(enforce_csrf_checks=True)
     row = device(signed(client, provider), 1)
 
-    response = send(client, path, {"credential": str(row.pk)})
+    # Com o `Origin` certo, quem recusa é a falta do token.
+    response = client.post(
+        path,
+        {"credential": str(row.pk)},
+        secure=True,
+        headers={"origin": "https://testserver"},
+    )
 
     assert response.status_code == 403
     assert revoked() == set()
