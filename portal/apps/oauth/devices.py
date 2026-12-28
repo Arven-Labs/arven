@@ -65,7 +65,7 @@ def revoke_older_logins(account_id: uuid.UUID, cutoff: datetime, now: datetime) 
     with transaction.atomic():
         # A mesma trava do consentimento e da troca, como em `disconnect_all`.
         account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
-        if account.logins_valid_after and account.logins_valid_after >= cutoff:
+        if account.logins_valid_after and account.logins_valid_after == cutoff:
             return 0
         Account.objects.filter(pk=account_id).update(logins_valid_after=cutoff)
         # Linha de antes da coluna não diz quando o login foi feito: vale a criação dela.
