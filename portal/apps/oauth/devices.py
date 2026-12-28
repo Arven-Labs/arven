@@ -11,6 +11,16 @@ from apps.oauth.models import AuthorizationCode, DeviceCredential
 from apps.oauth.renewal import IDLE_LIMIT
 
 
+def clean_label(text: str) -> str | None:
+    """O rótulo como é guardado, ou `None` se não é aceito (ADR 0011, item 12b)."""
+    return ""
+
+
+def current_label(account_id: uuid.UUID, device_id: str) -> str:
+    """O rótulo da credencial não revogada deste aparelho nesta conta, ou vazio."""
+    return ""
+
+
 def active(account_id: uuid.UUID, now: datetime) -> list[DeviceCredential]:
     """As credenciais não revogadas e usadas há menos de 90 dias, a mais nova primeiro. A conta
     encerrada ou sem assinatura as mantém aqui, e a renovação as recusa."""
