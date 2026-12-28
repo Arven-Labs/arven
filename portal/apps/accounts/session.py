@@ -104,8 +104,6 @@ def current_account(request) -> Account | None:
     account = Account.objects.filter(id=account_id).first()
     if account is None or account.sessions_dropped(signed_at):
         return None
-    if account.login_dropped(authenticated_at(request)):
-        return None
     return account
 
 
