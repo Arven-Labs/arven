@@ -117,11 +117,12 @@ def follow(
 ) -> list[str]:
     """Chama `apply(sub, corte)` para cada evento de gatilho, do mais novo para o mais velho, à
     medida que as páginas chegam. Devolve o que deu errado, em motivos fixos."""
-    started = monotonic()
     try:
         token = _token(issuer, client_id, secret)
     except (Unreadable, FetchError, oidc.LoginRefused) as error:
         return [f"token: {error}"]
+    # Depois do token: um token lento não pode gastar a vez da lista de admin.
+    started = monotonic()
     headers = {"Authorization": f"Bearer {token}"}
     problems = []
 
