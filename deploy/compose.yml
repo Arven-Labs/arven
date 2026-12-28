@@ -1,0 +1,184 @@
+# O conjunto que roda num host: proxy, os dois processos do portal e o banco (ADR 0016).
+# Variáveis: ARVEN_PORTAL_IMAGE (a imagem do portal), ARVEN_SECRETS (a pasta que o preparar.sh
+# gerou) e ARVEN_HTTPS_ADDRESS (onde publicar a 443). Ver README.md.
+# O nome do projeto é o do volume do banco: mudá-lo cria um banco vazio.
+name: arven
+
+# Configuração que não é segredo. O segredo de cada serviço vem do arquivo dele.
+x-portal-env: &portal-env
+  ARVEN_PORTAL_DB_NAME: portal
+  ARVEN_PORTAL_DB_USER: portal_app
+  ARVEN_PORTAL_DB_HOST: db
+  ARVEN_PORTAL_DB_PORT: "5432"
+  ARVEN_PORTAL_ALLOWED_HOSTS: conta.arvenhub.com
+  ARVEN_PORTAL_ORIGIN: https://conta.arvenhub.com
+  ARVEN_PORTAL_OIDC_ISSUER: https://auth.arvenhub.com/realms/arven
+  ARVEN_PORTAL_OIDC_CLIENT_ID: portal
+  ARVEN_PORTAL_BEHIND_TLS_PROXY: "1"
+
+x-common: &common
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+x-hardened: &hardened
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+
+x-portal: &portal
+  image: ${ARVEN_PORTAL_IMAGE:?}
+  restart: unless-stopped
+  # Mais que o `graceful_timeout` do `gunicorn` (30 s).
+  stop_grace_period: 35s
+
+services:
+  db:
+    <<: *common
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    restart: unless-stopped
+    # Sem isto, uma consulta que estoure o prazo grava o comando, com a chave de sessão, no log.
+    command:
+      - postgres
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+    env_file: ${ARVEN_SECRETS:?}/db.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/papeis.sh:/docker-entrypoint-initdb.d/10-papeis.sh:ro
+    networks: [db-login, db-token]
+    healthcheck:
+      # Também confere o papeis.sh, cuja última linha libera esta conexão: se ele falhar no meio, o
+      # reinício o pula.
+      test: ["CMD", "psql", "-h", "127.0.0.1", "-U", "portal_app", "-d", "portal", "-tAc", "SELECT 1"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
+
+  migrate:
+    <<: [*common, *hardened]
+    image: ${ARVEN_PORTAL_IMAGE:?}
+    restart: "no"
+    init: true
+    env_file: ${ARVEN_SECRETS:?}/migrate.env
+    environment:
+      <<: *portal-env
+      ARVEN_PORTAL_DB_USER: portal_owner
+    # Depois de migrar, a aplicação perde a escrita no histórico: quem a tivesse faria a próxima
+    # migração pular passos.
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py migrate --noinput && python manage.py shell -c
+        "from django.db import connection;
+        connection.cursor().execute('REVOKE INSERT, UPDATE, DELETE ON django_migrations FROM portal_app')"
+    networks: [db-login]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  portal-login:
+    <<: [*common, *hardened, *portal]
+    env_file: ${ARVEN_SECRETS:?}/portal-login.env
+    environment: *portal-env
+    networks: [web, db-login]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Sem seguir o redirecionamento, que abriria um login.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client, sys
+          c = http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)
+          c.request("GET", "/", headers={"Host": "conta.arvenhub.com", "X-Forwarded-Proto": "https"})
+          sys.exit(0 if c.getresponse().status == 302 else 1)
+      interval: 30s
+      start_period: 30s
+      start_interval: 2s
+
+  portal-token:
+    <<: [*common, *hardened, *portal]
+    command: ["gunicorn", "--config", "gunicorn.conf.py", "config.wsgi_token"]
+    env_file: ${ARVEN_SECRETS:?}/portal-token.env
+    environment:
+      <<: *portal-env
+      ARVEN_PORTAL_SIGNING_KEY_FILE: /run/secrets/chave
+      ARVEN_PORTAL_ISS: https://conta.arvenhub.com
+    volumes:
+      - type: bind
+        source: ${ARVEN_SECRETS:?}/chave.pem
+        target: /run/secrets/chave
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [token, db-token]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Um pedido de verdade: a porta abre antes de os processos de trabalho existirem.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client, sys
+          c = http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)
+          c.request("GET", "/oauth/token")
+          sys.exit(0 if c.getresponse().status == 405 else 1)
+      # Cada sonda deixa um aviso de 405 no log.
+      interval: 5m
+      start_period: 30s
+      start_interval: 2s
+
+  proxy:
+    <<: [*common, *hardened]
+    image: nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:724b24441f3c0fd23b91bfcdb046038729a8662826745c1ef6e450fea87573c9
+    restart: unless-stopped
+    # O `nginx` escuta na 443 sem privilégio: os outros contêineres o alcançam sem porta na URL.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    ports:
+      - "${ARVEN_HTTPS_ADDRESS:-127.0.0.1}:443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - type: bind
+        source: ${ARVEN_SECRETS:?}/tls/fullchain.pem
+        target: /etc/nginx/tls/fullchain.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ARVEN_SECRETS:?}/tls/key.pem
+        target: /etc/nginx/tls/key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [web, token]
+    depends_on: [portal-login, portal-token]
+
+# Duas redes de banco: com uma só, o processo do login alcançaria o do token.
+networks:
+  web: {}
+  token:
+    internal: true
+  db-login:
+    internal: true
+  db-token:
+    internal: true
+
+volumes:
+  pgdata: {}

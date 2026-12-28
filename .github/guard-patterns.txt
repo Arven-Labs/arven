@@ -1,0 +1,3 @@
+# Os arquivos que o deploy/preparar.sh gera (`portal-login.env` não casa com os padrões comuns).
+\.env$
+^deploy/secrets/
