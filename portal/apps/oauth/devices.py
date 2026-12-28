@@ -15,12 +15,14 @@ LABEL_LIMIT = DeviceCredential._meta.get_field("label").max_length
 
 
 def clean_label(text: str) -> str | None:
-    """O rótulo como é guardado, ou `None` se não é aceito (ADR 0011, item 12b)."""
+    """O rótulo como é guardado, ou `None` se não é aceito (ADR 0011, item 12b). Espaço ou quebra
+    de linha na ponta é aparado; no meio, a quebra e o controle são recusados."""
     label = unicodedata.normalize("NFC", text).strip()
     if len(label) > LABEL_LIMIT:
         return None
-    # `C*`: controle, formato (bidi e invisíveis), uso privado e não atribuído. `Zl` e `Zp`:
-    # quebra de linha e de parágrafo.
+    # `C*`: controle, formato (bidi e parte dos invisíveis), substituto, uso privado e não
+    # atribuído. `Zl` e `Zp`: quebra de linha e de parágrafo. Outros invisíveis (U+3164, U+2800)
+    # passam, e o emoji composto com U+200D é recusado.
     for character in label:
         category = unicodedata.category(character)
         if category.startswith("C") or category in ("Zl", "Zp"):

@@ -133,10 +133,12 @@ def _answer(request, asked, account):
         or _one(request.POST, "account") != str(account.id)
     ):
         return HttpResponseRedirect(asked.path())
-    typed = request.POST.getlist("label")
-    label = devices.clean_label(typed[0] if typed else "") if len(typed) <= 1 else None
+    typed = request.POST.getlist("label") or [""]
+    label = devices.clean_label(typed[0]) if len(typed) == 1 else None
     if label is None:
-        return _screen(request, asked, account, refused=typed[0])
+        # Um pedido montado à mão traz meio par substituto, que não vira UTF-8 na resposta.
+        shown = typed[0].encode("utf-8", "replace").decode()
+        return _screen(request, asked, account, refused=shown)
     code = issue_code(
         account.id,
         session.signed_in_at(request),
