@@ -128,6 +128,15 @@ A lista de credenciais e o "revogar todas" dos itens 6 e 8 existem em `portal/` 
 - Formulário com CSRF vencido e falha do banco dão as páginas em inglês do Django.
 - Quem entra a partir de `/devices` cai na página inicial.
 
+## Atualização em 2026-12-27 (Sessão 49: expurgo dos codes)
+
+`manage.py purge_authorization_codes` apaga os codes com mais de 24 h desde a criação, usados ou não (decisão do dono). Isso **limita o item 4**: o reuso só revoga a credencial enquanto a linha do code existe, o que é garantido por 24 h e dura até o próximo expurgo. Depois, o code reapresentado recebe `invalid_grant` e a credencial continua valendo; sobra desconectar em `/devices`. A credencial não é apagada junto.
+
+- **Nada é apagado até o comando ser agendado** (fatia 4 do deploy, ADR 0016).
+- Um code travado por outra transação é pulado (`SKIP LOCKED`) e sai numa execução seguinte.
+- Se o expurgo apagar o code no meio de uma troca repetida dele, a resposta é `invalid_grant`, sem revogar.
+- Sem índice em `created_at`: cada lote lê a tabela. Não medido com volume.
+
 ## O que continua aberto (declarado, não decidido aqui)
 - **Redação da tela de consentimento** (item 3): decisão do dono, pode esperar o portal.
 - **Do relatório 3:** troca de e-mail no "Review profile" do IdP; vincular a conta diferente digitando outro `username` na reautenticação (R1, não medido); anti-lockout da conta criada só pelo IdP; a ação `UPDATE_PASSWORD` pendente depois do registro com `verifyEmail=true`; a força bruta no formulário de vínculo.

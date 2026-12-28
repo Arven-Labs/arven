@@ -22,6 +22,9 @@ from apps.oauth.renewal import IDLE_LIMIT, hash_token
 # O teto do ADR 0011, item 4, contado de `created_at`. Quem cria o code o deixa no padrão: uma
 # data futura esticaria o prazo.
 CODE_LIFETIME = timedelta(seconds=60)
+# Depois de usado, o code ainda serve para o reuso revogar a credencial que emitiu (item 4). Essa
+# detecção dura o que a linha durar.
+CODE_RETENTION = timedelta(hours=24)
 MAX_DEVICES = 5
 
 
@@ -44,6 +47,18 @@ def find_code(code_hash: str, now: datetime) -> AuthorizationCode | None:
     return AuthorizationCode.objects.filter(
         Q(used_at__isnull=False) | Q(created_at__gt=now - CODE_LIFETIME), code_hash=code_hash
     ).first()
+
+
+def purge_codes(now: datetime, batch: int) -> int:
+    """Apaga até `batch` codes mais velhos que `CODE_RETENTION`, usados ou não, e diz quantos
+    foram. A credencial que um code emitiu fica.
+
+    Um code travado, por "desconectar todos" ou por outro expurgo, é pulado e sai numa chamada
+    seguinte: esperar por ele poderia acabar em deadlock."""
+    old = AuthorizationCode.objects.filter(created_at__lt=now - CODE_RETENTION)
+    with transaction.atomic():
+        doomed = list(old.select_for_update(skip_locked=True).values_list("pk", flat=True)[:batch])
+        return AuthorizationCode.objects.filter(pk__in=doomed).delete()[0]
 
 
 def may_connect(account_id: uuid.UUID, device_id: str, now: datetime) -> Entitlement | Denied:
@@ -105,8 +120,10 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         )
         if consumed != 1:
             # Reuso; ou o code venceu desde `find_code`, ou `disconnect_all` o gastou (nos dois não
-            # há credencial). A linha é lida de novo, já com o que a outra troca gravou.
-            issued = codes.values_list("credential_id", flat=True).get()
+            # há credencial). A linha é lida de novo, já com o que a outra troca gravou. O expurgo
+            # não pega a trava da conta: se ele apagou a linha, sumiu a ligação com a credencial,
+            # que continua valendo.
+            issued = codes.values_list("credential_id", flat=True).first()
             DeviceCredential.objects.filter(pk=issued, revoked_at__isnull=True).update(
                 revoked_at=now
             )

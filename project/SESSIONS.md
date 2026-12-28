@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 49 (portal: comando que apaga os codes de login vencidos)
+
+A 48 é de outra sessão, que corria em paralelo (fatia 2a do deploy).
+
+- **Feito (arven#383):** `manage.py purge_authorization_codes` apaga os codes com mais de 24 h. Sem migração nem dependência nova. [ADR 0011](adr/0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md), atualização da Sessão 49.
+- **Decisão do dono:** apagar todos depois de 24 h, usados ou não, sabendo que o reuso de um code apagado deixa de revogar a credencial.
+- **Fora do plano (achado dos dois revisores, só reduz risco):** o expurgo pula o code travado (`SKIP LOCKED`), para não esperar nem entrar em deadlock com "Desconectar todos". O deadlock é hipótese, não reproduzido; a espera até o `lock_timeout` foi.
+- **Rodadas vermelhas:** `fe85ba0`, 8 falharam (7 por asserção, 1 por `DoesNotExist`) e 610 passaram (run 52202750607); `fbbec35`, 1 falhou por `LockNotAvailable` e 618 passaram (run 52203328431). Passaram de primeira: nada a apagar, o reuso dentro das 24 h, e o teste dos lotes reescrito depois da revisão (só as mutações o provam). Final `124a059`: 619 passaram (run 52203811301).
+- **Revisões:** `security-auditor` e `adversarial-reviewer` leram o diff e o delta; nada crítico, alto ou médio de segurança. O "importante" do delta era a formatação, que derrubou o CI antes dos testes.
+- **Mutações:** 9 sobre o `124a059`, PRs #385 a #393 (fechados), todas derrubaram exatamente os testes previstos. O valor `BATCH = 1000` não é coberto.
+- **Não verificado:** o comando contra um banco com volume; a disputa real entre o expurgo, a troca e "Desconectar todos".
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** agendar o comando (fatia 4); páginas de erro; e-mail de aviso; rótulo.
+- **Produto da vez (anchor):** menos um impedimento para o portal abrir; nada foi publicado.
+
 ### 2026-12-27 — Sessão 47 (portal: aparelhos conectados e "Desconectar todos")
 
 A 46 é de outra sessão, que corria em paralelo (imagem do portal, arven#342).
