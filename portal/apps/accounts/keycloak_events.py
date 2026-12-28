@@ -189,7 +189,6 @@ def _keeps_events(config: dict) -> bool:
     expiration = config.get("eventsExpiration", 0)
     return (
         config.get("eventsEnabled") is True
-        and config.get("adminEventsEnabled") is True
         and isinstance(types, list)
         and all(kind in types for kind in TRIGGER_TYPES)
         and type(expiration) is int
