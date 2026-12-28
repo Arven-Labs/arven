@@ -13,6 +13,6 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         total = 0
-        while deleted := purge_codes(timezone.now(), BATCH):
+        if deleted := purge_codes(timezone.now(), BATCH):
             total += deleted
         self.stdout.write(f"{total} códigos de login apagados")
