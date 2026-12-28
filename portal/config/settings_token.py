@@ -2,4 +2,4 @@
 
 from config.settings import *  # noqa: F403
 
-ROOT_URLCONF = "config.urls_token"
+ROOT_URLCONF = "config.urls"
