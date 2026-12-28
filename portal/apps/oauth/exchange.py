@@ -81,17 +81,17 @@ def issue_code(
     redirect_uri: str,
     label: str = "",
     *,
-    authenticated_at: datetime | None = None,
+    authenticated_at: datetime,
 ) -> str | Denied:
     """Um code novo para quem consentiu, ou por que não. `signed_at` é o início da sessão, ou o do
-    corte a que ela sobreviveu.
+    corte a que ela sobreviveu; `authenticated_at` é a hora da senha, que nenhum corte renova.
 
     O prazo não é passado: `created_at` fica no padrão do modelo.
     """
     with transaction.atomic():
         # A mesma trava da troca: quem derrubar as sessões e os codes da conta espera por aqui.
         account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
-        if account.sessions_dropped(signed_at):
+        if account.sessions_dropped(signed_at) or account.login_dropped(authenticated_at):
             return Denied.INVALID
         outcome = may_connect(account_id, device_id, timezone.now())
         if isinstance(outcome, Denied):
@@ -103,6 +103,7 @@ def issue_code(
             code_challenge=code_challenge,
             redirect_uri=redirect_uri,
             label=label,
+            authenticated_at=authenticated_at,
         )
     return code
 
@@ -120,7 +121,7 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         if account_id is None:
             return Denied.INVALID
         # A trava é na conta: codes diferentes disputam o mesmo limite de aparelhos.
-        Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
         # Só depois da trava: um code que venceu na espera (até 5 s) não passa.
         now = clock()
         consumed = codes.filter(used_at__isnull=True, created_at__gt=now - CODE_LIFETIME).update(
@@ -137,6 +138,13 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             )
             return Denied.INVALID
 
+        # A linha é desta troca: o `update` de cima a travou.
+        label, typed, issued_at = codes.values_list("label", "authenticated_at", "created_at").get()
+        # Code de antes da coluna não diz quando a senha foi digitada: vale a hora dele.
+        typed = typed or issued_at
+        if account.login_dropped(typed):
+            return Denied.INVALID
+
         outcome = may_connect(account_id, device_id, now)
         if isinstance(outcome, Denied):
             return outcome
@@ -151,8 +159,8 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
             token_hash=hash_token(credential),
             created_at=now,
             last_used_at=now,
-            # A linha é desta troca: o `update` de cima a travou.
-            label=codes.values_list("label", flat=True).get(),
+            label=label,
+            authenticated_at=typed,
         )
         codes.update(credential=row)
     return Issued(account_id, outcome, credential)

@@ -93,10 +93,10 @@ def callback(request):
         )
     return_to = pending.get("return_to", "/")
     try:
-        account = _account_from_return(query, pending)
+        account, authenticated_at = _account_from_return(query, pending)
     except oidc.LoginRefused as refusal:
         return _failure(request, refusal, return_to)
-    session.sign_in(request, account, state)
+    session.sign_in(request, account, state, authenticated_at)
     # Para uma URL limpa: o `code` não fica na barra nem no histórico da página.
     return HttpResponseRedirect(return_to)
 
@@ -137,7 +137,7 @@ def _account_from_return(query, pending):
     if person.email_refused:
         logger.warning("email not stored: %s", person.email_refused)
     identity.keep_email(account, person.email)
-    return account
+    return account, person.authenticated_at
 
 
 def _redirect_uri():

@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import Account
@@ -59,8 +60,24 @@ def disconnect(account_id: uuid.UUID, credential_id: int, now: datetime) -> bool
 
 
 def revoke_older_logins(account_id: uuid.UUID, cutoff: datetime, now: datetime) -> int:
-    """Esqueleto."""
-    return 0
+    """Revoga as credenciais e gasta os codes de login anterior a `cutoff`, e passa a recusar esses
+    logins. Devolve quantas credenciais revogou; corte que não avança não muda nada."""
+    with transaction.atomic():
+        # A mesma trava do consentimento e da troca, como em `disconnect_all`.
+        account = Account.objects.select_for_update(no_key=True).get(pk=account_id)
+        if account.logins_valid_after and account.logins_valid_after >= cutoff:
+            return 0
+        Account.objects.filter(pk=account_id).update(logins_valid_after=cutoff)
+        # Linha de antes da coluna não diz quando a senha foi digitada: vale a criação dela.
+        older = Q(authenticated_at__lt=cutoff) | Q(
+            authenticated_at__isnull=True, created_at__lt=cutoff
+        )
+        AuthorizationCode.objects.filter(older, account_id=account_id, used_at__isnull=True).update(
+            used_at=now
+        )
+        return DeviceCredential.objects.filter(
+            older, account_id=account_id, revoked_at__isnull=True
+        ).update(revoked_at=now)
 
 
 def disconnect_all(account_id: uuid.UUID, signed_at: float, clock=timezone.now) -> datetime | None:

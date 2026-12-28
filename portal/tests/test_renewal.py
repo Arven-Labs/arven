@@ -82,6 +82,8 @@ def test_the_table_has_no_column_for_the_credential_itself():
         "revoked_at",
         # O nome que a pessoa deu ao aparelho, em claro (ADR 0011, item 12b).
         "label",
+        # Quando a senha foi digitada no login que conectou o aparelho (ADR 0011, item 8).
+        "authenticated_at",
     }
 
 

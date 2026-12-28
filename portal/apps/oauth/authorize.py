@@ -146,6 +146,7 @@ def _answer(request, asked, account):
         asked.code_challenge,
         asked.redirect_uri,
         label,
+        authenticated_at=session.authenticated_at(request),
     )
     if isinstance(code, Denied):
         # O `GET` diz por quê.
