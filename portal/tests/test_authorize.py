@@ -23,6 +23,7 @@ from apps.accounts import fetch, session
 from apps.accounts.models import Account
 from apps.accounts.views import start_login
 from apps.entitlements.models import BackupSubscription
+from apps.oauth import devices
 from apps.oauth.exchange import MAX_DEVICES, Denied, issue_code
 from apps.oauth.models import AuthorizationCode, DeviceCredential
 from apps.oauth.renewal import hash_token
@@ -44,7 +45,8 @@ WARNING = (
 )
 NO_SUBSCRIPTION = "Esta conta não tem assinatura do backup."
 CLOSED = "Esta conta foi encerrada."
-DEVICE_LIMIT = "Esta conta já tem 5 dispositivos. Desconecte um deles no Anchor para conectar este."
+DEVICE_LIMIT = "Esta conta já tem 5 aparelhos. Desconecte um para conectar este."
+DEVICES_LINK = '<a href="/devices">Aparelhos conectados</a>'
 NO_EMAIL = "Confirme o e-mail da sua conta e entre de novo para conectar o Anchor."
 INVALID = "Este pedido de conexão não é válido. Volte ao Anchor e tente de novo."
 
@@ -630,7 +632,7 @@ def test_a_code_is_not_issued_for_a_session_that_was_dropped(db):
         return issue_code(account.id, signed_at, DEVICE, CHALLENGE, REDIRECT)
 
     assert isinstance(issue(), str)
-    Account.objects.filter(pk=account.pk).update(sessions_valid_after=timezone.now())
+    devices.disconnect_all(account.pk, timezone.now().timestamp())
     assert issue() is Denied.INVALID
     assert AuthorizationCode.objects.count() == 1
 
@@ -645,7 +647,7 @@ def test_sessions_dropped_after_the_page_was_read_still_issue_nothing(
     def read_then_drop(request):
         # A revogação entra logo depois de a view ler a sessão, antes de ela pedir o code.
         found = read_session(request)
-        Account.objects.filter(pk=account.pk).update(sessions_valid_after=timezone.now())
+        devices.disconnect_all(account.pk, timezone.now().timestamp())
         return found
 
     monkeypatch.setattr("apps.accounts.session.current_account", read_then_drop)
@@ -676,7 +678,7 @@ def test_issuing_waits_for_whoever_is_dropping_the_sessions():
         Account.objects.select_for_update(no_key=True).get(pk=account.pk)
         thread.start()
         blocked = _wait_for_blocked(1, 3)
-        Account.objects.filter(pk=account.pk).update(sessions_valid_after=timezone.now())
+        devices.disconnect_all(account.pk, timezone.now().timestamp())
     thread.join(15)
 
     assert blocked, outcomes
@@ -685,7 +687,16 @@ def test_issuing_waits_for_whoever_is_dropping_the_sessions():
 
 
 def test_the_device_limit_text_says_the_real_limit():
-    assert f" {MAX_DEVICES} dispositivos" in DEVICE_LIMIT
+    assert f" {MAX_DEVICES} aparelhos" in DEVICE_LIMIT
+
+
+def test_the_device_limit_page_points_to_the_devices(client, provider):
+    account = signed(client, provider)
+    use_devices(account, MAX_DEVICES)
+
+    body = page(get(client, url()))
+
+    assert DEVICE_LIMIT in body and DEVICES_LINK in body
 
 
 def test_an_unexpected_failure_reports_nothing_of_the_request(
