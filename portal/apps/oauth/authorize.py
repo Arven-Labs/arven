@@ -137,7 +137,7 @@ def _answer(request, asked, account):
     label = devices.clean_label(typed[0]) if len(typed) == 1 else None
     if label is None:
         # Um pedido montado à mão traz meio par substituto, que não vira UTF-8 na resposta.
-        shown = typed[0].encode("utf-8", "replace").decode()
+        shown = typed[0]
         return _screen(request, asked, account, refused=shown)
     code = issue_code(
         account.id,
