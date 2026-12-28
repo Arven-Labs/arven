@@ -69,7 +69,7 @@ def send_pending(clock: Callable[[], datetime]) -> int:
             if waiting.update(attempted_at=clock()):
                 refused += _deliver(server, notice, now)
         finally:
-            server.close()
+            pass
     return refused
 
 
