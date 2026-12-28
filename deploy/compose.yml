@@ -211,7 +211,7 @@ services:
       # O import só acontece com o realm ausente: mudar o arquivo depois não muda o realm.
       - ./keycloak/arven-realm.json:/opt/keycloak/data/import/arven-realm.json:ro
       - ./keycloak/iniciar.sh:/opt/arven/iniciar.sh:ro
-    networks: [auth, db-keycloak, saida-keycloak]
+    networks: [auth, db-keycloak, saida-keycloak, web]
     depends_on:
       db:
         condition: service_healthy
