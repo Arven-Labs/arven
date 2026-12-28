@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 53 (registro: TLS entre portal e banco dispensado)
+
+- **Decisão do dono:** dispensado o TLS entre o portal e o PostgreSQL, só enquanto o banco for um contêiner no mesmo host, nas redes `internal` do `deploy/compose.yml`. Se o banco sair da máquina ou dessas redes, o bloqueio volta. Atualizados o [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md) e o P-13.
+- **Só registro:** nenhum código, configuração ou deploy mudou.
+- **Próximo (fonte: ADR 0016, tabela de bloqueios):** revogar as credenciais ao trocar ou recuperar a senha e ao desativar a conta (não li o caminho). O e-mail de aviso está no arven#432, de outra sessão.
+- **Produto da vez (anchor):** um impedimento a menos para o portal abrir; nada foi publicado.
+
 ### 2026-12-28 — Sessão 52 (deploy, fatia 2b: Compose com proxy, portal e banco)
 
 - **Feito (arven#426):** pasta `deploy/` com o Compose (`nginx`, os dois processos do portal, `migrate`, PostgreSQL), o gerador de segredos e o teste do conjunto, e o workflow `Deploy`. Sem mudança no Python do portal. **Nada foi publicado.**

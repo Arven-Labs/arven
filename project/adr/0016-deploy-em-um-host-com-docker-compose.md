@@ -64,7 +64,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Trocar ou recuperar a senha, recuperar a conta e desativá-la revogam as credenciais (ADR 0011, 8) | **sem dono; impede abrir** | o portal não recebe esses eventos |
 | Saída para manifest forjado (ADR 0011, 12) | anchor (P44 (k); o anchor#1422, de outra sessão, é só o backend, falta a tela); **impede usuário pagante** | do anchor |
 | Apagar codes vencidos | comando feito na Sessão 49 (`purge_authorization_codes`); falta agendar (fatia 4) | testes e runbook |
-| TLS entre portal e banco (`sslmode`) | **sem dono; impede abrir** | só o dono dispensa, com data |
+| TLS entre portal e banco (`sslmode`) | **dispensado pelo dono em 2026-12-28**, só enquanto o banco for um contêiner no mesmo host, nas redes `internal` do `deploy/compose.yml`: o tráfego não sai da máquina, e quem tem root nela já lê o banco. Banco em outra máquina ou publicado fora dessas redes reabre o bloqueio | nada a provar; `sslmode` segue não definido |
 | Páginas de erro do Django sem os nossos cabeçalhos | feito na Sessão 51 (um middleware, o primeiro da lista); os 400 do `gunicorn` (pedido que o Django nem chega a ler) e as páginas de erro do proxy seguem sem eles | testes (400, 403, 404 e 500) |
 
 ## Cópia, restauração e exclusão
