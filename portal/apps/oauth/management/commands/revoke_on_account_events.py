@@ -33,7 +33,7 @@ class Command(BaseCommand):
             # Sem conta, ou com falha, basta uma vez: a execução seguinte relê tudo.
             if subject in unknown or subject in failed:
                 return
-            if subject in done and cutoff <= done[subject]:
+            if subject in done:
                 return
             try:
                 account_id = (
