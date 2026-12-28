@@ -84,6 +84,6 @@ Segredos gerados em $destination. Falta:
        sudo chown 10001:10001 $destination/chave.pem
        sudo chmod 0644 $destination/tls/fullchain.pem
        sudo chown 101:101 $destination/tls/key.pem && sudo chmod 0400 $destination/tls/key.pem
-  3. preencher o S3 em $destination/gateway.env e, com a credencial que apaga, em
-     $destination/purge.env.
+  3. preencher o S3 em $destination/gateway.env, com uma credencial que não apaga, e em
+     $destination/purge.env, com a que apaga.
 EOF

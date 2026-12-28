@@ -28,8 +28,11 @@ E então `docker compose up -d`.
 - O certificado vem de fora e tem de cobrir `conta.arvenhub.com` e `backup.arvenhub.com`.
 - Trocar o certificado: grave os dois arquivos, repita os comandos de dono e permissão que o `preparar.sh` imprime para `tls/` e rode `docker compose restart proxy`. Um arquivo novo com o dono errado deixa o proxy sem subir.
 - Mudança no `nginx/nginx.conf` também pede `docker compose restart proxy`: o `up -d` não a percebe.
-- O `aud` e a chave pública em `gateway.env` saem do `preparar.sh`, junto de `portal-token.env`: mude os dois juntos.
-- O proxy tem IP fixo (`172.30.255.2`) na rede `172.30.255.0/28`. Se o host já usar essa faixa, mude as três linhas do `compose.yml` juntas (sub-rede, IP e `ARCA_GATEWAY_TRUSTED_PROXIES`).
+- O `aud` e a chave pública em `gateway.env` saem do `preparar.sh`, junto de `portal-token.env`. O `aud` muda nos dois ao mesmo tempo. A chave não: siga a rotação do [runbook do arca](https://github.com/Arven-Labs/arca/blob/main/project/runbook.md), com a pública nova e a antiga juntas no gateway (chave comprometida sai na hora).
+- O proxy tem IP fixo (`172.30.255.2`) na rede `172.30.255.0/28`. Se o host já usar essa faixa, mude as quatro linhas do `compose.yml` juntas (`subnet`, `ip_range`, `ipv4_address` e `ARCA_GATEWAY_TRUSTED_PROXIES`).
+- **A chave do S3 em `gateway.env` não pode apagar**, e não é a de `purge.env`. Os requisitos do bucket estão no runbook do arca. O Compose interpola `$` nesses arquivos: um segredo com `$` chega alterado ao gateway.
+- O gateway não tem `healthcheck`: com o S3 vazio ou errado ele reinicia em laço e o `up -d` termina bem. Confira com `docker compose logs gateway` (tem de aparecer `listening on`).
+- O gateway não tem limite de memória aqui; o pior caso está no runbook do arca.
 - O host precisa do Docker Engine 25 ou mais novo, e de um clone com `nginx.conf` e `papeis.sh` legíveis por todos (um `umask 077` os fecha).
 
 ## Comandos
@@ -42,7 +45,7 @@ docker compose exec portal-login python manage.py clearsessions
 
 Nada os agenda ainda.
 
-Excluir os objetos de uma conta no gateway, sem volta (leia antes "Excluir uma conta" no runbook do arca):
+Excluir os objetos de uma conta no gateway, sem volta (leia antes "Excluir uma conta" no runbook do arca). Aqui o gateway fica no ar: o `testar.sh` mede a trava entre os dois contêineres, sobre o mesmo volume, que o runbook ainda dá como não medida.
 
 ```bash
 docker compose run --rm purge <account_id>   # pede para digitar o account_id de novo

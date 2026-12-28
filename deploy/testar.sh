@@ -147,11 +147,13 @@ docker exec "$GARAGE" /garage layout assign -z dc1 -c 2G "$node" >/dev/null &&
     docker exec "$GARAGE" /garage bucket create backup >/dev/null ||
     abort "preparar o Garage"
 
-# set_env <arquivo> <nome> <valor>: troca a linha que o preparar.sh deixou, ou a acrescenta.
+# set_env <arquivo> <nome> <valor>: troca a linha que o preparar.sh deixou. Um nome que ele não
+# deixou é erro (o gateway não subiria no host); só o `ALLOW_HTTP` é do ensaio.
 set_env() {
     if grep -q "^$2=" "$1" 2>/dev/null; then
         sed -i "s|^$2=.*|$2=$3|" "$1"
     else
+        [[ $2 == *_S3_ALLOW_HTTP ]] || fail "preparar.sh: $(basename "$1") não tem $2"
         printf '%s=%s\n' "$2" "$3" >>"$1"
     fi
 }
@@ -457,6 +459,8 @@ put() { gexpect "$1" "$2" -m 300 -H 'Expect:' -H "$3" -T "$WORK/$4" "$(blob "$WO
 
 object pequeno 600
 object outro 8000
+# Cabe sozinho na cota de A (o gateway cobra em blocos de 4 KiB), mas não somado ao `pequeno`.
+object mais 700
 object teto $((256 * 1024 * 1024 + 1024))
 cp "$WORK/teto" "$WORK/acima"
 printf 'x' >>"$WORK/acima"
@@ -483,6 +487,7 @@ gexpect "leitura" 200 -H "$a" "$(blob "$WORK/pequeno")"
 cmp -s "$WORK/body" "$WORK/pequeno" || fail "leitura: os bytes não são os enviados"
 put "só leitura tenta gravar" 403 "$a_ro" pequeno
 put "acima da cota" 507 "$a" outro
+put "cota já usada" 507 "$a" mais
 put "objeto no teto" 204 "$b" teto
 gexpect "leitura do teto" 200 -m 300 -H "$b" "$(blob "$WORK/teto")"
 cmp -s "$WORK/body" "$WORK/teto" || fail "leitura do teto: os bytes não são os enviados"
@@ -508,7 +513,8 @@ grep -qE '^200' "$WORK/conta" || fail "limite da conta: nenhum pedido passou"
 grep -qE '^429 [0-9]+' "$WORK/conta" || fail "limite da conta: nenhum 429 com Retry-After"
 put "limite da conta, com corpo grande" 429 "$c" recusado
 
-# Um contêiner novo: o volume guarda o que a conta já usou.
+# Um contêiner novo: o volume guarda o que a conta já usou. O log do antigo some com ele.
+dc logs --no-color gateway >"$WORK/logs-gateway-antes" 2>&1
 dc up -d --force-recreate gateway >/dev/null || fail "gateway: não recriou"
 for _ in $(seq 30); do
     got=$("${GCURL[@]}" -o /dev/null -w '%{http_code}' -H "$a" "$(blob "$WORK/pequeno")")
@@ -517,7 +523,7 @@ for _ in $(seq 30); do
 done
 gexpect "depois de recriar: leitura" 200 -H "$a" "$(blob "$WORK/pequeno")"
 cmp -s "$WORK/body" "$WORK/pequeno" || fail "depois de recriar: os bytes mudaram"
-put "depois de recriar: a cota já usada" 507 "$a" outro
+put "depois de recriar: a cota já usada" 507 "$a" mais
 
 # --- exclusão de uma conta, com o gateway no ar e um envio no meio ---------------------------------
 
@@ -574,11 +580,15 @@ got=$(cat "$WORK/em_voo.status")
 [ "$got" = 204 ] || fail "purge: o envio em voo terminou com $got, não 204"
 wait "$purge_pid"
 status=$?
-[ "$status" = 0 ] || fail "purge: saiu com $status"
+[ "$status" = 0 ] || {
+    cat "$WORK/purge"
+    fail "purge: saiu com $status"
+}
 grep -q ' deleted=2 ' "$WORK/purge" ||
     fail "purge: esperava deleted=2, veio '$(grep -o 'scanned=.*' "$WORK/purge")'"
 gexpect "depois do purge: o de antes" 404 -H "$p" "$(blob "$WORK/antes")"
 gexpect "depois do purge: o em voo" 404 -H "$p" "$(blob "$WORK/em_voo")"
+put "conta excluída, com corpo grande" 410 "$p" recusado
 
 # O purge não entra na lista de serviços, então as travas do contêiner dele vêm aqui.
 got=$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}} {{range .Mounts}}{{.Name}}{{end}}' \
@@ -650,6 +660,19 @@ for service in "${services[@]}"; do
     esac
     got=$(mounts "$service")
     [ "$got" = "$want" ] || fail "montagens: $service tem '$got', esperava '$want'"
+    # O conjunto exato de redes: uma a mais abre um caminho que as sondas abaixo não veriam.
+    case $service in
+    db) want=$(sorted db-login db-token) ;;
+    migrate) want=$(sorted db-login) ;;
+    portal-login) want=$(sorted db-login web) ;;
+    portal-token) want=$(sorted db-token token) ;;
+    proxy) want=$(sorted backup token web) ;;
+    gateway) want=$(sorted backup s3) ;;
+    *) want="(serviço sem redes declaradas no teste)" ;;
+    esac
+    got=$(inspect "$service" '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' |
+        grep . | sed "s/^${PROJECT}_//" | LC_ALL=C sort | tr '\n' ' ')
+    [ "$got" = "$want" ] || fail "redes: $service está em '$got', esperava '$want'"
     if [ "$service" != portal-token ]; then
         env_of "$service" | grep -q '^ARVEN_PORTAL_SIGNING_KEY_FILE=' &&
             fail "chave: variável em $service"
@@ -812,6 +835,7 @@ passed=$(grep -c '^400 ' "$WORK/burst")
 
 sleep 1
 dc logs --no-color >"$WORK/logs" 2>&1
+cat "$WORK/logs-gateway-antes" >>"$WORK/logs"
 dc logs --no-color proxy >"$WORK/logs-proxy" 2>&1
 dc logs --no-color db >"$WORK/logs-db" 2>&1
 echo '--- logs ---'
@@ -832,7 +856,8 @@ grep -qE ' outro / [0-9]{3} ' "$WORK/logs-proxy" || fail "logs: o método descon
 grep -q "$VERBMARK" "$WORK/logs-proxy" && fail "logs: o proxy registrou o método do cliente"
 grep -qE ' PUT /arca/v1/objects/blob 204 ' "$WORK/logs-proxy" ||
     fail "logs: o proxy não registrou o envio pelo rótulo"
-grep -q 'arca-gateway: listening on' "$WORK/logs" || fail "logs: o gateway não disse que subiu"
+[ "$(grep -c 'arca-gateway: listening on' "$WORK/logs")" -ge 2 ] ||
+    fail "logs: falta o gateway de antes ou o de depois da recriação"
 [ "${#hashes[@]}" -ge 5 ] || fail "logs: faltam os hashes a procurar"
 for hash in "${hashes[@]}"; do
     grep -qF "$hash" "$WORK/logs" && fail "logs: o hash de um objeto apareceu"
