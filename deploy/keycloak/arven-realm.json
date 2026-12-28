@@ -31,7 +31,7 @@
   },
   "eventsEnabled": true,
   "eventsExpiration": 604800,
-  "eventsListeners": [],
+  "eventsListeners": ["jboss-logging"],
   "enabledEventTypes": ["UPDATE_CREDENTIAL", "UPDATE_PASSWORD", "DELETE_ACCOUNT"],
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": false,
