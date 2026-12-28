@@ -143,8 +143,6 @@ def redeem(code_hash: str, device_id: str, clock=timezone.now) -> Issued | Denie
         label, typed, issued_at = codes.values_list("label", "authenticated_at", "created_at").get()
         # Code de antes da coluna não diz quando o login foi feito: vale a hora dele.
         typed = typed or issued_at
-        if account.login_dropped(typed):
-            return Denied.INVALID
         # Sem e-mail não há a quem avisar (ADR 0011, item 8). O consentimento já o exigiu; outro
         # login pode tê-lo apagado desde então.
         if not account.email:
