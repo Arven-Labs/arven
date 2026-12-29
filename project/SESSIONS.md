@@ -7,7 +7,9 @@ Mais recente no topo.
 - **Feito:** o commit fixado do arca no `deploy.yml` passa de `19d5cd6` para `643425b` (arca#944); o `testar.sh` espera `403`, e não `502`, no envio grande com token só de leitura. ADR 0016 e P-15 atualizados.
 - **O que o commit novo traz:** em código, só o P-58 (`arca-gateway/src/host.rs` e um comentário do `Cargo.toml`; `Cargo.lock` igual).
 - **Medido antes:** no arven#582 (descartável, fechado; run 52404792813), com o gateway de `39e73d3`, 5 de 5 envios de 32 MiB receberam `403`.
-- **Sem rodada vermelha determinística:** com o commit antigo o mesmo envio dava `502` na maior parte das vezes, mas `403` em 4 de 10 runs (Sessão 57); a checagem única não pega toda regressão. O teste do descarte em si está no arca.
+- **Sem rodada vermelha determinística:** com o commit antigo o mesmo envio dava `502` na maior parte das vezes, mas `403` em 4 de 10 runs (Sessão 57); por isso o envio é repetido 5 vezes. O teste do descarte em si está no arca. A medição vale para `643425b`: `crates/` é igual ao de `39e73d3`.
+- **Revisões:** `security-auditor` e `adversarial-reviewer`, sem crítico nem importante; aplicados os ajustes de texto e a repetição do envio.
+- **Em aberto:** limite de conexões por cliente no proxy (ADR 0016); o `429` do token de leitura atrás do proxy não foi medido.
 - **Produto da vez (anchor):** nada.
 
 ### 2026-12-28 — Sessão 57 (deploy, fatia 2c-1: Keycloak no conjunto)

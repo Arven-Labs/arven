@@ -777,9 +777,10 @@ gexpect "caminho fora do contrato" 404 "https://$BACKUP_HOST/$PATHMARK"
 
 # Recusas com o corpo ainda sendo enviado: o gateway descarta o corpo destas e responde.
 put "cota, com corpo grande" 507 "$a" recusado
-put "só leitura, com corpo grande" 403 "$a_ro" recusado
+# Cinco vezes: sem o descarte o `403` ainda chega de vez em quando.
+for n in 1 2 3 4 5; do put "só leitura, com corpo grande ($n)" 403 "$a_ro" recusado; done
 
-# Deste ele não descarta, e o `401` chega assim mesmo.
+# Deste ele não descarta; o `401` tem chegado, mas depende de tempo (ADR 0016).
 put "token de outra chave, com corpo grande" 401 "$alheio" recusado
 
 # Limite de 120 pedidos por conta em 60 s.
