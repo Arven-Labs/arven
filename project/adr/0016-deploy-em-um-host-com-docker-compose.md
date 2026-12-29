@@ -37,7 +37,7 @@ O caminho anchor → portal → credencial → gateway existe no código e nada 
 - **Chaves:** o `preparar.sh` deriva a pública de `chave.pem` e grava o mesmo `kid` e `aud` em `gateway.env`. As credenciais do S3 saem vazias; o purge tem arquivo próprio.
 - **Proxy:** `backup.arvenhub.com`, teto de 268436480 bytes, envio sem buffer, 60 conexões no total e log sem o hash do objeto.
 - **Medido no CI:** o purge espera a trava de um `PUT` em voo feito por outro contêiner, sobre o mesmo volume, e o envio novo recebe 410. Com corpo de 32 MiB, chegam ao cliente o `410`, o `507`, o `429` do limite da conta (o do bloqueio por IP não foi medido) e o `401`, que o gateway também não descarta e que depende de tempo.
-- **Limite conhecido (decisão do dono, 2026-12-28):** o `403` com corpo grande chega como `502`, porque o gateway fecha sem descartar o corpo. O conserto é no arca. O `testar.sh` fixa o `502`, que depende de tempo: um `403` em outra máquina deixaria o job vermelho.
+- ~~**Limite conhecido (decisão do dono, 2026-12-28):** o `403` com corpo grande chega como `502`, porque o gateway fecha sem descartar o corpo.~~ **Corrigido no arca (arca#944, commit `643425b`, Sessão 58):** o gateway passa a descartar o corpo para o token só de leitura, e o `testar.sh` espera `403`.
 - **Outros limites:** as 60 conexões do proxy não garantem ficar abaixo das 64 do gateway (quem desiste segue ocupando a vaga até o S3 responder); o gateway escuta também na rede `s3`; sem limite de memória; o `proxy_read_timeout` de 200 s pode não cobrir o S3 muito lento (não medido).
 
 ## Como a 2c-1 ficou (Sessão 57)
