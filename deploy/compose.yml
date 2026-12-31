@@ -209,7 +209,7 @@ services:
 
   proxy:
     <<: [*common, *hardened]
-    image: nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:724b24441f3c0fd23b91bfcdb046038729a8662826745c1ef6e450fea87573c9
+    image: nginx/nginx-unprivileged:1.31.11-alpine-slim@sha256:cc3bcf44f7965b903393e26c316d84b253471d26e62a85cb9c99d27e6f5a547c
     restart: unless-stopped
     # O `nginx` escuta na 443 sem privilégio: os outros contêineres o alcançam sem porta na URL.
     sysctls:
