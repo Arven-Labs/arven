@@ -176,6 +176,17 @@ def auth_url(realm="arven", client="portal", redirect=f"{PORTAL}/login/callback"
     return f"{base}/realms/{realm}/protocol/openid-connect/auth?{urlencode(query)}"
 
 
+def registration_page():
+    """A página que o link "Registrar" abriria numa tela de login viva."""
+    browser = Browser()
+    _, page, _ = browser.open(auth_url())
+    live = parse_qs(urlsplit(parse_form(page)[0]).query)
+    # Como o link do Keycloak: sem o `execution` e o `session_code` do formulário de senha.
+    query = urlencode({name: live[name][0] for name in ("client_id", "tab_id", "client_data")
+                       if name in live})
+    return browser.open(f"{ISSUER}/login-actions/registration?{query}")[1]
+
+
 def got_code(url):
     return "code" in parse_qs(urlsplit(url).query)
 
@@ -305,7 +316,7 @@ def cmd_admin():
     # criado por ela não ganha sozinho.
     scope = next(s for s in admin.get("/master/client-scopes") if s["name"] == "kc-admin-api")
     admin.put(f"/master/clients/{client['id']}/default-client-scopes/{scope['id']}", {})
-    temporary =admin.client("master", os.environ["ARVEN_ADMIN_CLIENT_ID"])
+    temporary = admin.client("master", os.environ["ARVEN_ADMIN_CLIENT_ID"])
     admin.call("DELETE", f"/master/clients/{temporary['id']}")
 
 
@@ -570,19 +581,13 @@ def cmd_politica():
           f"redirect_uri alterada: esperava 400 sem formulário, veio {status}")
 
     # Cadastro: com uma tela de login aberta, a ação de registro não oferece formulário.
-    browser = Browser()
-    _, page, url = browser.open(auth_url())
-    register = f"{ISSUER}/login-actions/registration?{urlsplit(parse_form(page)[0]).query}"
-    _, page, _ = browser.open(register)
-    check("password-confirm" not in fields_of(page), "cadastro: fechado, mas há formulário")
+    check("password-confirm" not in fields_of(registration_page()),
+          "cadastro: fechado, mas há formulário")
     admin.realm("arven", registrationAllowed=True)
     try:
-        browser = Browser()
-        _, page, url = browser.open(auth_url())
-        register = f"{ISSUER}/login-actions/registration?{urlsplit(parse_form(page)[0]).query}"
-        _, page, _ = browser.open(register)
+        page = registration_page()
         check("password-confirm" in fields_of(page),
-              "cadastro: controle, com o cadastro ligado não há formulário")
+              "cadastro: controle, com o cadastro ligado não há formulário: " + visible(page))
     finally:
         admin.realm("arven", registrationAllowed=False)
 
@@ -739,14 +744,15 @@ def cmd_conectar():
                  "conectar: o login no portal falhou"):
         return
     verifier, challenge = pkce()
-    device = "018f4a2b-7c1d-7abc-8def-0000000000aa"
+    device = "018f4a2b7c1d7abc8def0000000000aa"
     asked = f"{PORTAL}/oauth/authorize?" + urlencode(
         {"response_type": "code", "client_id": "anchor-desktop", "redirect_uri": LOOPBACK,
          "code_challenge": challenge, "code_challenge_method": "S256", "state": secrets.token_hex(8),
          "device_id": device})
     _, page, url = browser.open(asked)
     if not check(state["email"] in page and 'value="connect"' in page,
-                 "conectar: não apareceu o consentimento com o e-mail da conta: " + visible(page)):
+                 "conectar: não apareceu o consentimento com o e-mail da conta: "
+                 f"{visible(page)} em {urlsplit(url).path} {parse_qs(urlsplit(url).query).get('error')}"):
         return
     _, _, url = browser.submit(page, url, {"action": "connect", "label": "Ensaio"})
     code = parse_qs(urlsplit(url).query).get("code", [""])[0]
