@@ -163,7 +163,7 @@ class Admin:
             expect = (200, 201, 204)
         if status not in expect:
             raise RuntimeError(f"{method} {path}: {status} {text[:600]}")
-        return status, response_headers, (json.loads(text) if text[:1] in "[{" else text)
+        return status, response_headers, (json.loads(text) if text[:1] in ("[", "{") else text)
 
     def get(self, path):
         return self.call("GET", path)[2]
@@ -275,6 +275,7 @@ def bootstrap_service():
     clients = admin.get("/master/clients?clientId=tmp-a")
     account = admin.get(f"/master/clients/{clients[0]['id']}/service-account-user")
     say("a.conta de serviço atributos", account.get("attributes"))
+    say("a.cliente atributos", admin.get(f"/master/clients/{clients[0]['id']}").get("attributes"))
     roles = admin.get(f"/master/users/{account['id']}/role-mappings/realm")
     say("a.conta de serviço papéis", [role["name"] for role in roles])
 
