@@ -216,7 +216,10 @@ services:
     image: ${ARVEN_PORTAL_IMAGE:?}
     profiles: [keycloak-realm]
     restart: "no"
-    env_file: ${ARVEN_SECRETS:?}/keycloak-realm.env
+    env_file:
+      # Como está: uma senha de SMTP com `$` não pode ser interpolada.
+      - path: ${ARVEN_SECRETS:?}/keycloak-realm.env
+        format: raw
     environment:
       ARVEN_ADMIN_CLIENT_ID:
       ARVEN_ADMIN_CLIENT_SECRET:

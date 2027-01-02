@@ -2,7 +2,8 @@
 
 Só a biblioteca padrão. Roda no serviço `keycloak-realm`, chamado pelo `aplicar-realm.sh`, com uma
 conta de serviço temporária que o próprio `apply` apaga. Nunca apaga realm nem usuário, e a saída
-nunca leva segredo: a deriva é dita só pelo NOME do ajuste.
+nunca leva segredo: a deriva é dita só pelo NOME do ajuste. Não religa um realm que já esteve
+ligado e foi desligado.
 
 Uso: realm.py <preflight | apply | check | names>
 Saída: 0 em ordem; 1 deriva ou falha; 2 entrada que falta (nada foi tocado).
@@ -10,7 +11,9 @@ Saída: 0 em ordem; 1 deriva ou falha; 2 entrada que falta (nada foi tocado).
 
 import json
 import os
+import signal
 import sys
+import time
 from http.client import HTTPConnection
 from urllib.parse import urlencode
 
@@ -19,6 +22,8 @@ PORT = 8080
 PORTAL = "https://conta.arvenhub.com"
 CONSOLE = "http://localhost:8081"
 OWN_PREFIX = "aplicar-"
+# Atributo do realm `arven`: já foi ligado por este script.
+MARK = "arvenConfigured"
 INPUTS = ("ARVEN_PORTAL_OIDC_CLIENT_SECRET", "ARVEN_SMTP_HOST", "ARVEN_SMTP_PORT",
           "ARVEN_SMTP_FROM", "ARVEN_SMTP_USER", "ARVEN_SMTP_PASSWORD")
 
@@ -35,7 +40,12 @@ BRUTE_FORCE = {
     "quickLoginCheckMilliSeconds": 1000,
     "minimumQuickLoginWaitSeconds": 60,
 }
-MASTER = BRUTE_FORCE | {"passwordPolicy": PASSWORDS}
+MASTER = BRUTE_FORCE | {
+    "passwordPolicy": PASSWORDS,
+    "registrationAllowed": False,
+    # Sem isto, um fluxo sem segundo fator ligado ao realm passaria pela conferência.
+    "browserFlow": "browser",
+}
 ARVEN = BRUTE_FORCE | {
     "enabled": True,
     "registrationAllowed": False,
@@ -60,6 +70,12 @@ ARVEN = BRUTE_FORCE | {
     "sslRequired": "external",
     "defaultSignatureAlgorithm": "RS256",
     "browserFlow": "browser",
+    "registrationFlow": "registration",
+    "resetCredentialsFlow": "reset credentials",
+    "directGrantFlow": "direct grant",
+    "clientAuthenticationFlow": "clients",
+    # O link da primeira senha, mandado pelo admin: o padrão do Keycloak, fixado.
+    "actionTokenGeneratedByAdminLifespan": 43200,
 }
 
 # Sem segundo fator para as pessoas na v1: um invasor plantaria um que o reset não remove.
@@ -217,10 +233,15 @@ def scope_names(admin, path):
     return sorted(scope["name"] for scope in admin.get(path))
 
 
+def overridden(clients):
+    """Algum cliente troca o fluxo de login do realm pelo seu."""
+    return any(c.get("authenticationFlowBindingOverrides") for c in clients)
+
+
 def examine_master(admin):
     realm = admin.get("/master")
     items = settings_of(realm, MASTER, "master")
-    # Só o que o ensaio altera e cita por nome; os demais são gravados junto.
+    items["master.flowOverrides"] = overridden(admin.get("/master/clients"))
     items["master.frontendUrl"] = (realm.get("attributes") or {}).get("frontendUrl") != CONSOLE
     items["master.client.admin-cli.directAccessGrantsEnabled"] = \
         admin.client("master", "admin-cli")["directAccessGrantsEnabled"]
@@ -254,6 +275,11 @@ def examine_arven(admin):
 
     clients = {c["clientId"]: c for c in admin.get("/arven/clients")}
     items["arven.clients"] = set(clients) != CLIENTS
+    items["arven.flowOverrides"] = overridden(clients.values())
+    # O `token` é público pelo proxy: nenhum cliente aceita senha pela API.
+    items["arven.directAccessGrants"] = any(c.get("directAccessGrantsEnabled")
+                                            for c in clients.values())
+    items["arven.implicitFlow"] = any(c.get("implicitFlowEnabled") for c in clients.values())
     for client_id in DISABLED_CLIENTS:
         items[f"arven.client.{client_id}.enabled"] = \
             clients.get(client_id, {}).get("enabled") is not False
@@ -288,6 +314,8 @@ def names():
     """Tudo o que o `check` sabe acusar."""
     prefix = "arven.client.portal"
     found = [f"master.{name}" for name in MASTER]
+    found += ["master.flowOverrides", "arven.flowOverrides", "arven.directAccessGrants",
+              "arven.implicitFlow"]
     found += ["master.frontendUrl", "master.client.admin-cli.directAccessGrantsEnabled",
               "master.secondFactor", "master.requiredAction.CONFIGURE_TOTP",
               "master.temporaryAdmin"]
@@ -369,6 +397,7 @@ def apply_arven(admin):
         # Um realm novo nasce sem proteção contra força bruta: só é ligado depois de configurado.
         admin.call("POST", "", {"realm": "arven", "enabled": False})
         realm = admin.get("/arven")
+    # Quem liga o realm é o `apply`, depois de conferir.
     attributes = (realm.get("attributes") or {}) | {"frontendUrl": ""}
     settings = {name: value for name, value in ARVEN.items() if name != "enabled"}
     admin.put("/arven", settings | {"attributes": attributes, "smtpServer": smtp_server()})
@@ -386,19 +415,27 @@ def apply_arven(admin):
         change_client(admin, "arven", admin.client("arven", client_id), {}, {PKCE: "S256"})
     apply_portal_client(admin)
     set_flow(admin, "arven")
-    # Por último.
-    admin.put("/arven", {"enabled": True})
+    for client in admin.get("/arven/clients"):
+        if client.get("directAccessGrantsEnabled") or client.get("implicitFlowEnabled"):
+            change_client(admin, "arven", client,
+                          {"directAccessGrantsEnabled": False, "implicitFlowEnabled": False})
+
+
+def remove_accounts(admin, wanted):
+    """Apaga as contas temporárias deste script cujo `clientId` passa em `wanted`."""
+    for client in admin.get("/master/clients"):
+        if temporary(client) and wanted(client["clientId"]):
+            admin.call("DELETE", f"/master/clients/{client['id']}")
 
 
 def remove_own_account(admin):
-    """Apaga a conta temporária em uso e as que execuções anteriores deixaram."""
-    admin.login()
-    clients = admin.get("/master/clients")
-    ours = [c for c in clients if temporary(c)
-            and (c["clientId"] == admin.client_id or c["clientId"].startswith(OWN_PREFIX))]
-    # A própria por último: depois dela não há mais com que apagar.
-    for client in sorted(ours, key=lambda c: c["clientId"] == admin.client_id):
-        admin.call("DELETE", f"/master/clients/{client['id']}")
+    try:
+        admin.login()
+        remove_accounts(admin, lambda client_id: client_id == admin.client_id)
+    except (ApiError, OSError) as error:
+        print(f"a conta temporária {admin.client_id} pode ter sobrado: rode de novo ({error})",
+              file=sys.stderr)
+        raise
 
 
 def report(found):
@@ -408,16 +445,56 @@ def report(found):
     return 1 if found else 0
 
 
+def enable_once_in_order(admin, found):
+    """Liga o realm que nunca esteve ligado, e só sem nada fora do esperado."""
+    if set(found) - {"arven.enabled"}:
+        return found
+    attributes = admin.get("/arven").get("attributes") or {}
+    admin.put("/arven", {"enabled": True, "attributes": attributes | {MARK: "true"}})
+    return drift(admin)
+
+
 def apply():
     admin = Admin()
     try:
+        # Antes de conferir: a sobra de uma execução interrompida não é um alarme.
+        remove_accounts(admin, lambda client_id: client_id.startswith(OWN_PREFIX)
+                        and client_id != admin.client_id)
+        realm = admin.get("/arven", missing=True)
+        configured = bool(realm) and (realm.get("attributes") or {}).get(MARK) == "true"
+        # Numa primeira vez tudo está fora: não há mudança de ninguém para contar.
+        before = drift(admin) if configured else []
         apply_master(admin)
         apply_arven(admin)
-        status = report(drift(admin))
+        found = drift(admin)
+        if not configured:
+            found = enable_once_in_order(admin, found)
+        fixed = [name for name in before if name not in found]
+        for name in fixed:
+            print(f"CORRIGIDO {name}")
+        if fixed:
+            print(f"{len(fixed)} ajuste(s) estavam fora e foram corrigidos; confira quem mexeu")
+        if "arven.enabled" in found:
+            print("arven está desligado e o script não o liga assim: confira o que está fora e, "
+                  "num realm que já esteve ligado, ligue pelo console")
+        status = report(found)
     finally:
         # Também quando algo acima falha: a conta temporária é administradora de tudo.
         remove_own_account(admin)
     return status
+
+
+def wait_for_keycloak(seconds=60):
+    """A conta temporária só é criada com o Keycloak no ar: sem ele, ninguém a apagaria."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if request("GET", "/realms/master")[0] == 200:
+                return True
+        except OSError:
+            pass
+        time.sleep(2)
+    return False
 
 
 def missing_inputs():
@@ -441,7 +518,13 @@ def main():
         print("recusado, preencha: " + " ".join(wrong), file=sys.stderr)
         return 2
     if command == "preflight":
-        return 0
+        if wait_for_keycloak():
+            return 0
+        print("recusado, o Keycloak não respondeu: suba o conjunto com `up -d --wait`",
+              file=sys.stderr)
+        return 1
+    # Um `docker stop` no meio do `apply` passa pelo `finally`, que apaga a conta.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
         return apply() if command == "apply" else report(drift(Admin()))
     except (ApiError, OSError, KeyError) as error:
