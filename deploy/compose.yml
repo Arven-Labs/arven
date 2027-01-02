@@ -180,6 +180,8 @@ services:
       auth:
         ipv4_address: 172.30.254.3
       db-auth: {}
+      # Só para enviar e-mail (SMTP). Não é interna: dá saída à internet.
+      mail: {}
     depends_on:
       db:
         condition: service_healthy
@@ -206,6 +208,25 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Configurar os realms: `./aplicar-realm.sh` (README.md). O script de `keycloak/` roda com o
+  # Python da imagem do portal e entra com uma conta de serviço temporária.
+  keycloak-realm:
+    <<: [*common, *hardened]
+    image: ${ARVEN_PORTAL_IMAGE:?}
+    profiles: [keycloak-realm]
+    restart: "no"
+    env_file:
+      # Como está: uma senha de SMTP com `$` não pode ser interpolada.
+      - path: ${ARVEN_SECRETS:?}/keycloak-realm.env
+        format: raw
+    environment:
+      ARVEN_ADMIN_CLIENT_ID:
+      ARVEN_ADMIN_CLIENT_SECRET:
+    entrypoint: ["python", "-I", "/realm/realm.py"]
+    volumes:
+      - ./keycloak/realm.py:/realm/realm.py:ro
+    networks: [auth]
 
   proxy:
     <<: [*common, *hardened]
@@ -300,6 +321,7 @@ networks:
           ip_range: 172.30.254.8/29
   db-auth:
     internal: true
+  mail: {}
 
 volumes:
   pgdata: {}

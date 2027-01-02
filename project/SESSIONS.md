@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2027-01-02 — Sessão 59 (deploy: realms e login de ponta a ponta, 2c-2a)
+
+- **Pedido:** planejar e implementar a 2c-2; plano lido pelo `security-auditor` e pelo `arquiteto` antes do código. Decisões do dono no [ADR 0016](adr/0016-deploy-em-um-host-com-docker-compose.md).
+- **Feito (arven#586):** `aplicar-realm.sh` e `keycloak/realm.py`, lista de senhas e funções desligadas na imagem, rede de saída `mail`, e o `testar.sh` com o ensaio (`ensaio/ensaio.py`) de realm, deriva, senha, e-mail, login, consentimento, envio ao gateway e recuperação.
+- **Rodada vermelha** (`bc2266d`, scripts vazios): 112 falhas, mas a maior parte vinha de um defeito do ensaio (o admin dele recebia 401). **Valem como prova** só as que não dependiam dele: `apply` sem SMTP sai 0, conjunto de nomes vazio, realm ausente.
+- **Achados do CI:** o `bootstrap-admin` não subia depois que o `master` ganhava a política de senha (impedia o 2º `apply` e a recuperação); o admin criado pela API precisa do escopo `kc-admin-api`; mudar um passo do fluxo mandando só `id` e `requirement` muda a ordem dele (medido na VM).
+- **Fora do plano:** o `apply` roda com o Keycloak no ar (medido: a conta temporária é criada assim).
+- **Fica:** P-16 e P-17.
+
 ### 2026-12-28 — Sessão 58 (deploy: gateway do arca com o P-58)
 
 - **Feito:** o commit fixado do arca no `deploy.yml` passa de `19d5cd6` para `643425b` (arca#944); o `testar.sh` espera `403`, e não `502`, no envio grande com token só de leitura. ADR 0016 e P-15 atualizados.

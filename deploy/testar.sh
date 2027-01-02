@@ -45,7 +45,11 @@ unset ARVEN_HTTPS_ADDRESS
 # Projeto próprio: o fim do teste apaga o volume, e não pode ser o do `name:` do Compose.
 PROJECT=arven-teste
 export COMPOSE_PROJECT_NAME=$PROJECT
-dc() { docker compose -f "$HERE/compose.yml" "$@"; }
+# O `aplicar-realm.sh` respeita o `COMPOSE_FILE`: o ensaio acrescenta o arquivo dele adiante.
+export COMPOSE_FILE=$HERE/compose.yml
+dc() { docker compose "$@"; }
+# A caixa de e-mail do ensaio (SMTP com STARTTLS e senha).
+MAIL_IMAGE='axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721'
 
 exec 3>&1 >"$OUT" 2>&1
 
@@ -61,7 +65,8 @@ finish() {
         cat "$OUT" >&3
     fi
     docker rm -f "$PROJECT-cliente-1" "$PROJECT-cliente-2" "$PROJECT-ocupante" \
-        "$PROJECT-garage" "$PROJECT-purge" "$PROJECT-admin" >/dev/null 2>&1
+        "$PROJECT-garage" "$PROJECT-purge" "$PROJECT-admin" "$PROJECT-ensaio" "$PROJECT-mail" \
+        >/dev/null 2>&1
     dc down -v --remove-orphans >/dev/null 2>&1
     docker network rm "$PROJECT-preparo" >/dev/null 2>&1
     sudo rm -rf "$WORK" "$INSIDE"
@@ -114,6 +119,15 @@ openssl x509 -req -in "$WORK/leaf.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" 
 keep "chave TLS" "$(sed -n 2p "$SECRETS/tls/key.pem")"
 keep "chave da CA" "$(sed -n 2p "$WORK/ca.key")"
 chmod 0644 "$WORK/ca.pem"
+cat >"$WORK/ensaio.yml" <<EOF
+services:
+  keycloak:
+    environment:
+      KC_TRUSTSTORE_PATHS: /ensaio-ca.pem
+    volumes:
+      - $WORK/ca.pem:/ensaio-ca.pem:ro
+EOF
+export COMPOSE_FILE=$HERE/compose.yml:$WORK/ensaio.yml
 # Fechado, para o comando impresso ser quem abre o certificado ao proxy.
 chmod 0600 "$SECRETS/tls/fullchain.pem"
 chmod 0755 "$WORK"
@@ -195,7 +209,7 @@ rm -f "$WORK/key"
 
 # --- subida ---------------------------------------------------------------------------------------
 
-timeout -k 10 300 docker compose -f "$HERE/compose.yml" up -d ||
+timeout -k 10 300 docker compose up -d ||
     { dc logs --no-color; abort "subir o conjunto"; }
 
 container() { dc ps -a -q "$1"; }
@@ -355,23 +369,206 @@ wait_healthy_slow() {
     return 1
 }
 
-# kcadm <argumentos>: dentro do contêiner, onde fica a sessão do admin de ensaio.
+# --- os realms, pelo `aplicar-realm.sh` (ADR 0016, fatia 2c-2a) -----------------------------------
+
+# kcadm <argumentos>: dentro do contêiner, onde fica a sessão da conta de serviço do ensaio.
 kcadm() {
     dc exec -T keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config
 }
+# kc_login <cliente> <segredo>
 kc_login() {
-    dc exec -T -e KC_CLI_PASSWORD="$admin_password" keycloak /opt/keycloak/bin/kcadm.sh \
-        config credentials --server http://localhost:8080 --realm master --user ensaio \
+    dc exec -T -e KC_CLI_CLIENT_SECRET="$2" keycloak /opt/keycloak/bin/kcadm.sh \
+        config credentials --server http://localhost:8080 --realm master --client "$1" \
         --config /tmp/kcadm.config
+}
+# temporary_admin <cliente> <segredo>: como o dono na recuperação (README.md).
+temporary_admin() {
+    ARVEN_TMP_SECRET=$2 dc run -T --rm -e ARVEN_TMP_SECRET keycloak-admin bootstrap-admin \
+        service --optimized --client-id "$1" --client-secret:env ARVEN_TMP_SECRET --no-prompt \
+        >"$WORK/admin" 2>&1
+}
+# aplicar <o que se espera: a saída> <nome>
+aplicar() {
+    local got
+    "$HERE/aplicar-realm.sh" >"$WORK/aplicar" 2>&1
+    got=$?
+    echo "--- aplicar-realm.sh ($2): saída $got ---"
+    show_clean "$WORK/aplicar" "aplicar-realm.sh ($2)"
+    [ "$got" = "$1" ] || fail "aplicar-realm.sh ($2): saiu $got, esperava $1"
+}
+# show_clean <arquivo> <nome>: só imprime o que não leva um segredo (o log do CI é público).
+has_secret() { sed 's/sha256:[0-9a-f]*//g' "$1" | grep -qE '[0-9a-f]{48}'; }
+show_clean() {
+    if has_secret "$1"; then
+        fail "$2: há um segredo na saída, que não é impressa"
+    else
+        cat "$1"
+    fi
+}
+# Clientes administradores que deviam ter sumido. `attributes(*)`: sem o `(*)` o `kcadm` devolve
+# o campo vazio, e a lista sairia sempre vazia.
+temporary_clients() {
+    kcadm get clients -r master --fields 'clientId,attributes(*)' |
+        python3 -I -c 'import json, sys
+print(" ".join(c["clientId"] for c in json.load(sys.stdin)
+               if c.get("attributes", {}).get("is_temporary_admin") == "true"
+               or c["clientId"].startswith("aplicar-")))'
+}
+# ensaio <comando> [argumentos do docker exec]: cada linha FALHOU do roteiro vira uma falha.
+ensaio() {
+    local command=$1 line
+    shift
+    docker exec "$@" "$PROJECT-ensaio" python -I /ensaio/ensaio.py "$command" >"$WORK/ensaio" 2>&1 ||
+        fail "ensaio $command: o roteiro saiu com erro"
+    while IFS= read -r line; do
+        case $line in
+        'FALHOU '*) fail "${line#FALHOU }" ;;
+        'TOKEN '*) anchor_token=${line#TOKEN } ;;
+        *) echo "$line" ;;
+        esac
+    done <"$WORK/ensaio"
 }
 
 admin_password=$(openssl rand -hex 16)
 person_password=$(openssl rand -hex 16)
+ensaio_secret=$(openssl rand -hex 16)
+temporary_secret=$(openssl rand -hex 16)
+# Com `$`, que o Compose interpolaria se o arquivo de ambiente não fosse lido como está.
+smtp_password=$(openssl rand -hex 16)'$x'
 keep "senha do admin de ensaio" "$admin_password"
 keep "senha da pessoa de ensaio" "$person_password"
+keep "segredo do admin do ensaio" "$ensaio_secret"
+keep "segredo temporário do ensaio" "$temporary_secret"
+keep "senha do SMTP" "$smtp_password"
 
 wait_healthy_slow keycloak || fail "emissor: o Keycloak não ficou saudável"
-# O admin nasce como no host: por um serviço avulso, com o Keycloak parado.
+
+# Sem SMTP, o script recusa antes de criar qualquer coisa.
+aplicar 2 "sem SMTP"
+expect "sem SMTP: o realm não pode existir" 404 "$ISSUER/.well-known/openid-configuration"
+
+openssl req -newkey rsa:2048 -nodes -subj '/CN=smtp.arvenhub.com' -keyout "$WORK/smtp.key" \
+    -out "$WORK/smtp.csr" 2>/dev/null || abort "criar o pedido do certificado do SMTP"
+printf '%s\n' 'subjectAltName=DNS:smtp.arvenhub.com' 'basicConstraints=CA:FALSE' \
+    'extendedKeyUsage=serverAuth' 'authorityKeyIdentifier=keyid' >"$WORK/smtp.ext"
+openssl x509 -req -in "$WORK/smtp.csr" -CA "$WORK/ca.pem" -CAkey "$WORK/ca.key" -CAcreateserial \
+    -days 2 -extfile "$WORK/smtp.ext" -out "$WORK/smtp.pem" 2>/dev/null || abort "assinar o SMTP"
+chmod 0644 "$WORK/smtp.pem" "$WORK/smtp.key"
+MP_SMTP_AUTH="keycloak:$smtp_password" docker create --name "$PROJECT-mail" \
+    --network "${PROJECT}_mail" --network-alias smtp.arvenhub.com \
+    --network-alias smtp.outro.invalid -e MP_SMTP_AUTH -e MP_SMTP_REQUIRE_STARTTLS=true \
+    -e MP_SMTP_TLS_CERT=/smtp.pem -e MP_SMTP_TLS_KEY=/smtp.key -v "$WORK/smtp.pem:/smtp.pem:ro" \
+    -v "$WORK/smtp.key:/smtp.key:ro" "$MAIL_IMAGE" >/dev/null || abort "criar a caixa de e-mail"
+docker network connect --alias mailpit "${PROJECT}_web" "$PROJECT-mail" || fail "redes: mailpit"
+docker start "$PROJECT-mail" >/dev/null || abort "subir a caixa de e-mail"
+
+set_env "$SECRETS/keycloak-realm.env" ARVEN_SMTP_HOST smtp.arvenhub.com
+set_env "$SECRETS/keycloak-realm.env" ARVEN_SMTP_PORT 1025
+set_env "$SECRETS/keycloak-realm.env" ARVEN_SMTP_FROM nao-responda@arvenhub.com
+set_env "$SECRETS/keycloak-realm.env" ARVEN_SMTP_USER keycloak
+set_env "$SECRETS/keycloak-realm.env" ARVEN_SMTP_PASSWORD "$smtp_password"
+
+aplicar 0 "num Keycloak vazio"
+grep -q '^CORRIGIDO ' "$WORK/aplicar" && fail "aplicar: disse ter corrigido num Keycloak vazio"
+aplicar 0 "de novo"
+grep -q '^CORRIGIDO ' "$WORK/aplicar" && fail "aplicar: disse ter corrigido sem nada mudado"
+
+# A conta de serviço permanente do ensaio nasce de uma temporária.
+temporary_admin tmp-ensaio "$temporary_secret" ||
+    fail "emissor: o serviço avulso não criou a conta temporária: $(tail -n5 "$WORK/admin")"
+docker create --name "$PROJECT-ensaio" --network "${PROJECT}_web" \
+    --env-file "$SECRETS/keycloak-realm.env" -e ARVEN_ADMIN_CLIENT_ID=ensaio-admin \
+    -e ARVEN_ADMIN_CLIENT_SECRET="$ensaio_secret" -v "$WORK/ca.pem:/teste/ca.pem:ro" \
+    -v "$HERE/ensaio/ensaio.py:/ensaio/ensaio.py:ro" -v "$HERE/keycloak/realm.py:/realm/realm.py:ro" \
+    "$IMAGE" sleep 2000 >/dev/null || abort "criar o contêiner do ensaio"
+docker network connect "${PROJECT}_auth" "$PROJECT-ensaio" || fail "redes: ensaio"
+docker start "$PROJECT-ensaio" >/dev/null || abort "subir o contêiner do ensaio"
+ensaio admin -e ARVEN_ADMIN_CLIENT_ID=tmp-ensaio -e ARVEN_ADMIN_CLIENT_SECRET="$temporary_secret" \
+    -e ENSAIO_SECRET="$ensaio_secret"
+kc_login ensaio-admin "$ensaio_secret" || fail "emissor: o admin de ensaio não entra"
+
+kcadm create users -r arven -s enabled=true -s email="$MARK-usuario@arvenhub.com" \
+    -s username="$MARK-usuario@arvenhub.com" -s emailVerified=true -s firstName=A -s lastName=B ||
+    fail "emissor: não criou a pessoa de ensaio"
+kcadm set-password -r arven --username "$MARK-usuario@arvenhub.com" \
+    --new-password "$person_password" || fail "emissor: não definiu a senha da pessoa"
+subject=$(kcadm get users -r arven -q "username=$MARK-usuario@arvenhub.com" --fields id)
+[[ $subject == *'"id"'* ]] || fail "aplicar: controle, não leu a conta antes"
+aplicar 0 "com uma conta criada"
+[ "$(kcadm get users -r arven -q "username=$MARK-usuario@arvenhub.com" --fields id)" = "$subject" ] ||
+    fail "aplicar: a conta ou o sub mudaram"
+
+delete_master_client() {
+    kcadm delete "clients/$(kcadm get clients -r master -q "clientId=$1" --fields id |
+        python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')" -r master
+}
+# Uma conta temporária que não é deste script (a da recuperação, esquecida) é acusada.
+temporary_admin tmp-plantado "$temporary_secret" || fail "emissor: não plantou a conta temporária"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ "$got" = tmp-plantado ] || fail "aplicar: controle, a conta plantada não aparece na lista: '$got'"
+aplicar 1 "com uma conta temporária esquecida"
+grep -qx 'DERIVA master.temporaryAdmin' "$WORK/aplicar" ||
+    fail "aplicar: não acusou a conta temporária esquecida"
+delete_master_client tmp-plantado || fail "emissor: não apagou a conta plantada"
+# A sobra de uma execução interrompida deste script é apagada, sem alarme.
+temporary_admin aplicar-sobra "$temporary_secret" || fail "emissor: não plantou a sobra"
+aplicar 0 "com a sobra de uma execução anterior"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ -z "$got" ] || fail "aplicar: a sobra continua: $got"
+
+# Com o Keycloak fora do ar a conta não é criada: não haveria quem a apagasse.
+dc stop keycloak >/dev/null || fail "emissor: não parou o Keycloak"
+aplicar 1 "com o Keycloak parado"
+grep -q 'o Keycloak não ficou pronto' "$WORK/aplicar" ||
+    fail "aplicar: parado, não disse o motivo"
+dc start keycloak >/dev/null || fail "emissor: o Keycloak não voltou"
+wait_healthy_slow keycloak || fail "emissor: o Keycloak não voltou saudável"
+kc_login ensaio-admin "$ensaio_secret" || fail "emissor: o admin de ensaio não voltou"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ -z "$got" ] || fail "aplicar: parado, deixou uma conta: $got"
+
+ensaio deriva
+# Sem o escopo `basic` o script não tem como terminar; a conta temporária dele tem de sumir.
+aplicar 1 "sem o escopo basic"
+grep -qx 'ESTAVA FORA arven.registrationAllowed' "$WORK/aplicar" ||
+    fail "aplicar: falhou no meio sem dizer o que estava fora"
+grep -qx 'a execução falhou; confira no console se foram corrigidos' "$WORK/aplicar" ||
+    fail "aplicar: falhou no meio sem mandar conferir"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ -z "$got" ] || fail "aplicar: sobrou conta temporária depois de falhar: $got"
+ensaio restaurar
+ensaio metade
+# O último a gravar o SMTP tem de ser o script, pelo Compose: os `apply` do ensaio leem a senha
+# por outro caminho e esconderiam um `$` interpolado.
+aplicar 0 "depois da deriva"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ -z "$got" ] || fail "aplicar: sobrou conta temporária: $got"
+
+listed=$(dc exec -T keycloak grep -m1 -E '^[a-z0-9]{14,}$' \
+    /opt/keycloak/password-blacklists/senhas.txt) || fail "senha: não há a lista na imagem"
+ensaio politica -e SENHA_DA_LISTA="$listed"
+ensaio senha
+ensaio entrar
+ensaio master
+
+# Recuperação do README: o login do console quebrado, consertado com uma conta temporária.
+ensaio quebrar
+temporary_admin tmp-recupera "$temporary_secret" || fail "recuperação: não criou a conta"
+kc_login tmp-recupera "$temporary_secret" || fail "recuperação: a conta temporária não entra"
+# O passo vai INTEIRO: só `id` e `requirement` zeraria a prioridade e mudaria a ordem do fluxo.
+step=$(kcadm get authentication/flows/browser/executions -r master |
+    python3 -I -c 'import json, sys
+step = next(e for e in json.load(sys.stdin) if e["displayName"] == "forms")
+print(json.dumps(step | {"requirement": "ALTERNATIVE"}))')
+kcadm update authentication/flows/browser/executions -r master -b "$step" ||
+    fail "recuperação: não consertou"
+kcadm delete "clients/$(kcadm get clients -r master -q clientId=tmp-recupera --fields id |
+    python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')" -r master ||
+    fail "recuperação: não apagou a conta temporária"
+ensaio consertado
+kc_login ensaio-admin "$ensaio_secret" || fail "emissor: o admin de ensaio não voltou"
+
+# O admin humano temporário, como o dono o cria: o `check` o acusa enquanto existir.
 dc stop keycloak >/dev/null || fail "emissor: não parou o Keycloak"
 dc run -T --name "$PROJECT-admin" -e SENHA="$admin_password" keycloak-admin \
     bootstrap-admin user --optimized --username ensaio --password:env SENHA >"$WORK/admin" 2>&1 ||
@@ -384,20 +581,16 @@ got=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name
 docker rm "$PROJECT-admin" >/dev/null || fail "emissor: não removeu o serviço avulso"
 dc start keycloak >/dev/null || fail "emissor: o Keycloak não voltou"
 wait_healthy_slow keycloak || fail "emissor: o Keycloak não voltou saudável"
-
-kc_login || fail "emissor: o admin de ensaio não entra"
-# O console entra pelo endereço local; sem isto o login dele iria para o endereço público.
-kcadm update realms/master -s 'attributes.frontendUrl=http://localhost:8081' ||
-    fail "emissor: não gravou o endereço do realm master"
-# O endereço mudou o emissor do token do admin: entra de novo.
-kc_login || fail "emissor: o admin não entra depois do frontendUrl"
-kcadm create realms -s realm=arven -s enabled=true -s eventsEnabled=true ||
-    fail "emissor: não criou o realm de ensaio"
-kcadm create users -r arven -s username="$MARK-usuario" -s enabled=true \
-    -s email=pessoa@arvenhub.com -s emailVerified=true -s firstName=A -s lastName=B ||
-    fail "emissor: não criou a pessoa de ensaio"
-kcadm set-password -r arven --username "$MARK-usuario" --new-password "$person_password" ||
-    fail "emissor: não definiu a senha da pessoa"
+kc_login ensaio-admin "$ensaio_secret" || fail "emissor: o admin de ensaio não voltou"
+aplicar 1 "com o admin temporário"
+grep -qx 'DERIVA master.temporaryAdmin' "$WORK/aplicar" ||
+    fail "aplicar: não acusou o admin temporário"
+kcadm delete "users/$(kcadm get users -r master -q username=ensaio --fields id |
+    python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')" -r master ||
+    fail "emissor: não apagou o admin temporário"
+aplicar 0 "sem o admin temporário"
+# Para provar, abaixo, que o Keycloak não acredita no IP que o cliente diz ter.
+kcadm update realms/arven -s eventsEnabled=true || fail "emissor: não ligou os eventos"
 
 expect "discovery do emissor" 200 -D "$WORK/headers" "$ISSUER/.well-known/openid-configuration"
 [ "$(grep -ci '^strict-transport-security:' "$WORK/headers")" = 1 ] ||
@@ -537,27 +730,24 @@ print("credenciais", status)
 EOF
 chmod 0644 "$WORK/entrar.py"
 docker cp "$WORK/entrar.py" "$PROJECT-cliente-1:/tmp/entrar.py" || fail "emissor: não copiou o login"
-got=$(docker exec -e PESSOA="$MARK-usuario" -e SENHA="$person_password" "$PROJECT-cliente-1" \
+got=$(docker exec -e PESSOA="$MARK-usuario@arvenhub.com" -e SENHA="$person_password" "$PROJECT-cliente-1" \
     python /tmp/entrar.py 2>&1 | tr '\n' ' ')
 [ "$got" = "senha 200 senha 302 token 200 credenciais 200 " ] ||
     fail "emissor: o login pelo proxy deu '${got//$MARK/marca}'"
 
 # Um login errado direto no Keycloak, sem passar pelo proxy: ele não pode acreditar no cabeçalho.
-status=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 198.51.100.99' \
-    -d client_id=admin-cli -d grant_type=password -d "username=$MARK-usuario" -d password=errada \
-    "http://$KC_NET_IP:8080/realms/arven/protocol/openid-connect/token")
-[ "$status" = 400 ] || fail "emissor: o login direto errado deu $status"
-# O endereço de origem do host na rede `auth`, pela rota (o `inspect` nem sempre traz o gateway).
-host_on_auth=$(ip -4 route get "$KC_NET_IP" | grep -oE 'src [0-9.]+' | cut -d' ' -f2)
-[ -n "$host_on_auth" ] || fail "emissor: não achou o endereço do host na rede auth"
+ensaio ip -e PESSOA="$MARK-usuario@arvenhub.com"
+direct_address=$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_auth\").IPAddress}}" \
+    "$PROJECT-ensaio")
+[ -n "$direct_address" ] || fail "emissor: não achou o endereço do ensaio na rede auth"
 
 # O que o Keycloak gravou dos logins: prova que as senhas erradas aconteceram e de que endereços
-# ele soube (o fixo do proxy e, no pedido direto, o do host na rede `auth`).
+# ele soube (o fixo do proxy e, no pedido direto, o do contêiner do ensaio na rede `auth`).
 kcadm get events -r arven >"$WORK/eventos" || fail "emissor: não leu os eventos"
 grep -q '"LOGIN_ERROR"' "$WORK/eventos" || fail "emissor: o login errado não virou evento"
 addresses_seen=$(grep -oE '"ipAddress" *: *"[^"]*"' "$WORK/eventos" | grep -oE '[0-9.:a-f]+"$' |
     tr -d '"' | sort -u | tr '\n' ' ')
-expected=$(printf '%s\n' "$host_on_auth" "$FIXED_IP" | sort -u | tr '\n' ' ')
+expected=$(printf '%s\n' "$direct_address" "$FIXED_IP" | sort -u | tr '\n' ' ')
 [ "$addresses_seen" = "$expected" ] ||
     fail "emissor: os eventos guardam '$addresses_seen', esperava '$expected'"
 
@@ -805,6 +995,26 @@ gexpect "depois de recriar: leitura" 200 -H "$a" "$(blob "$WORK/pequeno")"
 cmp -s "$WORK/body" "$WORK/pequeno" || fail "depois de recriar: os bytes mudaram"
 put "depois de recriar: a cota já usada" 507 "$a" mais
 
+# --- de ponta a ponta: login no portal, consentimento, token e backup --------------------------
+
+account_id=$(admin "SELECT id FROM accounts_account WHERE email = 'nova@arvenhub.com'")
+[ -n "$account_id" ] || fail "ponta a ponta: a conta do login não apareceu no portal"
+dc exec -T portal-login python manage.py backup_subscription grant "${account_id:-sem-conta}" \
+    --until "$(date -d '+30 days' +%F)" --quota-gib 1 >/dev/null ||
+    fail "ponta a ponta: não liberou a assinatura"
+anchor_token=""
+ensaio conectar
+if [ -n "$anchor_token" ]; then
+    keep "token do login de ponta a ponta" "$anchor_token"
+    object conectado $((8 * 1024 * 1024))
+    put "ponta a ponta: envio" 204 "Authorization: Bearer $anchor_token" conectado
+    gexpect "ponta a ponta: leitura" 200 -H "Authorization: Bearer $anchor_token" \
+        "$(blob "$WORK/conectado")"
+    cmp -s "$WORK/body" "$WORK/conectado" || fail "ponta a ponta: os bytes não são os enviados"
+else
+    fail "ponta a ponta: não houve token"
+fi
+
 # --- exclusão de uma conta, com o gateway no ar e um envio no meio ---------------------------------
 
 acc=$(account 4)
@@ -838,7 +1048,7 @@ wait_for() {
 }
 
 mkfifo "$WORK/confirma"
-timeout -k 5 200 docker compose -f "$HERE/compose.yml" run -T --name "$PROJECT-purge" purge "$acc" \
+timeout -k 5 200 docker compose run -T --name "$PROJECT-purge" purge "$acc" \
     <"$WORK/confirma" >"$WORK/purge" 2>&1 &
 purge_pid=$!
 exec 4>"$WORK/confirma"
@@ -936,6 +1146,8 @@ for service in "${services[@]}"; do
     proxy) want=$(sorted "$HERE/nginx/nginx.conf" "$SECRETS/tls/fullchain.pem" "$SECRETS/tls/key.pem") ;;
     db) want=$(sorted "${PROJECT}_pgdata" "$HERE/postgres/papeis.sh") ;;
     gateway) want=$(sorted "${PROJECT}_gateway-state") ;;
+    # Só no ensaio: a CA que o Keycloak aceita no SMTP.
+    keycloak) want=$(sorted "$WORK/ca.pem") ;;
     *) want="" ;;
     esac
     got=$(mounts "$service")
@@ -943,7 +1155,7 @@ for service in "${services[@]}"; do
     # O conjunto exato de redes: uma a mais abre um caminho que as sondas abaixo não veriam.
     case $service in
     db) want=$(sorted db-auth db-login db-token) ;;
-    keycloak) want=$(sorted auth db-auth) ;;
+    keycloak) want=$(sorted auth db-auth mail) ;;
     migrate) want=$(sorted db-login) ;;
     portal-login) want=$(sorted db-login web) ;;
     portal-token) want=$(sorted db-token token) ;;
@@ -970,7 +1182,8 @@ for i in "${!values[@]}"; do
     db.env:KEYCLOAK_DB_PASSWORD | keycloak.env:*DB_PASSWORD) want="db keycloak " ;;
     portal-*.env:*SECRET_KEY) want="portal-login portal-token " ;;
     migrate.env:*SECRET*) want="migrate " ;;
-    portal-login.env:*OIDC*) want="portal-login " ;;
+    # O mesmo valor no cliente `portal`; o serviço que o grava não fica no ar.
+    portal-login.env:*OIDC* | keycloak-realm.env:*OIDC*) want="portal-login " ;;
     portal-token.env:*OIDC*) want="portal-token " ;;
     gateway.env:*) want="gateway " ;;
     # A credencial que apaga só existe no contêiner do purge, que não é um serviço no ar.
@@ -1206,13 +1419,14 @@ now=$(sudo sha256sum "$SECRETS/chave.pem" | cut -d' ' -f1)
 "$HERE/preparar.sh" "$INSIDE" >/dev/null || fail "preparar.sh: não gerou dentro do repositório"
 [ -f "$INSIDE/portal-token.env" ] || fail "preparar.sh: faltam os arquivos para o teste do git"
 [ -f "$INSIDE/keycloak.env" ] || fail "preparar.sh: não gerou keycloak.env"
+[ -f "$INSIDE/keycloak-realm.env" ] || fail "preparar.sh: não gerou keycloak-realm.env"
 for file in "$INSIDE"/*.env "$INSIDE/chave.pem" "$INSIDE/tls/key.pem" "$HERE/secrets/qualquer"; do
     git -C "$REPO" check-ignore -q "$file" || fail "git: ${file#"$HERE"/} não é ignorado"
 done
 
 # --- parada ---------------------------------------------------------------------------------------
 
-timeout -k 5 120 docker compose -f "$HERE/compose.yml" stop >/dev/null || fail "parada: o stop não voltou"
+timeout -k 5 120 docker compose stop >/dev/null || fail "parada: o stop não voltou"
 for service in "${services[@]}"; do
     code=$(inspect "$service" '{{.State.ExitCode}}')
     # A imagem do gateway para com `SIGKILL`: ele não trata sinais (runbook do arca).

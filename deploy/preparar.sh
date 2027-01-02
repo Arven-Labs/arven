@@ -20,6 +20,7 @@ secret_key=$(random)
 owner_password=$(random)
 app_password=$(random)
 keycloak_password=$(random)
+oidc_secret=$(random)
 
 cat >"$work/db.env" <<EOF
 POSTGRES_PASSWORD=$(random)
@@ -38,11 +39,20 @@ ARVEN_PORTAL_SECRET_KEY=$(random)
 ARVEN_PORTAL_DB_PASSWORD=$owner_password
 ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
 EOF
-# O segredo OIDC do login é trocado pelo do emissor.
+# O segredo OIDC do login é o mesmo que o `aplicar-realm.sh` grava no cliente `portal`.
 cat >"$work/portal-login.env" <<EOF
 ARVEN_PORTAL_SECRET_KEY=$secret_key
 ARVEN_PORTAL_DB_PASSWORD=$app_password
-ARVEN_PORTAL_OIDC_CLIENT_SECRET=$(random)
+ARVEN_PORTAL_OIDC_CLIENT_SECRET=$oidc_secret
+EOF
+# O SMTP sai vazio, para o operador preencher: o `aplicar-realm.sh` recusa sem ele.
+cat >"$work/keycloak-realm.env" <<EOF
+ARVEN_PORTAL_OIDC_CLIENT_SECRET=$oidc_secret
+ARVEN_SMTP_HOST=
+ARVEN_SMTP_PORT=587
+ARVEN_SMTP_FROM=
+ARVEN_SMTP_USER=
+ARVEN_SMTP_PASSWORD=
 EOF
 # O `kid` e o `aud` são os mesmos no portal, que assina, e no gateway, que confere.
 kid=arven-$(date -u +%Y%m%d)-$(openssl rand -hex 3)
@@ -92,5 +102,7 @@ Segredos gerados em $destination. Falta:
        sudo chmod 0644 $destination/tls/fullchain.pem
        sudo chown 101:101 $destination/tls/key.pem && sudo chmod 0400 $destination/tls/key.pem
   3. preencher o S3 em $destination/gateway.env, com uma credencial que não apaga, e em
-     $destination/purge.env, com a que apaga.
+     $destination/purge.env, com a que apaga;
+  4. preencher o SMTP em $destination/keycloak-realm.env e, com o conjunto no ar, rodar
+     ARVEN_SECRETS=$destination ./aplicar-realm.sh (README.md).
 EOF
