@@ -391,6 +391,83 @@ def other_account():
     say("e.sem max_age mostra o e-mail da Ana", ana_email in page)
 
 
+def seen(page):
+    return re.sub(r"if \(typeof.*?\); \}", "", visible(page, 900))
+
+
+def login_as_ana():
+    jar = {}
+    _, email, password = STATE["users"]["ana"]
+    _, page, _ = open_page(auth_url("arven", "portal", REDIRECT, prompt="login", max_age="0"), jar)
+    _, _, location = submit(page, {"username": email, "password": password}, jar)
+    if not got_code(location):
+        raise RuntimeError("a Ana não entrou")
+    return jar
+
+
+def try_bia(label, page, jar):
+    _, email, password = STATE["users"]["bia"]
+    action, fields = parse_form(page)
+    say(f"{label} campos", sorted(fields))
+    say(f"{label} mostra a Ana", STATE["users"]["ana"][1] in page)
+    if not action or "username" not in fields:
+        say(f"{label} tela", seen(page))
+        return None
+    _, answer, location = follow(*form(action, dict(fields, username=email, password=password),
+                                       jar), jar)
+    say(f"{label} Bia entra", got_code(location))
+    if not got_code(location):
+        say(f"{label} resposta", seen(answer))
+        say(f"{label} resposta mostra a Ana", STATE["users"]["ana"][1] in answer)
+    return answer
+
+
+def switch_restart():
+    ask = auth_url("arven", "portal", REDIRECT, prompt="login", max_age="0")
+    jar = login_as_ana()
+    _, page, _ = open_page(ask, jar)
+    tags = re.findall(r"<a[^>]*(?:reset-login|restart)[^>]*>", page)
+    say("e1.tag do link", [re.sub(r"(session_code|client_data|tab_id)=[^&\"]*", r"\1=x", t)
+                           for t in tags])
+    links = [html.unescape(x) for x in re.findall(r'href="([^"]*restart[^"]*)"', page)]
+    if not links:
+        say("e1.sem link de reinício", seen(page))
+        return
+    _, page, location = open_page(links[0], jar)
+    say("e1.depois do link", [got_code(location), sorted(parse_form(page)[1])])
+    try_bia("e1", page, jar)
+    _, page, _ = open_page(ask, jar)
+    try_bia("e1.novo pedido", page, jar)
+
+
+def switch_logout():
+    ask = auth_url("arven", "portal", REDIRECT, prompt="login", max_age="0")
+    jar = login_as_ana()
+    _, page, location = open_page(
+        "/realms/arven/protocol/openid-connect/logout?client_id=portal", jar)
+    say("e3.logout sem id_token_hint", seen(page))
+    action, fields = parse_form(page)
+    say("e3.confirmação campos", sorted(fields))
+    if action:
+        _, page, location = follow(*form(action, fields, jar), jar)
+        say("e3.depois de confirmar", seen(page))
+    _, page, _ = open_page(ask, jar)
+    try_bia("e3", page, jar)
+
+
+def switch_no_cookie():
+    admin = STATE["admin"]
+    path = "/arven/authentication/flows/browser/executions"
+    cookie = next(e for e in admin.get(path) if e.get("providerId") == "auth-cookie")
+    admin.call("PUT", path, dict(cookie, requirement="DISABLED"), expect=(200, 202, 204))
+    ask = auth_url("arven", "portal", REDIRECT, prompt="login", max_age="0")
+    jar = login_as_ana()
+    _, page, _ = open_page(ask, jar)
+    try_bia("e2", page, jar)
+    say("e2.minha conta", request("GET", "/realms/arven/account/")[0])
+    admin.call("PUT", path, dict(cookie, requirement="ALTERNATIVE"), expect=(200, 202, 204))
+
+
 def flows():
     admin = STATE["admin"]
     return admin.get("/master/authentication/flows/browser/executions")
@@ -432,7 +509,8 @@ def second_factor():
     subflow = [e for e in flows() if e.get("authenticationFlow") and e["level"] < otp["level"]
                and e["index"] >= 0 and "2FA" in e["displayName"]][-1]
     set_requirement(otp, "REQUIRED")
-    _, page, location = submit(open_page(console_auth(), {})[1], credentials, {})
+    probe = {}
+    _, page, location = submit(open_page(console_auth(), probe)[1], credentials, probe)
     say("c.só o OTP REQUIRED: entra só com senha", [got_code(location), visible(page, 200)])
     set_requirement(find(lambda e: e.get("id") == subflow["id"]), "REQUIRED")
     show_flow("c.fluxo com os dois")
@@ -517,9 +595,10 @@ def main():
     start_kc()
     measure("bootstrap", bootstrap_service)
     for name, function in (("padrões", defaults), ("senhas", passwords), ("cliente", client),
-                           ("outra conta", other_account), ("segundo fator", second_factor),
-                           ("recuperação", recovery), ("direct grant", direct_grant),
-                           ("páginas", pages)):
+                           ("outra conta", other_account), ("reinício", switch_restart),
+                           ("logout", switch_logout), ("sem cookie", switch_no_cookie),
+                           ("segundo fator", second_factor), ("recuperação", recovery),
+                           ("direct grant", direct_grant), ("páginas", pages)):
         measure(name, function)
     say("medições que falharam", FAILED)
     raise SystemExit(1 if FAILED else 0)
