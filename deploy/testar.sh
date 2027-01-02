@@ -533,8 +533,10 @@ aplicar 1 "sem o escopo basic"
 got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
 [ -z "$got" ] || fail "aplicar: sobrou conta temporária depois de falhar: $got"
 ensaio restaurar
-aplicar 0 "depois da deriva"
 ensaio metade
+# O último a gravar o SMTP tem de ser o script, pelo Compose: os `apply` do ensaio leem a senha
+# por outro caminho e esconderiam um `$` interpolado.
+aplicar 0 "depois da deriva"
 got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
 [ -z "$got" ] || fail "aplicar: sobrou conta temporária: $got"
 
