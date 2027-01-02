@@ -4,7 +4,8 @@ Roda num contêiner nas redes `web` e `auth`, como um navegador (pelo proxy), um
 (pela API do Keycloak) e o leitor da caixa de e-mail (Mailpit). Cada falha vira uma linha
 `FALHOU ...`. O log do CI é público: nunca imprime senha, segredo, token nem link de e-mail.
 
-Uso: ensaio.py <admin | deriva | politica | senha | entrar | conectar | master | quebrar | consertado>
+Uso: ensaio.py <admin | deriva | restaurar | metade | politica | senha | entrar | conectar | ip |
+     master | quebrar | consertado>
 """
 
 import base64
@@ -203,7 +204,8 @@ def kc_login(email, password, browser=None):
     if "username" in fields_of(page):
         values["username"] = email
     _, page, url = browser.submit(page, url, values)
-    return url.startswith(f"{PORTAL}/"), page
+    # Com `code`: um `error=` também volta ao portal e não é uma entrada.
+    return url.startswith(f"{PORTAL}/") and got_code(url), page
 
 
 # --- API de administração -------------------------------------------------------------------------
@@ -367,12 +369,24 @@ def drift_cases(admin):
     field("arven", "sslRequired", "none")
     field("arven", "defaultSignatureAlgorithm", "RS512")
     field("arven", "browserFlow", "direct grant")
+    # O mesmo nome por outro caminho: o fluxo ligado é o certo, mas um passo dele mudou.
+    add("arven.browserFlow", lambda: admin.requirement(
+        "arven", lambda e: e.get("providerId") == "auth-cookie", "DISABLED"))
+    field("arven", "registrationFlow", "browser")
+    field("arven", "resetCredentialsFlow", "browser")
+    field("arven", "directGrantFlow", "browser")
+    field("arven", "clientAuthenticationFlow", "browser")
+    field("arven", "actionTokenGeneratedByAdminLifespan", 864000)
 
-    def smtp():
-        server = admin.get("/arven")["smtpServer"]
-        admin.realm("arven", smtpServer=server | {"starttls": "false"})
+    def smtp(**changes):
+        def change():
+            server = admin.get("/arven")["smtpServer"]
+            admin.realm("arven", smtpServer=server | changes)
 
-    add("arven.smtpServer", smtp)
+        return change
+
+    add("arven.smtpServer", smtp(starttls="false"))
+    add("arven.smtpServer", smtp(host="smtp.outro.invalid"))
 
     def frontend_url():
         attributes = admin.get("/arven")["attributes"]
@@ -460,6 +474,31 @@ def drift_cases(admin):
     field("master", "quickLoginCheckMilliSeconds", 1)
     field("master", "minimumQuickLoginWaitSeconds", 1)
     field("master", "passwordPolicy", "length(8)")
+    field("master", "registrationAllowed", True)
+    field("master", "browserFlow", "direct grant")
+
+    # Um cliente que ignora o fluxo do realm. O `apply` só acusa.
+    def flow_override(realm):
+        def change():
+            flows = admin.get(f"/{realm}/authentication/flows")
+            flow = next(f["id"] for f in flows if f["alias"] == "direct grant")
+            client = admin.client(realm, "account")
+            admin.put(f"/{realm}/clients/{client['id']}",
+                      client | {"authenticationFlowBindingOverrides": {"browser": flow}})
+
+        def undo():
+            client = admin.client(realm, "account")
+            admin.put(f"/{realm}/clients/{client['id']}",
+                      client | {"authenticationFlowBindingOverrides": {"browser": ""}})
+
+        add(f"{realm}.flowOverrides", change, undo)
+
+    flow_override("arven")
+    flow_override("master")
+    add("arven.directAccessGrants", lambda: admin.change_client(
+        "arven", "account-console", directAccessGrantsEnabled=True))
+    add("arven.implicitFlow", lambda: admin.change_client(
+        "arven", "account", implicitFlowEnabled=True))
 
     def master_frontend():
         attributes = admin.get("/master")["attributes"]
@@ -477,8 +516,8 @@ def drift_cases(admin):
     return cases
 
 
-def drifted(output):
-    return {line.split()[1] for line in output.splitlines() if line.startswith("DERIVA ")}
+def drifted(output, prefix="DERIVA "):
+    return {line.split()[1] for line in output.splitlines() if line.startswith(prefix)}
 
 
 def cmd_deriva():
@@ -504,8 +543,17 @@ def cmd_deriva():
             if undo:
                 undo()
             status, output = run_realm("apply")
-            check(status == 0, f"deriva: {name}: o apply não corrigiu ({status}, "
-                               f"{sorted(drifted(output))})")
+            if name == "arven.enabled":
+                # Desligado por alguém: o script avisa e não religa.
+                check(status == 1 and name in drifted(output) and "está desligado" in output
+                      and not admin.get("/arven")["enabled"],
+                      f"deriva: o apply religou o realm desligado, ou não avisou ({status})")
+                admin.realm("arven", enabled=True)
+                continue
+            fixed = drifted(output, "CORRIGIDO ")
+            check(status == 0 and (undo is not None or name in fixed),
+                  f"deriva: {name}: o apply não corrigiu e disse ({status}, "
+                  f"{sorted(drifted(output))}, corrigidos {sorted(fixed)})")
         except Exception as error:
             falhou(f"deriva: {name}: {type(error).__name__}: {str(error)[:200]}")
 
@@ -521,6 +569,30 @@ def rename_scope(admin, old, new):
 
 def cmd_restaurar():
     rename_scope(Admin(), "basic-fora", "basic")
+
+
+def cmd_metade():
+    """O realm que uma primeira execução interrompida deixou: desligado e sem a marca."""
+    admin = Admin()
+
+    def leave():
+        attributes = admin.get("/arven")["attributes"] | {"arvenConfigured": ""}
+        admin.realm("arven", enabled=False, attributes=attributes)
+
+    def enabled():
+        return admin.get("/arven")["enabled"]
+
+    # Com algo que o `apply` não conserta, não liga.
+    leave()
+    admin.call("POST", "/arven/clients", {"clientId": "intruso", "publicClient": True,
+                                          "attributes": {"pkce.code.challenge.method": "S256"}})
+    status, output = run_realm("apply")
+    check(status == 1 and not enabled() and "arven.clients" in drifted(output),
+          f"metade: com um cliente a mais, o apply ligou o realm ou saiu {status}")
+    admin.call("DELETE", f"/arven/clients/{admin.client('arven', 'intruso')['id']}")
+    status, output = run_realm("apply")
+    check(status == 0 and enabled() and not drifted(output, "CORRIGIDO "),
+          f"metade: o apply não terminou o realm ({status}, {sorted(drifted(output))})")
 
 
 # --- o IP que o emissor registra ------------------------------------------------------------------

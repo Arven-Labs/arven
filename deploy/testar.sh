@@ -393,15 +393,26 @@ aplicar() {
     "$HERE/aplicar-realm.sh" >"$WORK/aplicar" 2>&1
     got=$?
     echo "--- aplicar-realm.sh ($2): saída $got ---"
-    cat "$WORK/aplicar"
+    show_clean "$WORK/aplicar" "aplicar-realm.sh ($2)"
     [ "$got" = "$1" ] || fail "aplicar-realm.sh ($2): saiu $got, esperava $1"
-    grep -qE '[0-9a-f]{48}' "$WORK/aplicar" && fail "aplicar-realm.sh ($2): há um segredo na saída"
 }
+# show_clean <arquivo> <nome>: só imprime o que não leva um segredo (o log do CI é público).
+has_secret() { grep -qE '(^|[^0-9a-f:])[0-9a-f]{48}' "$1"; }
+show_clean() {
+    if has_secret "$1"; then
+        fail "$2: há um segredo na saída, que não é impressa"
+    else
+        cat "$1"
+    fi
+}
+# Clientes administradores que deviam ter sumido. `attributes(*)`: sem o `(*)` o `kcadm` devolve
+# o campo vazio, e a lista sairia sempre vazia.
 temporary_clients() {
-    kcadm get clients -r master --fields clientId,attributes |
+    kcadm get clients -r master --fields 'clientId,attributes(*)' |
         python3 -I -c 'import json, sys
 print(" ".join(c["clientId"] for c in json.load(sys.stdin)
-               if c.get("attributes", {}).get("is_temporary_admin") == "true"))'
+               if c.get("attributes", {}).get("is_temporary_admin") == "true"
+               or c["clientId"].startswith("aplicar-")))'
 }
 # ensaio <comando> [argumentos do docker exec]: cada linha FALHOU do roteiro vira uma falha.
 ensaio() {
@@ -422,7 +433,8 @@ admin_password=$(openssl rand -hex 16)
 person_password=$(openssl rand -hex 16)
 ensaio_secret=$(openssl rand -hex 16)
 temporary_secret=$(openssl rand -hex 16)
-smtp_password=$(openssl rand -hex 16)
+# Com `$`, que o Compose interpolaria se o arquivo de ambiente não fosse lido como está.
+smtp_password=$(openssl rand -hex 16)'$x'
 keep "senha do admin de ensaio" "$admin_password"
 keep "senha da pessoa de ensaio" "$person_password"
 keep "segredo do admin do ensaio" "$ensaio_secret"
@@ -457,7 +469,9 @@ set_env "$SECRETS/keycloak-realm.env" ARVEN_SMTP_USER keycloak
 set_env "$SECRETS/keycloak-realm.env" ARVEN_SMTP_PASSWORD "$smtp_password"
 
 aplicar 0 "num Keycloak vazio"
+grep -q '^CORRIGIDO ' "$WORK/aplicar" && fail "aplicar: disse ter corrigido num Keycloak vazio"
 aplicar 0 "de novo"
+grep -q '^CORRIGIDO ' "$WORK/aplicar" && fail "aplicar: disse ter corrigido sem nada mudado"
 
 # A conta de serviço permanente do ensaio nasce de uma temporária.
 temporary_admin tmp-ensaio "$temporary_secret" ||
@@ -484,14 +498,43 @@ aplicar 0 "com uma conta criada"
 [ "$(kcadm get users -r arven -q "username=$MARK-usuario@arvenhub.com" --fields id)" = "$subject" ] ||
     fail "aplicar: a conta ou o sub mudaram"
 
+delete_master_client() {
+    kcadm delete "clients/$(kcadm get clients -r master -q "clientId=$1" --fields id |
+        python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')" -r master
+}
+# Uma conta temporária que não é deste script (a da recuperação, esquecida) é acusada.
+temporary_admin tmp-plantado "$temporary_secret" || fail "emissor: não plantou a conta temporária"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ "$got" = tmp-plantado ] || fail "aplicar: controle, a conta plantada não aparece na lista: '$got'"
+aplicar 1 "com uma conta temporária esquecida"
+grep -qx 'DERIVA master.temporaryAdmin' "$WORK/aplicar" ||
+    fail "aplicar: não acusou a conta temporária esquecida"
+delete_master_client tmp-plantado || fail "emissor: não apagou a conta plantada"
+# A sobra de uma execução interrompida deste script é apagada, sem alarme.
+temporary_admin aplicar-sobra "$temporary_secret" || fail "emissor: não plantou a sobra"
+aplicar 0 "com a sobra de uma execução anterior"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ -z "$got" ] || fail "aplicar: a sobra continua: $got"
+
+# Com o Keycloak fora do ar a conta não é criada: não haveria quem a apagasse.
+dc stop keycloak >/dev/null || fail "emissor: não parou o Keycloak"
+aplicar 1 "com o Keycloak parado"
+grep -q 'o Keycloak não respondeu' "$WORK/aplicar" ||
+    fail "aplicar: parado, não disse o motivo"
+dc start keycloak >/dev/null || fail "emissor: o Keycloak não voltou"
+wait_healthy_slow keycloak || fail "emissor: o Keycloak não voltou saudável"
+kc_login ensaio-admin "$ensaio_secret" || fail "emissor: o admin de ensaio não voltou"
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
+[ -z "$got" ] || fail "aplicar: parado, deixou uma conta: $got"
+
 ensaio deriva
 # Sem o escopo `basic` o script não tem como terminar; a conta temporária dele tem de sumir.
-"$HERE/aplicar-realm.sh" >"$WORK/aplicar" 2>&1 && fail "aplicar: sem o escopo basic, saiu 0"
-cat "$WORK/aplicar"
+aplicar 1 "sem o escopo basic"
 got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
 [ -z "$got" ] || fail "aplicar: sobrou conta temporária depois de falhar: $got"
 ensaio restaurar
 aplicar 0 "depois da deriva"
+ensaio metade
 got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
 [ -z "$got" ] || fail "aplicar: sobrou conta temporária: $got"
 
