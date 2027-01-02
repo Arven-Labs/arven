@@ -50,7 +50,7 @@ A 2c foi dividida pelo dono em **2c-1** (o Keycloak sobe) e **2c-2** (o realm e 
 - **Console:** `ssh -L 8081:<IP do Keycloak>:8080`, com `KC_HOSTNAME_ADMIN=http://localhost:8081` e o `frontendUrl` do `master` igual, posto à mão (README). Admin criado por um serviço avulso, com o Keycloak parado.
 - **Medido na VM, num Chromium:** a "minha conta" entra, troca a senha e sai pelo proxy; o console loga por `localhost:8081`.
 
-**Para a 2c-2:**
+**Para a 2c-2** (o que a 2c-2a fez está em "Como a 2c-2a ficou"; o comando de eventos fica para a 2c-2b):
 - O comando de eventos exige `https` e recusa loopback, e o proxy responde 404 em `/admin`: ele precisa de um `listen 8443 ssl` interno no proxy, só numa rede que o processo do comando alcance. **Não medido**, inclusive com `KC_HOSTNAME_ADMIN` apontando para outro endereço. Não publicar `/admin` nem afrouxar o https.
 - Desligar o login direto do `admin-cli` (todo realm novo nasce com ele ligado) e ligar a proteção de força bruta em `arven` e `master`, com teste que exija a recusa: o `token` não tem limite de taxa no proxy. **Impede abrir.**
 - O script do realm grava também o `frontendUrl` do `master`, e o passo manual sai do README. Admin permanente com segundo fator, e o temporário apagado.
@@ -62,7 +62,8 @@ A 2c-2 foi dividida em **2c-2a** (realms, admin e login de ponta a ponta) e **2c
 
 - **Decisões do dono:** só ele cria contas, e a primeira senha vai por e-mail com link; realm por script pela API de admin; console só por túnel; Google depois; senha de 12 ou mais, diferente do usuário e do e-mail, fora da lista das comuns; telas e e-mails em pt-BR; a checagem de deriva roda só junto do `apply`.
 - **Sem segundo fator para as pessoas na v1:** um invasor plantaria um fator que o reset não remove. O `master` exige OTP, com o subfluxo **e** o formulário de código em `REQUIRED`.
-- **`aplicar-realm.sh`:** valida as entradas, cria uma conta de serviço temporária com o Keycloak no ar, aplica, confere e a apaga. Não apaga realm nem usuário.
+- **`aplicar-realm.sh`:** valida as entradas e espera o Keycloak, cria uma conta de serviço temporária, aplica, confere e a apaga. Não apaga realm nem usuário. O que desfaz de uma mudança à mão sai como `CORRIGIDO <ajuste>`, e um realm `arven` desligado depois de já ter sido ligado **continua desligado** (decisões do dono; a marca é o atributo `arvenConfigured` do realm).
+- **Volta de imagem:** a política gravada no banco cita a lista de senhas. Sem ela o `bootstrap-admin` não sobe; para voltar a imagem ou renomear a lista, tire antes `passwordBlacklist` da política dos dois realms.
 - **Saída à internet:** o Keycloak ganha a rede `mail`, que não é interna, para o SMTP. **Muda o "sem saída à internet" da 2c-1**, e a saída é geral, não só para o servidor de e-mail (risco aceito pelo dono).
 - **Medido no CI:** o `bootstrap-admin` também lê a política de senha do `master` e não sobe sem o caminho da lista, que por isso vai por variável na imagem. Desde o Keycloak 26 a API de admin só aceita token com o escopo `kc-admin-api`, que um cliente criado por ela não ganha.
 - **Limite:** "Usar outra conta" no portal não encerra a sessão do Keycloak, que continua pedindo a senha do mesmo e-mail. **Impede abrir** (PR próprio no portal).
@@ -93,7 +94,7 @@ O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDIN
 | Sem o IP real, todos podem dividir o balde do `revoke` no proxy: um estranho faz o "desconectar" do app falhar, e a credencial fica viva até 90 dias | 4; **impede abrir** | dois clientes externos |
 | Proxy sem limite de conexões nem prazo curto para cabeçalho e corpo: um cliente só pode ocupar as 512 conexões (lido na fonte, **não medido**) | 4 (o limite por IP pede o IP real); **impede abrir** | um cliente lento não derruba os outros |
 | Sem o IP real, o limite dos formulários do emissor é um balde só: um estranho pode barrar o login de todos | 4; **impede abrir** | dois clientes externos |
-| Login direto do `admin-cli` desligado e força bruta ligada em `arven` e `master` | 2c-2; **impede abrir** | pedido direto ao `token` recusado |
+| Login direto do `admin-cli` desligado e força bruta ligada em `arven` e `master` | **feito na 2c-2a** | pedido direto ao `token` recusado (`testar.sh`) |
 | `purge_rate_windows`, `purge_authorization_codes` e `clearsessions` agendados, com alerta; NTP nos hosts | 4 | runbook |
 | Cópia e restauração (abaixo) | 4 | runbook e ensaio de restauração |
 | E-mail de aviso a cada credencial emitida (ADR 0011, 8 e 12) | código feito na Sessão 54 (`send_notices`); **nada sai até a linha de baixo** | testes, sem SMTP real |

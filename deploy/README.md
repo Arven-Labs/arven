@@ -36,22 +36,23 @@ E então `docker compose up -d`.
 - O gateway não tem `healthcheck`: com o S3 vazio ou malformado ele reinicia em laço e o `up -d` termina bem. Confira com `docker compose logs gateway` (tem de aparecer `listening on`). A linha não prova a credencial nem o endereço do S3: a prova é um envio e uma leitura.
 - O gateway não tem limite de memória aqui; o pior caso está no runbook do arca.
 - O Keycloak usa a rede `172.30.254.0/28`, com o proxy em `172.30.254.2` e ele em `172.30.254.3`. Para mudar a faixa, mude juntos no `compose.yml` a `subnet`, o `ip_range`, os dois `ipv4_address`, `KC_PROXY_TRUSTED_ADDRESSES`, o `KC_NET_IP` do `testar.sh` e o IP do túnel abaixo.
-- O host precisa do Docker Engine 28 ou mais novo, e de um clone com `nginx.conf` e `papeis.sh` legíveis por todos (um `umask 077` os fecha).
+- O host precisa do Docker Engine 28 ou mais novo, e de um clone com `nginx.conf`, `papeis.sh` e `keycloak/realm.py` legíveis por todos (um `umask 077` os fecha).
 
 ## Keycloak: realms, admin e console
 
 ### Realms
 
-Os realms `arven` (as pessoas) e `master` (a administração) são configurados por script, nunca à mão. Precisa do conjunto no ar e do SMTP preenchido em `keycloak-realm.env`, na pasta dos segredos (o Keycloak usa STARTTLS com senha):
+Os realms `arven` (as pessoas) e `master` (a administração) são configurados por script, nunca à mão. Precisa do conjunto no ar (`docker compose up -d --wait`) e do SMTP preenchido em `keycloak-realm.env`, na pasta dos segredos (o Keycloak usa STARTTLS com senha). Este arquivo é lido como está: sem aspas, e um `$` na senha não precisa de escape.
 
 ```bash
 ./aplicar-realm.sh
 ```
 
-- Rode depois da primeira subida, depois de mudar o script ou o SMTP, e para conferir: **não há checagem agendada**, então uma mudança feita no console só aparece na próxima execução.
-- Saída 0 é "em ordem"; 1 é falha ou linhas `DERIVA <ajuste>`; 2 é entrada que falta, e nada foi tocado.
-- O script **não apaga** realm, usuário, cliente criado à mão, provedor de identidade nem admin temporário, e não reordena os passos do fluxo de login: a linha `DERIVA` deles continua até você os corrigir no console.
-- A senha do SMTP não é conferida (a API a devolve mascarada). O teste é mandar um e-mail de verdade.
+- Rode depois da primeira subida, depois de mudar o script ou o SMTP, e para conferir. **Não há checagem agendada:** uma mudança feita no console só aparece na próxima execução, que a desfaz e imprime `CORRIGIDO <ajuste>`.
+- Saída 0 é "em ordem" (com ou sem `CORRIGIDO`); 1 é falha ou linhas `DERIVA <ajuste>`, o que ficou fora; 2 é entrada que falta, e nada foi tocado.
+- O script **não apaga** realm, usuário, cliente criado à mão, provedor de identidade nem admin temporário, não tira o fluxo próprio de um cliente e não reordena os passos do fluxo de login: a linha `DERIVA` deles continua até você os corrigir no console.
+- **Realm `arven` desligado por você continua desligado**: o script avisa, e quem religa é você, no console. Na primeira vez ele só o liga sem nada fora do esperado.
+- O que ele **não confere**: a senha do SMTP (a API a devolve mascarada; o teste é mandar um e-mail de verdade), clientes e admins permanentes a mais no realm `master`, os endereços de retorno dos clientes `account` e `account-console`, e os passos do fluxo de redefinição de senha.
 - Ele cria uma conta de serviço administradora que dura só a execução. Se for interrompido à força, a conta pode sobrar: a próxima execução a apaga.
 
 ### Console
@@ -83,7 +84,7 @@ A senha de admin segue a política (12 ou mais, fora da lista das comuns). O `kc
 
 ### Contas de pessoas
 
-Só você cria. No console, realm `arven`: crie o usuário com o e-mail e, em "Credentials", "Credential reset", mande por e-mail as ações "Verify Email" e "Update Password". A pessoa define a senha pelo link.
+Só você cria. No console, realm `arven`: crie o usuário com o e-mail, o nome e o sobrenome e, em "Credentials", "Credential reset", mande por e-mail as ações "Verify Email" e "Update Password". A pessoa define a senha pelo link.
 
 ### Perdeu o acesso ao console
 
