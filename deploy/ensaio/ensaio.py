@@ -224,7 +224,8 @@ class Admin:
             self.login()
             return self.call(method, path, data, expect, retry=False)
         if expect and status not in expect:
-            raise RuntimeError(f"{method} {path}: {status} {text[:300]}")
+            reason = response_headers.get("WWW-Authenticate", "")
+            raise RuntimeError(f"{method} {path}: {status} {text[:200]} {reason[:200]}")
         parsed = json.loads(text) if text[:1] in ("[", "{") else text
         return status, response_headers, parsed
 
@@ -388,6 +389,11 @@ def drift_cases(admin):
         add(f"arven.client.portal.{name}",
             lambda: admin.change_client("arven", "portal", attributes, **changes))
 
+    portal("enabled", enabled=False)
+    portal("standardFlowEnabled", standardFlowEnabled=False)
+    for client_id in ("account-console", "security-admin-console"):
+        add(f"arven.client.{client_id}.pkce",
+            lambda c=client_id: admin.change_client("arven", c, {"pkce.code.challenge.method": ""}))
     portal("redirectUris", redirectUris=[f"{PORTAL}/login/callback", "https://outro.invalid/*"])
     portal("webOrigins", webOrigins=["https://outro.invalid"])
     portal("publicClient", publicClient=True)
@@ -434,6 +440,9 @@ def drift_cases(admin):
     field("master", "failureFactor", 30)
     field("master", "waitIncrementSeconds", 1)
     field("master", "maxFailureWaitSeconds", 60)
+    field("master", "maxDeltaTimeSeconds", 60)
+    field("master", "quickLoginCheckMilliSeconds", 1)
+    field("master", "minimumQuickLoginWaitSeconds", 1)
     field("master", "passwordPolicy", "length(8)")
 
     def master_frontend():

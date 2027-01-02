@@ -479,6 +479,7 @@ kcadm create users -r arven -s enabled=true -s email="$MARK-usuario@arvenhub.com
 kcadm set-password -r arven --username "$MARK-usuario@arvenhub.com" \
     --new-password "$person_password" || fail "emissor: não definiu a senha da pessoa"
 subject=$(kcadm get users -r arven -q "username=$MARK-usuario@arvenhub.com" --fields id)
+[[ $subject == *'"id"'* ]] || fail "aplicar: controle, não leu a conta antes"
 aplicar 0 "com uma conta criada"
 [ "$(kcadm get users -r arven -q "username=$MARK-usuario@arvenhub.com" --fields id)" = "$subject" ] ||
     fail "aplicar: a conta ou o sub mudaram"
@@ -487,11 +488,11 @@ ensaio deriva
 # Sem o escopo `basic` o script não tem como terminar; a conta temporária dele tem de sumir.
 "$HERE/aplicar-realm.sh" >"$WORK/aplicar" 2>&1 && fail "aplicar: sem o escopo basic, saiu 0"
 cat "$WORK/aplicar"
-got=$(temporary_clients)
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
 [ -z "$got" ] || fail "aplicar: sobrou conta temporária depois de falhar: $got"
 ensaio restaurar
 aplicar 0 "depois da deriva"
-got=$(temporary_clients)
+got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
 [ -z "$got" ] || fail "aplicar: sobrou conta temporária: $got"
 
 listed=$(dc exec -T keycloak grep -m1 -E '^[a-z0-9]{14,}$' \
