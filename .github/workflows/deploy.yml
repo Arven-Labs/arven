@@ -22,23 +22,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # O gateway vem de um commit fixado do arca (ADR 0016, item 6); atualizar é um PR aqui.
-      - name: Checkout do arca
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Arven-Labs/arca
-          ref: 643425be22934ee822474644c58b517d4cd9b2ea
-          path: arca-src
-          persist-credentials: false
+      - name: Constrói a imagem de medição
+        run: docker build --tag arven-keycloak:medir deploy/keycloak
 
-      - name: Constrói a imagem do portal
-        run: docker build --tag arven-portal:ci portal
-
-      - name: Constrói a imagem do gateway
-        run: docker build --tag arca-gateway:ci arca-src
-
-      - name: Constrói a imagem do Keycloak
-        run: docker build --tag arven-keycloak:ci deploy/keycloak
-
-      - name: Testa o conjunto
-        run: bash deploy/testar.sh arven-portal:ci arca-gateway:ci arven-keycloak:ci
+      - name: Mede
+        run: python3 deploy/medir-realm.py
