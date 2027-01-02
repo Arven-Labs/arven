@@ -36,7 +36,7 @@ E então `docker compose up -d`.
 - O gateway não tem `healthcheck`: com o S3 vazio ou malformado ele reinicia em laço e o `up -d` termina bem. Confira com `docker compose logs gateway` (tem de aparecer `listening on`). A linha não prova a credencial nem o endereço do S3: a prova é um envio e uma leitura.
 - O gateway não tem limite de memória aqui; o pior caso está no runbook do arca.
 - O Keycloak usa a rede `172.30.254.0/28`, com o proxy em `172.30.254.2` e ele em `172.30.254.3`. Para mudar a faixa, mude juntos no `compose.yml` a `subnet`, o `ip_range`, os dois `ipv4_address`, `KC_PROXY_TRUSTED_ADDRESSES`, o `KC_NET_IP` do `testar.sh` e o IP do túnel abaixo.
-- O host precisa do Docker Engine 28 ou mais novo, e de um clone com `nginx.conf`, `papeis.sh` e `keycloak/realm.py` legíveis por todos (um `umask 077` os fecha).
+- O host precisa do Docker Engine 28 ou mais novo, do Docker Compose 2.30 ou mais novo, e de um clone com `nginx.conf`, `papeis.sh` e `keycloak/realm.py` legíveis por todos (um `umask 077` os fecha).
 
 ## Keycloak: realms, admin e console
 
@@ -48,10 +48,10 @@ Os realms `arven` (as pessoas) e `master` (a administração) são configurados 
 ./aplicar-realm.sh
 ```
 
-- Rode depois da primeira subida, depois de mudar o script ou o SMTP, e para conferir. **Não há checagem agendada:** uma mudança feita no console só aparece na próxima execução, que a desfaz e imprime `CORRIGIDO <ajuste>`.
+- Rode depois da primeira subida, depois de mudar o script ou o SMTP, e para conferir. **Não há checagem agendada:** uma mudança feita no console só aparece na próxima execução, que a desfaz e imprime `CORRIGIDO <ajuste>`. Se a execução falhar no meio, o que estava fora sai como `ESTAVA FORA <ajuste>`: confira no console.
 - Saída 0 é "em ordem" (com ou sem `CORRIGIDO`); 1 é falha ou linhas `DERIVA <ajuste>`, o que ficou fora; 2 é entrada que falta, e nada foi tocado.
 - O script **não apaga** realm, usuário, cliente criado à mão, provedor de identidade nem admin temporário, não tira o fluxo próprio de um cliente e não reordena os passos do fluxo de login: a linha `DERIVA` deles continua até você os corrigir no console.
-- **Realm `arven` desligado por você continua desligado**: o script avisa, e quem religa é você, no console. Na primeira vez ele só o liga sem nada fora do esperado.
+- **Realm `arven` desligado por você continua desligado**: o script avisa, e quem religa é você, no console. Na primeira vez ele só o liga sem nada fora do esperado. A memória disso é o atributo `arvenConfigured` do realm: apagá-lo **e** desligar o realm o faz parecer novo.
 - O que ele **não confere**: a senha do SMTP (a API a devolve mascarada; o teste é mandar um e-mail de verdade), clientes e admins permanentes a mais no realm `master`, os endereços de retorno dos clientes `account` e `account-console`, e os passos do fluxo de redefinição de senha.
 - Ele cria uma conta de serviço administradora que dura só a execução. Se for interrompido à força, a conta pode sobrar: a próxima execução a apaga.
 
