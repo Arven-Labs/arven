@@ -554,11 +554,16 @@ def cmd_deriva():
             check(status == 0 and (undo is not None or name in fixed),
                   f"deriva: {name}: o apply não corrigiu e disse ({status}, "
                   f"{sorted(drifted(output))}, corrigidos {sorted(fixed)})")
+            summary = (f"{len(fixed)} ajuste(s) estavam fora e foram corrigidos; se você não "
+                       "trocou o SMTP, o segredo nem o script, confira quem mexeu")
+            check(not fixed or summary in output, f"deriva: {name}: o resumo não é o combinado")
         except Exception as error:
             falhou(f"deriva: {name}: {type(error).__name__}: {str(error)[:200]}")
 
     # Um apply que falha no meio não pode deixar a conta temporária para trás: sem o escopo
     # `basic`, que o cliente `portal` exige, ele não tem como terminar.
+    # O cadastro aberto junto: o que a falha deixar de contar, ninguém mais vê.
+    admin.realm("arven", registrationAllowed=True)
     rename_scope(admin, "basic", "basic-fora")
 
 
@@ -593,6 +598,24 @@ def cmd_metade():
     status, output = run_realm("apply")
     check(status == 0 and enabled() and not drifted(output, "CORRIGIDO "),
           f"metade: o apply não terminou o realm ({status}, {sorted(drifted(output))})")
+
+    # Ligado pelo console antes de o script terminar: sem a marca, mas já em uso.
+    attributes = admin.get("/arven")["attributes"] | {"arvenConfigured": ""}
+    admin.realm("arven", enabled=True, registrationAllowed=True, attributes=attributes)
+    admin.call("POST", "/arven/clients", {"clientId": "intruso", "publicClient": True,
+                                          "attributes": {"pkce.code.challenge.method": "S256"}})
+    status, output = run_realm("apply")
+    check(status == 1 and enabled()
+          and "arven.registrationAllowed" in drifted(output, "CORRIGIDO "),
+          f"metade: realm ligado sem a marca: o apply não contou o que corrigiu ({status}, "
+          f"corrigidos {sorted(drifted(output, 'CORRIGIDO '))})")
+    # Desligado depois, num incidente: o script não pode religar.
+    admin.realm("arven", enabled=False)
+    admin.call("DELETE", f"/arven/clients/{admin.client('arven', 'intruso')['id']}")
+    status, output = run_realm("apply")
+    check(status == 1 and not enabled() and "está desligado" in output,
+          f"metade: o apply religou o realm que foi ligado à mão e desligado ({status})")
+    admin.realm("arven", enabled=True)
 
 
 # --- o IP que o emissor registra ------------------------------------------------------------------

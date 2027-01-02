@@ -519,7 +519,7 @@ got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do 
 # Com o Keycloak fora do ar a conta não é criada: não haveria quem a apagasse.
 dc stop keycloak >/dev/null || fail "emissor: não parou o Keycloak"
 aplicar 1 "com o Keycloak parado"
-grep -q 'o Keycloak não respondeu' "$WORK/aplicar" ||
+grep -q 'o Keycloak não ficou pronto' "$WORK/aplicar" ||
     fail "aplicar: parado, não disse o motivo"
 dc start keycloak >/dev/null || fail "emissor: o Keycloak não voltou"
 wait_healthy_slow keycloak || fail "emissor: o Keycloak não voltou saudável"
@@ -530,6 +530,10 @@ got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do 
 ensaio deriva
 # Sem o escopo `basic` o script não tem como terminar; a conta temporária dele tem de sumir.
 aplicar 1 "sem o escopo basic"
+grep -qx 'ESTAVA FORA arven.registrationAllowed' "$WORK/aplicar" ||
+    fail "aplicar: falhou no meio sem dizer o que estava fora"
+grep -qx 'a execução falhou; confira no console se foram corrigidos' "$WORK/aplicar" ||
+    fail "aplicar: falhou no meio sem mandar conferir"
 got=$(temporary_clients) || fail "aplicar: controle, não listou os clientes do master"
 [ -z "$got" ] || fail "aplicar: sobrou conta temporária depois de falhar: $got"
 ensaio restaurar
