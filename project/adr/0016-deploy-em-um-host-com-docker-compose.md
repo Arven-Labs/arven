@@ -57,6 +57,16 @@ A 2c foi dividida pelo dono em **2c-1** (o Keycloak sobe) e **2c-2** (o realm e 
 - `broker/` está fora da lista e o Keycloak não tem saída: o login pelo Google pede as duas mudanças.
 - Reconferir na 26.8.4 os formatos de evento medidos na 26.8.3.
 
+## Como a 2c-2a ficou (Sessão 59)
+A 2c-2 foi dividida em **2c-2a** (realms, admin e login de ponta a ponta) e **2c-2b** (eventos, conta leitora, listener `8443` interno no proxy e `revoke_on_account_events`).
+
+- **Decisões do dono:** só ele cria contas, e a primeira senha vai por e-mail com link; realm por script pela API de admin; console só por túnel; Google depois; senha de 12 ou mais, diferente do usuário e do e-mail, fora da lista das comuns; telas e e-mails em pt-BR; a checagem de deriva roda só junto do `apply`.
+- **Sem segundo fator para as pessoas na v1:** um invasor plantaria um fator que o reset não remove. O `master` exige OTP, com o subfluxo **e** o formulário de código em `REQUIRED`.
+- **`aplicar-realm.sh`:** valida as entradas, cria uma conta de serviço temporária com o Keycloak no ar, aplica, confere e a apaga. Não apaga realm nem usuário.
+- **Saída à internet:** o Keycloak ganha a rede `mail`, que não é interna, para o SMTP. **Muda o "sem saída à internet" da 2c-1**, e a saída é geral, não só para o servidor de e-mail (risco aceito pelo dono).
+- **Medido no CI:** o `bootstrap-admin` também lê a política de senha do `master` e não sobe sem o caminho da lista, que por isso vai por variável na imagem. Desde o Keycloak 26 a API de admin só aceita token com o escopo `kc-admin-api`, que um cliente criado por ela não ganha.
+- **Limite:** "Usar outra conta" no portal não encerra a sessão do Keycloak, que continua pedindo a senha do mesmo e-mail. **Impede abrir** (PR próprio no portal).
+
 ## Bloqueios antes de abrir para alguém
 O ensaio não dispensa nenhum. A fonte é o P-13 e o P-14 do [PENDING](../PENDING.md), o [ADR 0011](0011-contrato-de-emissao-e-renovacao-do-token-do-backup.md) e o runbook do arca. Fatias: **1** imagem do portal; **2** proxy, portal, Keycloak e banco; **3** gateway e Garage; **4** host escolhido.
 

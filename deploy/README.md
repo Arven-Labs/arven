@@ -2,7 +2,7 @@
 
 Proxy (`nginx`), os dois processos do portal, o Keycloak, o PostgreSQL e o `arca-gateway`, num host, com Docker Compose ([ADR 0016](../project/adr/0016-deploy-em-um-host-com-docker-compose.md)).
 
-**Não está pronto para abrir a ninguém:** o Keycloak sobe sem realm, então não há login, e a tabela de bloqueios do ADR continua valendo. As imagens ainda não são publicadas: `ARVEN_PORTAL_IMAGE` aponta para uma construída de `portal/`, `ARVEN_KEYCLOAK_IMAGE` para uma de `deploy/keycloak/`, e `ARCA_GATEWAY_IMAGE` para uma construída do repositório [arca](https://github.com/Arven-Labs/arca), no commit que `.github/workflows/deploy.yml` fixa.
+**Não está pronto para abrir a ninguém:** a tabela de bloqueios do ADR continua valendo. As imagens ainda não são publicadas: `ARVEN_PORTAL_IMAGE` aponta para uma construída de `portal/`, `ARVEN_KEYCLOAK_IMAGE` para uma de `deploy/keycloak/`, e `ARCA_GATEWAY_IMAGE` para uma construída do repositório [arca](https://github.com/Arven-Labs/arca), no commit que `.github/workflows/deploy.yml` fixa.
 
 ## Subir
 
@@ -38,7 +38,23 @@ E então `docker compose up -d`.
 - O Keycloak usa a rede `172.30.254.0/28`, com o proxy em `172.30.254.2` e ele em `172.30.254.3`. Para mudar a faixa, mude juntos no `compose.yml` a `subnet`, o `ip_range`, os dois `ipv4_address`, `KC_PROXY_TRUSTED_ADDRESSES`, o `KC_NET_IP` do `testar.sh` e o IP do túnel abaixo.
 - O host precisa do Docker Engine 28 ou mais novo, e de um clone com `nginx.conf` e `papeis.sh` legíveis por todos (um `umask 077` os fecha).
 
-## Keycloak: admin e console
+## Keycloak: realms, admin e console
+
+### Realms
+
+Os realms `arven` (as pessoas) e `master` (a administração) são configurados por script, nunca à mão. Precisa do conjunto no ar e do SMTP preenchido em `keycloak-realm.env`, na pasta dos segredos (o Keycloak usa STARTTLS com senha):
+
+```bash
+./aplicar-realm.sh
+```
+
+- Rode depois da primeira subida, depois de mudar o script ou o SMTP, e para conferir: **não há checagem agendada**, então uma mudança feita no console só aparece na próxima execução.
+- Saída 0 é "em ordem"; 1 é falha ou linhas `DERIVA <ajuste>`; 2 é entrada que falta, e nada foi tocado.
+- O script **não apaga** realm, usuário, cliente criado à mão, provedor de identidade nem admin temporário, e não reordena os passos do fluxo de login: a linha `DERIVA` deles continua até você os corrigir no console.
+- A senha do SMTP não é conferida (a API a devolve mascarada). O teste é mandar um e-mail de verdade.
+- Ele cria uma conta de serviço administradora que dura só a execução. Se for interrompido à força, a conta pode sobrar: a próxima execução a apaga.
+
+### Console
 
 O proxy não publica o console nem o realm `master`. O console se alcança por túnel SSH, **com a porta local 8081**:
 
@@ -47,9 +63,11 @@ ssh -L 8081:172.30.254.3:8080 <usuario>@<host>
 # no navegador: http://localhost:8081/admin/
 ```
 
-Na primeira vez, no host, com o conjunto no ar:
+### O seu admin
 
-1. Crie o admin (o Keycloak fica fora do ar enquanto isso; o comando pede usuário e senha):
+Na primeira vez, **depois** do `aplicar-realm.sh` (é ele que aponta o console para o endereço local e exige o segundo fator):
+
+1. Crie o admin temporário (o Keycloak fica fora do ar enquanto isso; o comando pede usuário e senha):
 
    ```bash
    docker compose stop keycloak
@@ -57,17 +75,39 @@ Na primeira vez, no host, com o conjunto no ar:
    docker compose up -d --wait keycloak
    ```
 
-2. Faça o realm `master` usar o endereço local. Sem isto, o login do console vai para `auth.arvenhub.com`, que não o publica. O `--config` é obrigatório (o contêiner é só de leitura, e a pasta padrão do `kcadm` não aceita escrita), e o último comando apaga a sessão do admin:
+2. Entre no console com ele e cadastre o segundo fator.
+3. No realm `master`, crie o seu admin, com o papel `admin`. Entre com ele e cadastre o segundo fator dele.
+4. Apague o temporário e rode `./aplicar-realm.sh`: enquanto houver admin temporário, ele imprime `DERIVA master.temporaryAdmin`.
 
-   ```bash
-   docker compose exec keycloak /opt/keycloak/bin/kcadm.sh config credentials \
-       --config /tmp/kcadm.config --server http://localhost:8080 --realm master --user <admin>
-   docker compose exec keycloak /opt/keycloak/bin/kcadm.sh update realms/master \
-       --config /tmp/kcadm.config -s 'attributes.frontendUrl=http://localhost:8081'
-   docker compose exec keycloak rm /tmp/kcadm.config
-   ```
+A senha de admin segue a política (12 ou mais, fora da lista das comuns). O `kcadm` com usuário e senha não funciona: o login direto está desligado.
 
-O admin criado assim é marcado como temporário pelo Keycloak. Quando a configuração do realm existir, crie um admin seu com segundo fator e apague o temporário.
+### Contas de pessoas
+
+Só você cria. No console, realm `arven`: crie o usuário com o e-mail e, em "Credentials", "Credential reset", mande por e-mail as ações "Verify Email" e "Update Password". A pessoa define a senha pelo link.
+
+### Perdeu o acesso ao console
+
+Uma conta de serviço temporária entra sem passar pela tela de login:
+
+```bash
+export ARVEN_TMP_SECRET="$(openssl rand -hex 32)"
+docker compose run --rm -e ARVEN_TMP_SECRET keycloak-admin bootstrap-admin service --optimized \
+    --client-id recupera --client-secret:env ARVEN_TMP_SECRET --no-prompt
+KC_CLI_CLIENT_SECRET="$ARVEN_TMP_SECRET" docker compose exec -e KC_CLI_CLIENT_SECRET keycloak \
+    /opt/keycloak/bin/kcadm.sh config credentials --config /tmp/kcadm.config \
+    --server http://localhost:8080 --realm master --client recupera
+```
+
+O primeiro comando sai com 0 mesmo se não criar a conta: quem prova é o segundo. Daí em diante use `docker compose exec keycloak /opt/keycloak/bin/kcadm.sh ... --config /tmp/kcadm.config`.
+
+Se o problema é um passo do fluxo de login, leia os passos, copie o **objeto inteiro** do passo, troque o `requirement` e mande de volta. Mandar só `id` e `requirement` zera a prioridade e muda a ordem do fluxo, o que o script não desfaz:
+
+```bash
+... get authentication/flows/browser/executions -r master --config /tmp/kcadm.config
+... update authentication/flows/browser/executions -r master --config /tmp/kcadm.config -b '{...}'
+```
+
+No fim, apague o cliente `recupera` no realm `master` (pelo console, já de volta, ou `... delete clients/<id> -r master`), rode `docker compose exec keycloak rm /tmp/kcadm.config`, `unset ARVEN_TMP_SECRET` e `./aplicar-realm.sh`.
 
 ## Comandos
 
