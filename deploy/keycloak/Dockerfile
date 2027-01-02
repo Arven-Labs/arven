@@ -17,5 +17,8 @@ ADD --checksum=sha256:424a3e03a17df0a2bc2b3ca749d81b04e79d59cb7aeec8876a5a3f308d
     --chown=1000:0 --chmod=0444 \
     https://raw.githubusercontent.com/danielmiessler/SecLists/c205c36a445bff37f8e58a9ec829105cd4975c58/Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt \
     /opt/keycloak/password-blacklists/senhas.txt
+# Por variável, e não no `CMD`: o `bootstrap-admin` também lê a política do realm `master`, e
+# sem o caminho ele não sobe (nem o `aplicar-realm.sh`, nem a recuperação de acesso).
+ENV KC_SPI_PASSWORD_POLICY__PASSWORD_BLACKLIST__BLACKLISTS_PATH=/opt/keycloak/password-blacklists
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
-CMD ["start", "--optimized", "--spi-password-policy-password-blacklist-blacklists-path=/opt/keycloak/password-blacklists"]
+CMD ["start", "--optimized"]
