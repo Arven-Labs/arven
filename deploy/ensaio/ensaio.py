@@ -133,7 +133,8 @@ class Browser:
 
     def submit(self, page, url, values):
         action, fields = parse_form(page)
-        if not action:
+        # Sem `action`, como o consentimento do portal, o formulário volta para a mesma URL.
+        if action is None:
             raise RuntimeError("página sem formulário: " + visible(page))
         return self.open(urljoin(url, action), "POST", fields | values)
 
@@ -581,12 +582,13 @@ def cmd_politica():
           f"redirect_uri alterada: esperava 400 sem formulário, veio {status}")
 
     # Cadastro: com uma tela de login aberta, a ação de registro não oferece formulário.
-    check("password-confirm" not in fields_of(registration_page()),
+    # Pelo nome, e não pela senha: com `verifyEmail` o Keycloak a pede só depois do e-mail.
+    check("firstName" not in fields_of(registration_page()),
           "cadastro: fechado, mas há formulário")
     admin.realm("arven", registrationAllowed=True)
     try:
         page = registration_page()
-        check("password-confirm" in fields_of(page),
+        check("firstName" in fields_of(page),
               "cadastro: controle, com o cadastro ligado não há formulário: " + visible(page))
     finally:
         admin.realm("arven", registrationAllowed=False)
