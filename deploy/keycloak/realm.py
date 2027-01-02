@@ -429,12 +429,14 @@ def remove_accounts(admin, wanted):
 
 
 def remove_own_account(admin):
+    # Um segundo sinal não interrompe o apagamento.
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, signal.SIG_IGN)
     try:
         admin.login()
         remove_accounts(admin, lambda client_id: client_id == admin.client_id)
     except (ApiError, OSError) as error:
-        print(f"a conta temporária {admin.client_id} pode ter sobrado: rode de novo ({error})",
-              file=sys.stderr)
+        warn_left_account(admin.client_id, error)
         raise
 
 
@@ -454,26 +456,61 @@ def enable_once_in_order(admin, found):
     return drift(admin)
 
 
+def warn_left_account(client_id, error):
+    print(f"a conta temporária {client_id} pode ter sobrado: rode de novo ({error})",
+          file=sys.stderr)
+
+
+def in_use(admin):
+    """O realm `arven` está ligado ou já foi ligado: dali em diante o script não o liga mais.
+
+    A marca é gravada assim que ele é visto ligado, mesmo com ajuste fora: um realm ligado pelo
+    console antes de o script terminar também não pode ser religado depois.
+    """
+    realm = admin.get("/arven", missing=True)
+    if not realm:
+        return False
+    attributes = realm.get("attributes") or {}
+    if attributes.get(MARK) == "true":
+        return True
+    if realm.get("enabled"):
+        admin.put("/arven", {"attributes": attributes | {MARK: "true"}})
+        return True
+    return False
+
+
 def apply():
-    admin = Admin()
+    try:
+        admin = Admin()
+    except (ApiError, OSError) as error:
+        warn_left_account(os.environ.get("ARVEN_ADMIN_CLIENT_ID"), error)
+        raise
     try:
         # Antes de conferir: a sobra de uma execução interrompida não é um alarme.
         remove_accounts(admin, lambda client_id: client_id.startswith(OWN_PREFIX)
                         and client_id != admin.client_id)
-        realm = admin.get("/arven", missing=True)
-        configured = bool(realm) and (realm.get("attributes") or {}).get(MARK) == "true"
+        configured = in_use(admin)
         # Numa primeira vez tudo está fora: não há mudança de ninguém para contar.
         before = drift(admin) if configured else []
-        apply_master(admin)
-        apply_arven(admin)
-        found = drift(admin)
-        if not configured:
-            found = enable_once_in_order(admin, found)
+        try:
+            apply_master(admin)
+            apply_arven(admin)
+            found = drift(admin)
+            if not configured:
+                found = enable_once_in_order(admin, found)
+        except BaseException:
+            # Parte pode já ter sido desfeita, e a próxima execução não veria mais nada.
+            for name in before:
+                print(f"ESTAVA FORA {name}")
+            if before:
+                print("a execução falhou; confira no console se foram corrigidos")
+            raise
         fixed = [name for name in before if name not in found]
         for name in fixed:
             print(f"CORRIGIDO {name}")
         if fixed:
-            print(f"{len(fixed)} ajuste(s) estavam fora e foram corrigidos; confira quem mexeu")
+            print(f"{len(fixed)} ajuste(s) estavam fora e foram corrigidos; se você não trocou "
+                  "o SMTP, o segredo nem o script, confira quem mexeu")
         if "arven.enabled" in found:
             print("arven está desligado e o script não o liga assim: confira o que está fora e, "
                   "num realm que já esteve ligado, ligue pelo console")
@@ -520,7 +557,7 @@ def main():
     if command == "preflight":
         if wait_for_keycloak():
             return 0
-        print("recusado, o Keycloak não respondeu: suba o conjunto com `up -d --wait`",
+        print("recusado, o Keycloak não ficou pronto: suba o conjunto com `up -d --wait`",
               file=sys.stderr)
         return 1
     # Um `docker stop` no meio do `apply` passa pelo `finally`, que apaga a conta.

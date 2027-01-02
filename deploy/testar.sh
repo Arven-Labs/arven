@@ -397,7 +397,7 @@ aplicar() {
     [ "$got" = "$1" ] || fail "aplicar-realm.sh ($2): saiu $got, esperava $1"
 }
 # show_clean <arquivo> <nome>: só imprime o que não leva um segredo (o log do CI é público).
-has_secret() { grep -qE '(^|[^0-9a-f:])[0-9a-f]{48}' "$1"; }
+has_secret() { sed 's/sha256:[0-9a-f]*//g' "$1" | grep -qE '[0-9a-f]{48}'; }
 show_clean() {
     if has_secret "$1"; then
         fail "$2: há um segredo na saída, que não é impressa"
