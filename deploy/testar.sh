@@ -506,11 +506,13 @@ ensaio master
 ensaio quebrar
 temporary_admin tmp-recupera "$temporary_secret" || fail "recuperação: não criou a conta"
 kc_login tmp-recupera "$temporary_secret" || fail "recuperação: a conta temporária não entra"
-broken=$(kcadm get authentication/flows/browser/executions -r master |
+# O passo vai INTEIRO: só `id` e `requirement` zeraria a prioridade e mudaria a ordem do fluxo.
+step=$(kcadm get authentication/flows/browser/executions -r master |
     python3 -I -c 'import json, sys
-print(next(e["id"] for e in json.load(sys.stdin) if e["displayName"] == "forms"))')
-kcadm update authentication/flows/browser/executions -r master -b \
-    "{\"id\":\"$broken\",\"requirement\":\"ALTERNATIVE\"}" || fail "recuperação: não consertou"
+step = next(e for e in json.load(sys.stdin) if e["displayName"] == "forms")
+print(json.dumps(step | {"requirement": "ALTERNATIVE"}))')
+kcadm update authentication/flows/browser/executions -r master -b "$step" ||
+    fail "recuperação: não consertou"
 kcadm delete "clients/$(kcadm get clients -r master -q clientId=tmp-recupera --fields id |
     python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')" -r master ||
     fail "recuperação: não apagou a conta temporária"

@@ -301,7 +301,11 @@ def cmd_admin():
     account = admin.get(f"/master/clients/{client['id']}/service-account-user")
     role = admin.get("/master/roles/admin")
     admin.call("POST", f"/master/users/{account['id']}/role-mappings/realm", [role])
-    temporary = admin.client("master", os.environ["ARVEN_ADMIN_CLIENT_ID"])
+    # Desde o Keycloak 26 a API de admin só aceita o token com este escopo, que um cliente
+    # criado por ela não ganha sozinho.
+    scope = next(s for s in admin.get("/master/client-scopes") if s["name"] == "kc-admin-api")
+    admin.put(f"/master/clients/{client['id']}/default-client-scopes/{scope['id']}", {})
+    temporary =admin.client("master", os.environ["ARVEN_ADMIN_CLIENT_ID"])
     admin.call("DELETE", f"/master/clients/{temporary['id']}")
 
 
